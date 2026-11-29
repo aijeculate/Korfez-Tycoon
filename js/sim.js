@@ -307,46 +307,136 @@ export class World {
     return { edge: e };
   }
   /** Geometry and price of a route through these stops, or { err }. */
-  routePlan(mode, ids) {
+  /**
+   * Geometry and price of a line. `items` are stop ids and, for metro and ferry lines, bend points [lon, lat] the player tapped.
+   * Metro tunnels look for a cheaper way round the sea or a hill; ferries look for a way round land.
+   * `shape` is the same list with any detour written out as bend points, so a saved game rebuilds exactly the same line.
+   */
+  routePlan(mode, items, open = false) {
     const m = MODES[mode]; if (!m) return { err: "mode" };
-    const stops = ids.map((i) => this.stops[i]);
-    if (stops.some((s) => !s || s.dead || s.kind !== m.stop)) return { err: "kind" };
+    const pts = items.map((it) => (typeof it === "number" ? this.stops[it] : { lon: it[0], lat: it[1], wp: true }));
+    const ids = items.filter((it) => typeof it === "number");
+    if (pts.some((p) => !p || (!p.wp && (p.dead || p.kind !== m.stop)))) return { err: "kind" };
+    if (m.stop === "road" && pts.some((p) => p.wp)) return { err: "kind" };
     if (new Set(ids).size !== ids.length) return { err: "repeat" };
-    const coords = [[stops[0].lon, stops[0].lat]], at = [0]; let len = 0;
-    for (let i = 1; i < stops.length; i++) {
-      const leg = m.stop === "road" ? this.findPath(stops[i - 1].node, stops[i].node) : [[stops[i - 1].lon, stops[i - 1].lat], [stops[i].lon, stops[i].lat]];
+    if (pts[0].wp || (!open && pts[pts.length - 1].wp)) return { err: "endsAtStop" };
+    const coords = [[pts[0].lon, pts[0].lat]], at = [0], shape = [items[0]]; let len = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = [pts[i - 1].lon, pts[i - 1].lat], b = [pts[i].lon, pts[i].lat];
+      const leg = m.stop === "road" ? this.findPath(pts[i - 1].node, pts[i].node) : this._legPath(mode, a, b);
       if (!leg) return { err: "noPath", at: i };
-      for (let k = 1; k < leg.length; k++) { len += metres(leg[k - 1], leg[k]); coords.push(leg[k]); }
-      at.push(len);
+      for (let k = 1; k < leg.length; k++) {
+        len += metres(leg[k - 1], leg[k]); coords.push(leg[k]);
+        if (m.stop !== "road" && k < leg.length - 1) shape.push([+leg[k][0].toFixed(5), +leg[k][1].toFixed(5)]);
+      }
+      shape.push(items[i]); if (!pts[i].wp) at.push(len);
     }
     let track = Math.round(len / 1000 * m.trackKm / 100) * 100, terr = null;
     if (this.terrainOn && (mode === "METRO" || mode === "FERRY")) {
       terr = { sea: 0, deep: 0 }; let w = 0;
-      for (let i = 1; i < stops.length; i++) {
-        const r = this._leg([stops[i - 1].lon, stops[i - 1].lat], [stops[i].lon, stops[i].lat]);
-        if (mode === "FERRY" && r.land > 200) return { err: "land", at: i };
-        if (mode === "METRO" && r.grade > CFG.metroGrade) return { err: "steep", at: i };
-        if (mode === "METRO" && r.deep > CFG.metroDeep) return { err: "mountain", at: i };
+      for (let j = 1; j < coords.length; j++) {
+        const r = this._leg(coords[j - 1], coords[j]);
+        if (mode === "FERRY" && r.land > 200) return { err: "land", at: j };
+        if (mode === "METRO" && r.deep > CFG.metroDeep) return { err: "mountain", at: j };
         terr.sea += r.sea; terr.deep = Math.max(terr.deep, r.deep); w += r.mult * r.len;
+      }
+      if (mode === "METRO") for (let i = 1; i < at.length; i++) { // the climb between two stations, measured along the tunnel
+        const sa = this.stops[ids[i - 1]], sb = this.stops[ids[i]], ea = this.elev(sa.lon, sa.lat), eb = this.elev(sb.lon, sb.lat);
+        if (isFinite(ea) && isFinite(eb) && Math.abs(eb - ea) / Math.max(1, at[i] - at[i - 1]) > CFG.metroGrade) return { err: "steep", at: i };
       }
       track = Math.round(len / 1000 * m.trackKm * (w / Math.max(1, len)) / 100) * 100;
     }
-    return { coords, at, len, track, cost: track + m.veh, terr };
+    return { coords, at, len, track, cost: track + m.veh, terr, shape, ids, bends: items.length - ids.length };
   }
-  createRoute(mode, ids) {
-    if (ids.length < 2) return { err: "few" };
-    const plan = this.routePlan(mode, ids); if (plan.err) return plan;
+  // one leg of a metro or ferry line: straight, unless a detour is cheaper (metro) or needed (ferry)
+  _legPath(mode, a, b) {
+    if (!this.terrainOn || metres(a, b) < 200) return [a, b];
+    const st = this._leg(a, b);
+    if (mode === "METRO" && st.sea < 1 && st.deep <= 40) return [a, b];
+    if (mode === "FERRY" && st.land <= 200) return [a, b];
+    const ea = this.elev(a[0], a[1]), eb = this.elev(b[0], b[1]), top = Math.max(isFinite(ea) ? ea : 0, isFinite(eb) ? eb : 0);
+    const cost = mode === "METRO"
+      ? (lon, lat) => { const e = this.elev(lon, lat); if (!isFinite(e)) return 1; return e < SEA ? 3 : 1 + Math.max(0, e - top - 40) / 80 + (e - top > CFG.metroDeep ? 50 : 0); }
+      : (lon, lat, nearEnd) => { const e = this.elev(lon, lat); return !isFinite(e) || e < SEA + 1 || nearEnd ? 1 : Infinity; };
+    const path = this._gridPath(a, b, cost, 0.5) || this._gridPath(a, b, cost, 1.5); if (!path) return [a, b];
+    if (mode === "FERRY") return path;
+    let pc = 0; for (let k = 1; k < path.length; k++) { const r = this._leg(path[k - 1], path[k]); pc += r.mult * r.len; }
+    const sc = st.deep > CFG.metroDeep ? Infinity : st.mult * st.len;
+    return pc < sc * 0.97 ? path : [a, b];
+  }
+  // cheapest way across a coarse grid (about 150 m cells) between two points, simplified to a few bends
+  _gridPath(a, b, cellCost, spread = 0.5) {
+    const L = metres(a, b), pad = Math.max(1500, spread * L);
+    const x0 = Math.min(a[0], b[0]) - pad / KX, x1 = Math.max(a[0], b[0]) + pad / KX, y0 = Math.min(a[1], b[1]) - pad / KY, y1 = Math.max(a[1], b[1]) + pad / KY;
+    let step = 150; const area = (x1 - x0) * KX * (y1 - y0) * KY; if (area / (step * step) > 40000) step = Math.sqrt(area / 40000);
+    const nx = Math.ceil((x1 - x0) * KX / step) + 1, ny = Math.ceil((y1 - y0) * KY / step) + 1, N = nx * ny;
+    const lonOf = (i) => x0 + (i % nx) * step / KX, latOf = (i) => y0 + Math.floor(i / nx) * step / KY;
+    const cellOf = (p) => Math.round((p[1] - y0) * KY / step) * nx + Math.round((p[0] - x0) * KX / step);
+    const s0 = cellOf(a), s1 = cellOf(b), cc = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const p = [lonOf(i), latOf(i)]; cc[i] = cellCost(p[0], p[1], metres(p, a) < 300 || metres(p, b) < 300); }
+    const g = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), done = new Uint8Array(N), heap = [[0, s0]]; g[s0] = 0;
+    const hx = (i) => Math.hypot((i % nx) - (s1 % nx), Math.floor(i / nx) - Math.floor(s1 / nx)) * step;
+    const push = (it) => { let i = heap.push(it) - 1; while (i > 0) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0;
+      for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    while (heap.length) {
+      const u = pop()[1]; if (done[u]) continue; done[u] = 1; if (u === s1) break;
+      const ux = u % nx, uy = Math.floor(u / nx);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue; const vx = ux + dx, vy = uy + dy; if (vx < 0 || vy < 0 || vx >= nx || vy >= ny) continue;
+        const v = vy * nx + vx, c = (cc[u] + cc[v]) / 2; if (!isFinite(c)) continue;
+        const nd = g[u] + Math.hypot(dx, dy) * step * c; if (nd < g[v]) { g[v] = nd; via[v] = u; push([nd + hx(v), v]); }
+      }
+    }
+    if (!isFinite(g[s1])) return null;
+    const raw = []; for (let u = s1; u >= 0; u = via[u]) raw.push([lonOf(u), latOf(u)]); raw.reverse(); raw[0] = a; raw[raw.length - 1] = b;
+    // simplify: drop bends that stay within a cell of the straight line between their neighbours
+    const keep = new Uint8Array(raw.length); keep[0] = keep[raw.length - 1] = 1; const stack = [[0, raw.length - 1]];
+    while (stack.length) {
+      const [i, j] = stack.pop(); let worst = -1, wd = step * 0.7;
+      for (let k = i + 1; k < j; k++) {
+        const P = raw[k], A = raw[i], B = raw[j], ax = (B[0] - A[0]) * KX, ay = (B[1] - A[1]) * KY, px = (P[0] - A[0]) * KX, py = (P[1] - A[1]) * KY;
+        const l2 = ax * ax + ay * ay, f = l2 ? Math.max(0, Math.min(1, (px * ax + py * ay) / l2)) : 0, d = Math.hypot(px - f * ax, py - f * ay);
+        if (d > wd) { wd = d; worst = k; }
+      }
+      if (worst > 0) { keep[worst] = 1; stack.push([i, worst], [worst, j]); }
+    }
+    return raw.filter((_, k) => keep[k]);
+  }
+  createRoute(mode, items) {
+    if (items.filter((it) => typeof it === "number").length < 2) return { err: "few" };
+    const plan = this.routePlan(mode, items); if (plan.err) return plan;
     if (!this.free && this.money < plan.cost) return { err: "money" };
     this._pay(plan.track, "build"); this._pay(MODES[mode].veh, "vehicles");
     const m = MODES[mode], n = (this.counters[mode] = (this.counters[mode] || 0) + 1);
+    const route = { id: ++this.routeSeq, mode, m, name: m.prefix + n, vehicles: [], boardings: 0, loadEma: 0, income: 0, memo: new Map(), pen: 5, takes: {}, today: { inc: 0, cost: 0 }, hist: [] };
+    this._applyShape(route, plan);
+    this.routes.set(route.id, route);
+    this._spawnVehicle(route); this.log.push(["route", mode, plan.shape]); this.dirty = true;
+    return { route };
+  }
+  _applyShape(r, plan) {
     const cum = new Float64Array(plan.coords.length);
     for (let i = 1; i < cum.length; i++) cum[i] = cum[i - 1] + metres(plan.coords[i - 1], plan.coords[i]);
-    const route = { id: ++this.routeSeq, mode, m, name: m.prefix + n, coords: plan.coords, cum, len: plan.len,
-      stops: ids.map((id, i) => ({ stop: id, s: plan.at[i] })), vehicles: [], boardings: 0, loadEma: 0, income: 0, memo: new Map(), pen: 5, takes: {},
-      today: { inc: 0, cost: 0 }, hist: [] };
-    this.routes.set(route.id, route); for (const id of ids) this.stops[id].routes.add(route.id);
-    this._spawnVehicle(route); this.log.push(["route", mode, ids.slice()]); this.dirty = true;
-    return { route };
+    for (const x of r.stops || []) this.stops[x.stop].routes.delete(r.id);
+    Object.assign(r, { coords: plan.coords, cum, len: plan.len, shape: plan.shape, track: plan.track, stops: plan.ids.map((id, i) => ({ stop: id, s: plan.at[i] })) });
+    for (const id of plan.ids) this.stops[id].routes.add(r.id);
+  }
+  /** Reshaping a line: you pay for new track beyond what the old track was worth; vehicles and their stats stay. */
+  reshapePlan(id, items, open = false) {
+    const r = this.routes.get(id); if (!r) return { err: "mode" };
+    const plan = this.routePlan(r.mode, items, open); if (plan.err) return plan;
+    return { ...plan, cost: Math.max(0, plan.track - Math.round((r.track || 0) * 0.75 / 100) * 100) };
+  }
+  reshapeRoute(id, items) {
+    const r = this.routes.get(id); if (!r) return { err: "mode" };
+    if (items.filter((it) => typeof it === "number").length < 2) return { err: "few" };
+    const plan = this.reshapePlan(id, items); if (plan.err) return plan;
+    if (!this._pay(plan.cost, "build")) return { err: "money" };
+    for (const v of r.vehicles) this._unload(r, v);
+    this._applyShape(r, plan);
+    for (const v of r.vehicles) { v.pos = Math.max(0, Math.min(r.len, v.pos)); }
+    this.log.push(["reshape", id, plan.shape]); this.dirty = true; return { route: r };
   }
   addVehicle(id) {
     const r = this.routes.get(id); if (!r || !this._pay(r.m.veh, "vehicles")) return false;
@@ -770,6 +860,7 @@ export class World {
     for (const a of save.log) {
       if (a[0] === "stop") this.placeStop(a[1], a[2], a[3]); else if (a[0] === "rmstop") this.removeStop(a[1]);
       else if (a[0] === "road") this.buildRoad([a[1], a[2]], [a[3], a[4]]); else if (a[0] === "route") this.createRoute(a[1], a[2]);
+      else if (a[0] === "reshape") this.reshapeRoute(a[1], a[2]);
       else if (a[0] === "addplane") this.addPlane(a[1]); else if (a[0] === "remplane") this.removePlane(a[1]);
       else if (a[0] === "addv") this.addVehicle(a[1]); else if (a[0] === "remv") this.removeVehicle(a[1]); else if (a[0] === "rmroute") this.deleteRoute(a[1]);
     }

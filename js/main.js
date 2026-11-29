@@ -28,7 +28,7 @@ let data, w, map, mapReady = false, fallback = false;
 let running = false, speedIdx = 0, started = false;
 // what the player is doing: a tool, a selection, or the line list
 let tool = null, sel = null, stopKind = "road", lineMode = "BUS", heat = "homes", openRoute = null;
-let draft = [], draftPlan = null, roadA = null, roadB = null, lastStop = null;
+let draft = [], draftPlan = null, editing = null, roadA = null, roadB = null, lastStop = null;
 let terrainFn = null, terrainState = "loading";
 let look = store.get("izh-look") || "zones";
 let coAt = 0, mode = "build", peopleAt = 0, cashShown = null, cashSeen = null;
@@ -270,7 +270,8 @@ function addLayers() {
     "icon-image": ["concat", "S~", ["get", "kind"], "~", ["get", "busy"]], "icon-allow-overlap": true, "icon-ignore-placement": true,
     "icon-size": byZoom(9, ["match", ["get", "kind"], "road", 0.38, 0.62], 12, ["match", ["get", "kind"], "road", 0.62, 0.85], 15, ["match", ["get", "kind"], "road", 0.95, 1.1]),
     "symbol-sort-key": ["match", ["get", "kind"], "road", 0, 1] } });
-  map.addLayer({ id: "draftpts", type: "circle", source: "draftpts", paint: { "circle-radius": 6.5, "circle-color": ["get", "color"], "circle-stroke-color": c.paper, "circle-stroke-width": 2 } });
+  map.addLayer({ id: "draftpts", type: "circle", source: "draftpts", paint: { "circle-radius": ["case", ["==", ["get", "wp"], 1], 4.5, 6.5], "circle-color": ["case", ["==", ["get", "wp"], 1], c.paper, ["get", "color"]],
+    "circle-stroke-color": ["case", ["==", ["get", "wp"], 1], ["get", "color"], c.paper], "circle-stroke-width": ["case", ["==", ["get", "wp"], 1], 2.5, 2] } });
   // names: districts when zoomed out (plain view only; the street map has its own), stations from mid zoom, bus stops only up close.
   // Each label is a small picture, so MapLibre hides the ones that would collide and they appear one by one as you zoom in.
   const label = (id, source, filter, minzoom, maxzoom, sort, offset = 10) => map.addLayer({ id, type: "symbol", source, minzoom, maxzoom, ...(filter ? { filter } : {}), layout: {
@@ -411,7 +412,7 @@ function ring(lon, lat, color) { if (motion()) rings.push({ lon, lat, color, t0:
 function refreshDraft() {
   let line = emptyFC(), pts = [];
   if (tool === "line") { const color = MODES[lineMode].color;
-    pts = draft.map((id) => point(w.stops[id].lon, w.stops[id].lat, { color }));
+    pts = draft.map((it) => typeof it === "number" ? point(w.stops[it].lon, w.stops[it].lat, { color, wp: 0 }) : point(it[0], it[1], { color, wp: 1 }));
     if (draftPlan) line = feat({ type: "LineString", coordinates: draftPlan.coords }, { color }); }
   else if (tool === "road") { const ink = THEME[theme].ink;
     if (roadA) pts.push(point(roadA[0], roadA[1], { color: ink }));
@@ -461,6 +462,7 @@ function onMapClick(e) {
   } else if (tool === "line") {
     const m = MODES[lineMode];
     let s = stop && stop.kind === m.stop ? stop : nearest(w.liveStops.filter((x) => x.kind === m.stop), e.point, 22);
+    if (!s && m.stop !== "road" && draft.length) return addToDraft([+at[0].toFixed(5), +at[1].toFixed(5)]);
     if (!s) return err(m.stop === "metro" ? "metroTap" : m.stop === "pier" ? "pierTap" : "busTap");
     addToDraft(s.id);
   } else if (mode === "people" && tool === "districts") {
@@ -478,13 +480,20 @@ function onMapClick(e) {
     if (sel) { sel = null; redraw(); }
   }
 }
+function planDraft() { // a draft that ends on a bend point is drawn but can't be opened yet
+  if (draft.length < 2) return null;
+  const p = editing ? w.reshapePlan(editing, draft, true) : w.routePlan(lineMode, draft, true);
+  return p.err ? p : { ...p, open: typeof draft[draft.length - 1] !== "number" || draft.filter((x) => typeof x === "number").length < 2 };
+}
 function addToDraft(id) {
   if (draft[draft.length - 1] === id) return;
+  if (typeof id !== "number" && draft.length - draft.filter((x) => typeof x === "number").length >= 40) return err("bends");
   draft.push(id);
-  if (draft.length > 1) { const p = w.routePlan(lineMode, draft); if (p.err) { draft.pop(); return err(p.err); } draftPlan = p; }
+  const p = planDraft(); if (p && p.err) { draft.pop(); return err(p.err); }
+  draftPlan = p;
   refreshDraft(); renderSheet();
 }
-function resetDraft() { draft = []; draftPlan = null; roadA = roadB = null; refreshDraft(); }
+function resetDraft() { draft = []; draftPlan = null; editing = null; roadA = roadB = null; refreshDraft(); }
 const TOOL_ICON = {
   stop: '<path d="M9 22V3"/><rect x="9" y="3" width="10" height="8" rx="1.5"/><path d="M6 22h6"/>',
   line: '<circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7.2 16.8C11 15 9.5 9 16.8 7.2"/>',
@@ -535,7 +544,7 @@ const head = (title, sub) => `<div class="head"><h2>${title}${sub ? `<small>${su
 const canPay = (c) => w.free || w.money >= c;
 
 function signature() {
-  return [lang, terrainState, mode, wantSel, tool, sel?.t, sel?.id, openRoute, stopKind, lineMode, heat, draft.join("."), roadA, roadB, lastStop, w.routes.size, w.liveStops.length, w.free,
+  return [lang, terrainState, mode, wantSel, tool, sel?.t, sel?.id, openRoute, stopKind, lineMode, heat, editing, draft.join("."), roadA, roadB, lastStop, w.routes.size, w.liveStops.length, w.free,
     sel?.t === "stop" ? [...(w.stops[sel.id]?.routes || [])].join(".") : ""].join("|");
 }
 function renderSheet() {
@@ -546,17 +555,21 @@ function renderSheet() {
     const s = lastStop != null && !w.stops[lastStop].dead ? w.stops[lastStop] : null;
     h += s ? `<p class="big">${esc(t("lastStop", { name: s.name, p: num(s.pop), j: num(s.jobs) }))}</p>` : `<p class="quiet">${t({ road: "hRoad", metro: "hMetro", pier: "hPier", airport: "hAirport" }[stopKind])}</p>`;
   } else if (tool === "line") {
-    h = `<div class="seg modes">${Object.keys(MODES).map((m) => `<button data-mode="${m}" class="${m === lineMode ? "on" : ""}" style="--mc:${MODES[m].color}">${t(m)}</button>`).join("")}</div>`;
+    h = editing ? `<p class="big">${t("editing", { name: esc(w.routes.get(editing)?.name || "") })}</p>` : `<div class="seg modes">${Object.keys(MODES).map((m) => `<button data-mode="${m}" class="${m === lineMode ? "on" : ""}" style="--mc:${MODES[m].color}">${t(m)}</button>`).join("")}</div>`;
     const m = MODES[lineMode];
     if (!draft.length) h += `<p class="quiet">${t("hLine")}</p><p class="quiet">${[m.trackKm ? t("perKm", { c: lira(m.trackKm) }) : "", t("perVeh", { c: lira(m.veh) })].filter(Boolean).join(", ")}</p>`;
     else {
-      h += `<p class="path">${draft.map((id) => esc(w.stops[id].name)).join(" → ")}</p>`;
-      if (draftPlan) { const tr = draftPlan.terr, bits = [t("lineLen", { n: draft.length, km: km(draftPlan.len) })];
+      const nS = draft.filter((x) => typeof x === "number").length, nB = draft.length - nS;
+      h += `<p class="path">${draft.filter((x) => typeof x === "number").map((id) => esc(w.stops[id].name)).join(" → ")}${typeof draft[draft.length - 1] !== "number" ? " → …" : ""}</p>`;
+      if (MODES[lineMode].stop !== "road") h += `<p class="quiet">${t("hBend")}</p>`;
+      if (draftPlan) { const tr = draftPlan.terr, bits = [t("lineLen", { n: nS, km: km(draftPlan.len) })];
+        if (nB) bits.push(t("bends", { n: nB }));
         if (tr?.sea > 50) bits.push(t(lineMode === "METRO" ? "tunnelSea" : "overSea", { km: km(tr.sea) }));
         if (lineMode === "METRO" && tr?.deep > 40) bits.push(t("tunnelHill", { m: Math.round(tr.deep / 10) * 10 }));
         h += `<p class="quiet">${bits.join(". ")}.</p>`; }
       if (lineMode === "METRO" && terrainState !== "on") h += `<p class="quiet">${t(terrainState === "loading" ? "terrainLoading" : "noTerrain")}</p>`;
-      h += `<div class="acts">${draftPlan ? `<button class="primary" data-act="line-ok"${canPay(draftPlan.cost) ? "" : " disabled"}>${t("openLine", { c: lira(draftPlan.cost) })}</button>` : ""}
+      const ready = draftPlan && !draftPlan.open;
+      h += `<div class="acts">${ready ? `<button class="primary" data-act="line-ok"${canPay(draftPlan.cost) ? "" : " disabled"}>${t(editing ? "saveShape" : "openLine", { c: lira(draftPlan.cost) })}</button>` : ""}
         <button class="plain" data-act="undo">${t("undo")}</button><button class="plain" data-act="cancel">${t("cancel")}</button></div>`;
     }
   } else if (tool === "road") {
@@ -672,7 +685,7 @@ function routeRow(r) {
   return `<div class="row${open ? " open" : ""}" data-route="${r.id}">${plate(r)}<div class="what"><b>${ends(r)}</b><span data-stat="${r.id}"></span></div>
     <div class="count"><button data-act="rem" aria-label="−">−</button><b data-veh="${r.id}">${r.vehicles.length}</b><button data-act="add" aria-label="+">+</button></div></div>
     ${open ? `<div class="more">${t("lineInfo", { mode: t(r.mode), n: r.stops.length, km: km(r.len), c: lira(r.m.veh) })}
-      <div class="acts"><button class="plain danger" data-act="del" data-id="${r.id}" style="padding-left:0">${t("delLine")}</button></div></div>` : ""}`;
+      <div class="acts"><button class="plain" data-act="reshape" data-id="${r.id}" style="padding-left:0">${t("reshape")}</button><button class="plain danger" data-act="del" data-id="${r.id}">${t("delLine")}</button></div></div>` : ""}`;
 }
 function refreshSheetStats(now) {
   const q = (s) => document.querySelectorAll(s);
@@ -681,7 +694,7 @@ function refreshSheetStats(now) {
   for (const e of q("[data-veh]")) { const r = w.routes.get(+e.dataset.veh); if (r) e.textContent = r.vehicles.length; }
   for (const e of q('[data-act="add"]')) { const r = w.routes.get(+e.closest(".row").dataset.route); e.disabled = !r || !canPay(r.m.veh); }
   for (const e of q('[data-act="rem"]')) { const r = w.routes.get(+e.closest(".row").dataset.route); e.disabled = !r || r.vehicles.length <= 1; }
-  const ok = document.querySelector('[data-act="line-ok"]'); if (ok && draftPlan) ok.disabled = !canPay(draftPlan.cost);
+  const ok = document.querySelector('[data-act="line-ok"]'); if (ok && draftPlan && !draftPlan.open) ok.disabled = !canPay(draftPlan.cost);
   if ($("summary")) $("summary").textContent = t("summary", { p: num(w.delivered), c: (w.covered * 100).toFixed(w.covered < 0.1 ? 1 : 0) });
   if ($("s-wait")) {
     const s = w.stops[sel.id]; $("s-wait").textContent = s.waitN ? t("waiting", { n: num(s.waitN) }) : t("nobody");
@@ -724,12 +737,15 @@ $("sheet").addEventListener("click", (e) => {
   if (act === "shut") { // close a selection first; otherwise close the tool's panel
     if (sel) sel = null; else tool = null;
     openRoute = null; wantSel = null; refreshPeople(); return redraw(); }
-  if (act === "cancel") { resetDraft(); return renderSheet(); }
-  if (act === "undo") { draft.pop(); draftPlan = draft.length > 1 ? w.routePlan(lineMode, draft) : null; refreshDraft(); return renderSheet(); }
+  if (act === "cancel") { const ed = editing; resetDraft(); if (ed && w.routes.has(ed)) { tool = "list"; sel = { t: "route", id: ed }; openRoute = ed; return redraw(); } return renderSheet(); }
+  if (act === "undo") { draft.pop(); const p = planDraft(); draftPlan = p && !p.err ? p : null; refreshDraft(); return renderSheet(); }
+  if (act === "reshape") { const r = w.routes.get(+q("[data-act]").dataset.id); if (!r) return;
+    resetDraft(); tool = "line"; lineMode = r.mode; editing = r.id; sel = null; openRoute = null;
+    draft = (r.items || r.shape || r.stops.map((x) => x.stop)).slice(); const p = planDraft(); draftPlan = p && !p.err ? p : null; redraw(); return fit(r.coords); }
   if (act === "road-ok") { const r = w.buildRoad(roadA, roadB); if (r.err) return err(r.err); toast(t("tRoadOk")); resetDraft(); return changed(false); }
   if (act === "line-ok") {
-    const r = w.createRoute(lineMode, draft); if (r.err) return err(r.err);
-    toast(t("tLineOk", { name: r.route.name })); resetDraft(); tool = "list"; sel = { t: "route", id: r.route.id }; openRoute = r.route.id; redraw(); return changed(false);
+    const ed = editing, r = ed ? w.reshapeRoute(ed, draft) : w.createRoute(lineMode, draft); if (r.err) return err(r.err);
+    r.route.items = draft.slice(); toast(t(ed ? "tShapeOk" : "tLineOk", { name: r.route.name })); resetDraft(); tool = "list"; sel = { t: "route", id: r.route.id }; openRoute = r.route.id; redraw(); return changed(false);
   }
   if (act === "line-here") { const s = w.stops[sel.id];
     lineMode = s.kind === "metro" ? "METRO" : s.kind === "pier" ? "FERRY" : MODES[lineMode].stop === "road" ? lineMode : "BUS";
