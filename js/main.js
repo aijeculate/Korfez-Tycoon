@@ -112,6 +112,35 @@ function drawWish() { // a speech bubble asking for a metro
   rrect(x, 7.5, 5.5, 15, 15, 3.5); x.fillStyle = MODES.METRO.color; x.fill(); x.fillStyle = "#fff"; x.font = "800 11px Overpass, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("M", 15, 14);
   return c;
 }
+// zone colours every city-builder player knows (SimCity, Cities: Skylines): green homes, blue shops and offices, yellow industry
+const BLD = { h: { fill: "#6dbb5e", edge: "#2f6b2a", win: "#eaf7e5" }, j: { fill: "#5b8fd8", edge: "#234a86", win: "#e7f0fc" } };
+const ZONE_IND = "#f2d35b";
+const HOME_TIERS = [500, 900, 1500, 2500], JOB_TIERS = [150, 400, 900, 1800];
+const tierOf = (v, tiers) => (v < tiers[0] ? 0 : v < tiers[1] ? 1 : v < tiers[2] ? 2 : v < tiers[3] ? 3 : 4);
+function box(x, col, a, b, wd, ht, windows) { // a block with a flat roof, base at y = b
+  x.fillStyle = col.fill; x.strokeStyle = col.edge; x.lineWidth = 1.3; x.beginPath(); x.rect(a, b - ht, wd, ht); x.fill(); x.stroke();
+  if (windows) { x.fillStyle = col.win; for (let yy = b - ht + 3; yy < b - 3; yy += 4) for (let xx = a + 2.5; xx < a + wd - 2.5; xx += 3.5) x.fillRect(xx, yy, 1.6, 1.8); }
+}
+function house(x, col, a, b, wd, ht) { // a house with a pitched roof
+  x.fillStyle = col.fill; x.strokeStyle = col.edge; x.lineWidth = 1.3; x.lineJoin = "round";
+  x.beginPath(); x.moveTo(a, b); x.lineTo(a, b - ht * 0.58); x.lineTo(a + wd / 2, b - ht); x.lineTo(a + wd, b - ht * 0.58); x.lineTo(a + wd, b); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = col.edge; x.fillRect(a + wd / 2 - 1.3, b - ht * 0.34, 2.6, ht * 0.34);
+}
+function drawBuilding(kind, tier) {
+  const col = BLD[kind], [c, x] = canvas(34, 34), g = 31; // g: ground line
+  if (kind === "h") {
+    if (tier === 1) house(x, col, 11, g, 12, 12);
+    else if (tier === 2) { house(x, col, 5, g, 11, 11); house(x, col, 17, g, 12, 13); }
+    else if (tier === 3) { box(x, col, 6, g, 13, 21, true); house(x, col, 20, g, 10, 11); }
+    else { box(x, col, 3, g, 12, 18, true); box(x, col, 16, g, 14, 27, true); }
+  } else {
+    if (tier === 1) { box(x, col, 8, g, 18, 10, false); x.fillStyle = col.edge; for (let i = 0; i < 6; i++) if (i % 2 === 0) x.fillRect(8 + i * 3, g - 10, 3, 3); }
+    else if (tier === 2) box(x, col, 10, g, 14, 20, true);
+    else if (tier === 3) { box(x, col, 5, g, 11, 16, true); box(x, col, 17, g, 12, 27, true); }
+    else { box(x, col, 2, g, 10, 19, true); box(x, col, 12, g, 11, 29, true); box(x, col, 23, g, 9, 22, true); }
+  }
+  return c;
+}
 function crop(c) { // trim transparent margins so MapLibre's overlap test matches the drawing
   const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
   for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -119,7 +148,8 @@ function crop(c) { // trim transparent margins so MapLibre's overlap test matche
   const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext("2d").drawImage(c, -x0, -y0); return o;
 }
 function drawIndustry(type) {
-  const [c, x] = canvas(36, 34), g = 31, edge = "#2b2f36";
+  const [c, x] = canvas(40, 38), g = 33, edge = "#2b2f36";
+  x.fillStyle = ZONE_IND; rrect(x, 0.5, 2.5, 39, 35, 5); x.fill(); x.strokeStyle = "rgba(120,95,10,.55)"; x.lineWidth = 1; x.stroke(); x.translate(2, 0);
   const R = (col, a, b, wd, ht) => { x.fillStyle = col; x.fillRect(a, b, wd, ht); x.strokeRect(a, b, wd, ht); };
   const P = (col, pts) => { x.fillStyle = col; x.beginPath(); x.moveTo(...pts[0]); for (const q of pts.slice(1)) x.lineTo(...q); x.closePath(); x.fill(); x.stroke(); };
   const O = (col, cx, cy, r) => { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.stroke(); };
@@ -186,16 +216,13 @@ function addLayers() {
   map.addSource("xfer", { type: "geojson", data: emptyFC() });
   map.addLayer({ id: "net", type: "line", source: "net", layout: { ...round, visibility: "none" }, paint: { "line-color": c.net, "line-width": byZoom(10, 0.5, 15, 2), "line-opacity": 0.45 } });
   map.addLayer({ id: "built", type: "line", source: "built", layout: round, paint: { "line-color": c.ink, "line-width": byZoom(10, 1.5, 15, 4) } });
-  // the city: roofs seen from above, more and bigger where more people live or work; faded where no stop reaches yet
-  const dark = theme === "dark";
+  // the city: one home picture and one workplace picture per neighbourhood, sized by how many people; the biggest win space when zoomed out
   map.addLayer({ id: "dtint", type: "fill", source: "dtint", layout: { visibility: "none" }, paint: { "fill-color": ["interpolate", ["linear"], ["get", "rep"], -1000, "#b3261e", -200, "#d9822b", 200, "#e3c454", 600, "#7cbf6b", 1000, "#2e9e5b"], "fill-opacity": 0.32 } });
-  map.addLayer({ id: "roof-shadow", type: "fill", source: "roofs", minzoom: 12.5, filter: ["!", ["in", ["get", "k"], ["literal", ["sol", "ac", "hB"]]]],
-    paint: { "fill-color": dark ? "#000" : "#1d2733", "fill-opacity": dark ? 0.45 : 0.16, "fill-translate": [1.2, 1.6] } });
-  map.addLayer({ id: "roof", type: "fill", source: "roofs", filter: ["!", ["in", ["get", "k"], ["literal", ["sol", "ac"]]]], paint: {
-    "fill-color": ["match", ["get", "k"], "hA", "#c4643f", "hB", "#a94f2e", "apt", dark ? "#b7ab96" : "#eadfca", "job", dark ? "#6d7a8a" : "#9aa7b8", "#999"],
-    "fill-opacity": ["case", ["==", ["get", "s"], 1], 1, 0.65], "fill-outline-color": ["match", ["get", "k"], "apt", dark ? "#8f8470" : "#c9bba1", "job", dark ? "#55606e" : "#7d8a9b", "rgba(0,0,0,0)"] } });
-  map.addLayer({ id: "roof-detail", type: "fill", source: "roofs", minzoom: 14, filter: ["in", ["get", "k"], ["literal", ["sol", "ac"]]],
-    paint: { "fill-color": ["match", ["get", "k"], "sol", "#f7fbff", dark ? "#55606e" : "#7d8a9b"], "fill-opacity": ["case", ["==", ["get", "s"], 1], 1, 0.65] } });
+  for (const k of ["h", "j"]) for (let tr = 1; tr <= 4; tr++) addImg(`B~${k}~${tr}`, crop(drawBuilding(k, tr)));
+  map.addLayer({ id: "bld", type: "symbol", source: "roofs", layout: {
+    "icon-image": ["concat", "B~", ["get", "k"], "~", ["get", "tier"]], "icon-anchor": "bottom", "icon-padding": 0,
+    "icon-size": byZoom(9, 0.45, 12, 0.62, 14, 0.85, 16, 1.15), "symbol-sort-key": ["-", 0, ["get", "v"]] },
+    paint: { "icon-opacity": ["case", ["==", ["get", "s"], 1], 1, 0.5] } });
   for (const ty of Object.keys(INDUSTRY)) addImg(`I~${ty}`, crop(drawIndustry(ty)));
   addImg("P~plane", drawPlane()); addImg("W~metro", drawWish());
   map.addLayer({ id: "real", type: "line", source: "real", layout: { visibility: "none" }, paint: { "line-color": ["get", "color"], "line-width": 2, "line-opacity": 0.5, "line-dasharray": [2, 2] } });
@@ -267,27 +294,12 @@ function refreshStatic() {
 }
 function refreshBuilt() { src("built")?.setData(feat({ type: "MultiLineString", coordinates: w.ge.filter((e) => e.built && !e.dead).map((e) => e.pts) })); }
 const MX = Math.cos(38.4 * Math.PI / 180) * 111320, MY = 110540;
-function seeded(n) { let v = (n * 2654435761) >>> 0; return () => (v = (v * 1664525 + 1013904223) >>> 0) / 4294967296; }
-function refreshBlocks() { // every neighbourhood block becomes roofs: count and size follow how many people live and work there
-  const f = [];
+function refreshBlocks() { // a home picture and a workplace picture per block, nudged apart; faded where no stop reaches yet
+  const f = [], dx = 120 / MX;
   for (const b of w.blocks) {
-    const r = seeded(b.id + 1), s = b.stop >= 0 ? 1 : 0;
-    const nH = Math.min(24, Math.round(b.pop / 190)), nJ = Math.min(14, Math.round(b.jobs / 150)), n = nH + nJ; if (!n) continue;
-    const apt = Math.max(0, Math.min(0.93, (b.pop - 450) / 2100)), dens = Math.min(1, b.pop / 4200), work = Math.min(1, b.jobs / 1600);
-    const side = Math.ceil(Math.sqrt(n)), cell = 470 / side, order = [...Array(n).keys()].sort(() => r() - 0.5);
-    const poly = (k, cx, cy, wd, ht, rot) => { const c = Math.cos(rot), sn = Math.sin(rot);
-      const pts = [[-wd / 2, -ht / 2], [wd / 2, -ht / 2], [wd / 2, ht / 2], [-wd / 2, ht / 2]].map(([x, y]) => [b.lon + (cx + x * c - y * sn) / MX, b.lat + (cy + x * sn + y * c) / MY]);
-      f.push(feat({ type: "Polygon", coordinates: [[...pts, pts[0]]] }, { k, s })); };
-    for (let i = 0; i < n; i++) {
-      const g = order[i], cx = -235 + ((g % side) + 0.5 + (r() - 0.5) * 0.5) * cell, cy = -235 + (Math.floor(g / side) + 0.5 + (r() - 0.5) * 0.5) * cell, rot = (r() - 0.5) * 0.5;
-      if (i >= nH) { const sz = (38 + 70 * work + r() * 18) * 2; poly("job", cx, cy, sz, sz * (0.65 + r() * 0.3), rot); if (sz > 110) poly("ac", cx - sz * 0.15, cy + sz * 0.1, sz * 0.18, sz * 0.14, rot); }
-      else if (r() < apt) { // a block of flats: bigger where the neighbourhood is denser, with solar water heaters on the roof
-        const sz = (34 + 62 * dens + r() * 14) * 2.1, h = sz * (0.5 + r() * 0.25); poly("apt", cx, cy, sz, h, rot);
-        if (sz > 95) for (let k = 0; k < (sz > 140 ? 3 : 2); k++) poly("sol", cx - sz * 0.3 + k * sz * 0.26, cy - h * 0.12, sz * 0.16, h * 0.22, rot);
-      } else { // a house with a tiled roof: two halves either side of the ridge
-        const wd = (20 + r() * 9) * 2.1, ht = wd * 0.72; poly("hA", cx, cy - ht / 4, wd, ht / 2, rot); poly("hB", cx, cy + ht / 4, wd, ht / 2, rot);
-      }
-    }
+    const ht = tierOf(b.pop, HOME_TIERS), jt = tierOf(b.jobs, JOB_TIERS), both = ht && jt, s = b.stop >= 0 ? 1 : 0;
+    if (ht) f.push(point(b.lon - (both ? dx : 0), b.lat, { k: "h", tier: ht, v: b.pop, s }));
+    if (jt) f.push(point(b.lon + (both ? dx : 0), b.lat, { k: "j", tier: jt, v: b.jobs * 2.2, s }));
   }
   src("roofs")?.setData(fc(f));
 }
@@ -793,4 +805,4 @@ loadTerrain(data.bbox).then((fn) => { terrainFn = fn; terrainState = fn ? "on" :
 $("b-cont").hidden = !readSave(); $("b-new").disabled = false;
 applyTexts(); refreshClock(); redraw(); initMap();
 requestAnimationFrame(frame);
-window.__game = { get world() { return w; }, CFG, MODES, metres, drawStop, drawLabel, drawIndustry, drawPlane, drawWish, setMode, get mode() { return mode; } };
+window.__game = { get world() { return w; }, CFG, MODES, metres, drawStop, drawLabel, drawBuilding, drawIndustry, drawPlane, drawWish, setMode, get mode() { return mode; } };
