@@ -53,6 +53,15 @@
   #map .maplibregl-ctrl-attrib { font: 10px/1.5 var(--font); color: var(--map-ink-2); background: color-mix(in srgb, var(--ground) 80%, transparent); padding: 0 6px; }
   #map .maplibregl-ctrl-attrib a { color: inherit; }
   #map .maplibregl-ctrl-bottom-left { bottom: var(--map-bottom, 0px); }
+  /* map and data credits: a small "i" that stays put; tap it to read them */
+  #credits { position: absolute; z-index: 4; right: 8px; top: calc(70px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+  #b-credits { pointer-events: auto; position: relative; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--board) 85%, transparent); border: 1px solid var(--rule); color: var(--ink-2); font: 800 13px/1 Georgia, serif; font-style: italic; }
+  #b-credits::before { content: ""; position: absolute; inset: -9px; }
+  #b-credits[aria-expanded="true"] { color: var(--amber); }
+  #credits-text { pointer-events: auto; max-width: min(320px, 82vw); background: var(--board); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px 6px;
+    font-size: 11.5px; line-height: 1.45; color: var(--ink-2); box-shadow: 0 4px 14px rgba(0,0,0,.3); animation: finderIn .16s var(--ease); }
+  #credits-text a { color: var(--ink); }
 
   /* ---- top: one board across the screen, money on the left, time controls on the right */
   #topbar { position: absolute; z-index: 5; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; right: 8px; height: 56px; display: flex; align-items: stretch;
@@ -252,6 +261,7 @@
   }
   @media (min-width: 860px) and (min-height: 520px) {
     #sheet .grab { display: none; }
+    #credits { top: auto; bottom: 14px; flex-direction: column-reverse; }
     #topbar { left: 8px; right: auto; width: 520px; }
     #finder { left: 8px; right: auto; width: 520px; }
     #sheet.enter { animation-name: sheetInSide; }
@@ -278,6 +288,7 @@
   </div>
 </div>
 <div id="delta"></div>
+<div id="credits"><button id="b-credits" aria-expanded="false" aria-controls="credits-text" aria-label="Harita ve veri kaynakları"><span aria-hidden="true">i</span></button><div id="credits-text" hidden data-html="credits"></div></div>
 
 <div id="finder" hidden>
   <div class="f-bar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>

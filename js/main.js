@@ -57,6 +57,7 @@ const motion = () => !REDUCED.matches;
 function applyTexts() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-t]").forEach((e) => (e.textContent = t(e.dataset.t)));
+  $("b-credits").setAttribute("aria-label", t("creditsBtn"));
   $("f-q").placeholder = t("fPlaceholder"); $("b-find").setAttribute("aria-label", t("fFind"));
   document.querySelectorAll("[data-html]").forEach((e) => (e.innerHTML = t(e.dataset.html)));
   document.querySelectorAll(".b-lang").forEach((e) => (e.textContent = t("lang")));
@@ -239,7 +240,8 @@ function initMap() {
     maxBounds: [[b[0] - 0.3, b[1] - 0.2], [b[2] + 0.3, b[3] + 0.2]],
     attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 160 });
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation?.();
-  map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: TEXT.tr.attrib }), "bottom-left");
+  // map credits live in a small "i" in the corner (see #credits), not in a strip that moves with the panel
+  map.on("mousedown", () => openCredits(false)); map.on("touchstart", () => openCredits(false));
   const toFallback = () => { if (mapReady || fallback) return; fallback = true; map.setStyle(fallbackStyle()); toast(t("tFallback")); };
   map.on("error", toFallback);
   setTimeout(toFallback, 7000);
@@ -1023,6 +1025,8 @@ $("b-menu").onclick = () => { running = false; refreshClock(); renderOpts(); scr
 $("b-menu-x").onclick = () => { screen("s-menu", false); running = true; refreshClock(); };
 $("b-restart").onclick = () => { store.del("izh-save"); begin(null); };
 $("b-free").onclick = () => { w.free = !w.free; applyTexts(); save(); };
+function openCredits(v) { const b = $("b-credits"), x = $("credits-text"); if (!b || x.hidden === !v) return; x.hidden = !v; b.setAttribute("aria-expanded", String(v)); }
+$("b-credits").onclick = () => openCredits($("credits-text").hidden);
 $("b-real").onclick = () => { showReal = !showReal; applyLayers(); applyTexts(); };
 $("b-haptic").onclick = () => { hapticOn = !hapticOn; store.set("izh-haptic", hapticOn ? "1" : "0"); haptic(10); applyTexts(); };
 const OPTS = ["economy", "events", "workers", "timetable", "ratings", "reputation", "metroWish", "growth", "industryChange", "subsidies", "terrain", "upkeep"];
