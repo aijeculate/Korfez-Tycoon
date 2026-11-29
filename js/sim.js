@@ -4,11 +4,11 @@
 // capacities are real ones, standing passengers included: a 12 m ESHOT bus about 90, an İzmir Citadis tram about 285,
 // a four-car İzmir Metro train about 1,000, a city ferry about 400, a lorry about 25 t
 export const MODES = {
-  BUS:   { color: "#D71920", cap: 90,   speed: 400, veh: 14000,  run: 300,  stop: "road",  trackKm: 0,      prefix: "" },
+  BUS:   { color: "#D71920", cap: 90,   speed: 330, veh: 14000,  run: 300,  stop: "road",  trackKm: 0,      prefix: "" },
   TRAM:  { color: "#3DA548", cap: 285,  speed: 430, veh: 70000,  run: 800,  stop: "road",  trackKm: 35000,  prefix: "T" },
   METRO: { color: "#2A52A3", cap: 1000, speed: 750, veh: 200000, run: 2200, stop: "metro", trackKm: 90000,  prefix: "M" },
   FERRY: { color: "#1D3C8F", cap: 400,  speed: 380, veh: 80000,  run: 1000, stop: "pier",  trackKm: 0,      prefix: "V" },
-  TRUCK: { color: "#8A5A1F", cap: 25,   speed: 450, veh: 11000,  run: 70,   stop: "truck", trackKm: 0,      prefix: "K", cargo: true },
+  TRUCK: { color: "#8A5A1F", cap: 25,   speed: 380, veh: 11000,  run: 70,   stop: "truck", trackKm: 0,      prefix: "K", cargo: true },
 };
 export const STOPS = {
   road:  { cost: 3000,  radius: 450 },
@@ -284,7 +284,22 @@ export class World {
 
   // ================================================================ player actions
   _pay(cost, cat = "build") { if (this.free) return true; if (this.money < cost) return false; this._book(cat, -cost); return true; }
-  _book(cat, amt, route) { this.money += amt; this.today[cat] += amt; if (route) { if (amt > 0) route.today.inc += amt; else route.today.cost -= amt; } }
+  _book(cat, amt, route) { this.money += amt; this.today[cat] += amt;
+    if (route) { const h = this._hr(route); if (amt > 0) { route.today.inc += amt; h.inc[h.at % 24] += amt; } else { route.today.cost -= amt; h.cost[h.at % 24] -= amt; } } }
+  /** A line's hourly books for the last 24 hours, rolled forward to the current hour. */
+  _hr(r) {
+    const now = Math.floor(this.t / 60); let h = r.hr;
+    if (!h) { const y = r.hist?.[r.hist.length - 1];   // an older save: spread yesterday over the last 24 hours
+      h = r.hr = { at: now, inc: new Array(24).fill(y ? y.inc / 24 : 0), cost: new Array(24).fill(y ? y.cost / 24 : 0), born: y ? now - 24 : now }; }
+    for (let k = h.at + 1; k <= Math.min(now, h.at + 24); k++) { h.inc[k % 24] = 0; h.cost[k % 24] = 0; }
+    h.at = Math.max(h.at, now); return h;
+  }
+  /** Rush hours slow buses and lorries; trams, metro and ferries have their own way. */
+  spd(r, t = this.t) {
+    if (r.mode !== "BUS" && r.mode !== "TRUCK" || !this.opt.hours) return r.m.speed;
+    const h = (t % 1440) / 60; return h >= 7.5 && h < 9.5 || h >= 17 && h < 19.5 ? r.m.speed * 0.72 : r.m.speed;
+  }
+  rush(t = this.t) { const h = (t % 1440) / 60; return !!this.opt.hours && (h >= 7.5 && h < 9.5 || h >= 17 && h < 19.5); }
   borrow() { const a = Math.min(CFG.loanStep, CFG.maxLoan - this.loan); if (a <= 0) return false; this.loan += a; this.money += a; return true; }
   repay() { const a = Math.min(CFG.loanStep, this.loan); if (a <= 0 || this.money < a) return false; this.loan -= a; this.money -= a; return true; }
   /** Elevation from the terrain tiles, corrected on the shore: the tiles put reclaimed flat land such as Alsancak's port
@@ -710,7 +725,7 @@ export class World {
   setService(id, svc) { const r = this.routes.get(id); if (!r || (r.svc || (r.night ? "night" : "day")) === svc) return;
     r.svc = svc; r.night = svc === "night"; this.log.push(["svc", id, svc]); this.svcKey = null; this._service(); this.dirty = true; }
   _home(r, v, dt) { // off duty: drive empty back to the first stop, then park there
-    if (v.parked) return; const d = r.m.speed * dt;
+    if (v.parked) return; const d = this.spd(r) * dt;
     if (r.ring) { v.pos += d; if (v.pos >= r.len) { v.pos = 0; v.parked = true; } return; }
     v.dir = -1; v.pos -= d; if (v.pos <= 0) { v.pos = 0; v.dir = 1; v.parked = true; }
   }
@@ -947,13 +962,18 @@ export class World {
   }
   _newDay(dn) { // close the books for the day
     this.dayNo = dn; this.hist.push({ day: dn - 1, ...this.today }); if (this.hist.length > 7) this.hist.shift(); this.today = zeroBook();
-    for (const r of this.routes.values()) { r.hist.push(r.today); if (r.hist.length > 7) r.hist.shift(); r.today = { inc: 0, cost: 0 }; }
+    for (const r of this.routes.values()) { r.hist.push(r.today); if (r.hist.length > 28) r.hist.shift(); r.today = { inc: 0, cost: 0 }; }
     for (const i of this.industries) { i.lastMade = i.made; i.lastTaken = i.taken; i.made = 0; i.taken = 0; }
     for (const d of this.districts) d.why = {};
     this._growth(); this._industries();
   }
   /** Profit of a line: yesterday's if there was one, else today's so far. */
-  lineProfit(r) { const d = r.hist[r.hist.length - 1] || r.today; return { inc: d.inc, cost: d.cost, net: d.inc - d.cost, full: !!r.hist.length }; }
+  /** The last 24 hours, rolling: updates as money comes in. full: the line has run a whole day. */
+  lineProfit(r) { const h = this._hr(r), inc = h.inc.reduce((a, b) => a + b, 0), cost = h.cost.reduce((a, b) => a + b, 0);
+    return { inc, cost, net: inc - cost, full: h.at - h.born >= 24 }; }
+  /** Net for each whole day the line has run, oldest first (up to 28), and the last 7 and the 7 before that. */
+  lineDays(r) { const d = r.hist.map((x) => x.inc - x.cost), sum = (a) => a.reduce((x, y) => x + y, 0);
+    return { days: d, week: d.length ? sum(d.slice(-7)) : null, prev: d.length >= 14 ? sum(d.slice(-14, -7)) : null }; }
   // ---- subsidies, after OpenTTD: the city offers a bonus for a link nobody serves yet; the first to deliver gets 3x pay for a while
   _subsidies(m) {
     for (const x of this.subs) if (this.t > x.until) { x.gone = true; if (x.won) this.events.push({ type: "subEnd", sub: x }); }
@@ -998,7 +1018,7 @@ export class World {
     return out.sort((x, y) => y.perHour - x.perHour).slice(0, n);
   }
   _moveRing(r, v, dt) {
-    const st = r.stops, sp = r.m.speed, n = st.length - 1;   // the last entry is the first stop again, at s = len
+    const st = r.stops, sp = this.spd(r), n = st.length - 1;   // the last entry is the first stop again, at s = len
     let rem = dt, guard = 0; v.dir = 1;
     while (rem > 1e-9 && guard++ < 50) {
       if (v.dwell > 0) { const u = Math.min(v.dwell, rem); v.dwell -= u; rem -= u; continue; }
@@ -1010,7 +1030,7 @@ export class World {
   }
   _move(r, v, dt) {
     if (r.ring) return this._moveRing(r, v, dt);
-    const st = r.stops, sp = r.m.speed, last = st.length - 1;
+    const st = r.stops, sp = this.spd(r), last = st.length - 1;
     let rem = dt, guard = 0;
     while (rem > 1e-9 && guard++ < 50) {
       if (v.dwell > 0) { const u = Math.min(v.dwell, rem); v.dwell -= u; rem -= u; continue; }
@@ -1076,7 +1096,7 @@ export class World {
 
   // ================================================================ save and load (the build history is replayed)
   serialize() {
-    const lines = {}; for (const r of this.routes.values()) lines[r.id] = { hist: r.hist, today: r.today, income: r.income, boardings: r.boardings };
+    const lines = {}; for (const r of this.routes.values()) lines[r.id] = { hist: r.hist, today: r.today, income: r.income, boardings: r.boardings, hr: r.hr };
     return { v: 3, log: this.log, money: Math.round(this.money), t: this.t, delivered: this.delivered, lost: this.lost, cargo: this.cargoDelivered, sat: this.sat,
       loan: this.loan, today: this.today, hist: this.hist, subs: this.subs, subSeq: this.subSeq, lines, opt: this.opt,
       rep: this.districts.map((d) => Math.round(d.rep)), bp: this.blocks.map((b) => Math.round(b.pop)), bj: this.blocks.map((b) => Math.round(b.jobs)),

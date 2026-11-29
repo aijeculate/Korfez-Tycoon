@@ -442,7 +442,7 @@ function refreshEvents() {
 }
 function refreshRoutes() {
   const focus = sel?.t === "route" ? sel.id : null;
-  src("routes")?.setData(fc([...w.routes.values()].filter((r) => !hide[r.mode] && r.id !== grow?.id && (w.inService(r) || sel?.t === "route" && sel.id === r.id || tool === "list")).map((r) => feat({ type: "LineString", coordinates: r.coords }, { id: r.id, color: r.m.color, dim: focus && focus !== r.id ? 1 : 0 }))));
+  src("routes")?.setData(fc([...w.routes.values()].filter((r) => !hide[r.mode] && r.id !== grow?.id).map((r) => feat({ type: "LineString", coordinates: r.coords }, { id: r.id, color: r.m.color, dim: focus && focus !== r.id || !w.inService(r) ? 1 : 0 }))));
   const r = focus && w.routes.get(focus);
   src("selroute")?.setData(r ? feat({ type: "LineString", coordinates: r.coords }, { color: r.m.color }) : emptyFC());
 }
@@ -805,7 +805,7 @@ function patchKids(a, b) {
     if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { a.replaceChild(y, x); continue; }
     if (x.nodeType === 3) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
     if (x.nodeType !== 1) continue;
-    const d = x.dataset, live = !!(x.id || d.live != null || d.load || d.prof || d.rsub || d.stat || d.head);   // filled in by refreshSheetStats: keep what it set
+    const d = x.dataset, live = !!(x.id || d.live != null || d.load || d.prof || d.rsub || d.stat || d.head || d.lstats);   // filled in by refreshSheetStats: keep what it set
     if (!live) for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
     for (const at of [...y.attributes]) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
     if (live && !y.firstChild) continue;
@@ -890,7 +890,7 @@ function airportHtml() {
 }
 function profitText(r) {
   const p = w.lineProfit(r), cls = p.net < 0 ? "neg" : "pos";
-  return `<span class="${cls}">${t(p.full ? "profitYest" : "profitToday", { c: (p.net >= 0 ? "+" : "") + lira(p.net) })}</span>`;
+  return `<span class="${cls}">${t(p.full ? "profit24" : "profitToday", { c: (p.net >= 0 ? "+" : "") + lira(p.net) })}</span>`;
 }
 function financeHtml() {
   const week = Object.fromEntries(BOOK.map((k) => [k, w.today[k] + w.hist.reduce((a, d) => a + (d[k] || 0), 0)]));
@@ -927,11 +927,23 @@ function routeRow(r) {
   const open = openRoute === r.id;
   return `<button class="brow${open ? " open" : ""}" data-route="${r.id}" aria-expanded="${open}">${plate(r)}<span class="what"><b>${ends(r)}</b><small data-rsub="${r.id}"></small></span><span class="n" data-load="${r.id}"></span><span class="p" data-prof="${r.id}"></span></button>
     ${open ? `<div class="bmore" data-route-more="${r.id}"><p>${t("lineInfo", { mode: t(r.mode), n: r.stops.length - (r.ring ? 1 : 0), km: km(r.len), c: lira(r.m.veh) })} <span data-head="${r.id}"></span></p>
+      <div class="lstats" data-lstats="${r.id}"></div>
       <div class="acts"><div class="count"><button data-act="rem" aria-label="−">−</button><b data-veh="${r.id}">${r.vehicles.length}</b><button data-act="add" aria-label="+">+</button></div>
       <button class="plain night${svcOf(r) !== "day" ? " on" : ""}" data-act="svc" aria-label="${t("svcLabel")}: ${t("svcBtn_" + svcOf(r))}">${SVC_ICON[svcOf(r)]}${t("svcBtn_" + svcOf(r))}</button>
       <button class="plain" data-act="reshape" data-id="${r.id}">${t("reshape")}</button><button class="plain danger" data-act="del" data-id="${r.id}">${t("delLine")}</button></div></div>` : ""}`;
 }
 /** The next vehicle each way on every line through `s`, soonest first: a departure board that counts down. */
+/** Money for an open line: the last 24 hours live, per vehicle, the week, and a bar for each day it has run. */
+function lineStats(r) {
+  const p = w.lineProfit(r), D = w.lineDays(r), n = r.vehicles.length, sg = (v) => (v >= 0 ? "+" : "−") + lira(Math.abs(Math.round(v)));
+  const cell = (k, v, sub = "") => `<div><span>${t(k)}</span><b class="${v == null ? "" : v < 0 ? "neg" : "pos"}">${v == null ? "–" : sg(v)}</b>${sub}</div>`;
+  const pc = D.week != null && D.prev ? Math.round(100 * (D.week - D.prev) / Math.abs(D.prev)) : null;
+  let h = `<div class="lnums">${cell(p.full ? "ls24" : "lsSoFar", p.net)}${cell("lsVeh", n ? p.net / n : null)}${cell("lsWeek", D.week, pc != null && isFinite(pc) ? `<small>${t(pc >= 0 ? "lsUp" : "lsDown", { p: Math.abs(pc) })}</small>` : "")}</div>`;
+  if (!D.days.length) return h + `<p class="quiet">${t("lsNoDays")}</p>`;
+  const top = Math.max(1, ...D.days.map(Math.abs)), today = w.day, mix = D.days.some((v) => v < 0) && D.days.some((v) => v > 0), full = mix ? 50 : 100;
+  h += `<div class="lbars${mix ? " mix" : D.days.every((v) => v <= 0) ? " down" : ""}" role="img" aria-label="${t("lsDays", { n: D.days.length })}">` + D.days.map((v, i) => `<i class="${v < 0 ? "neg" : "pos"}" style="--h:${Math.max(4, Math.round(full * Math.abs(v) / top))}%" title="${t("dayN", { n: today - D.days.length + i })}: ${sg(v)}"></i>`).join("") + `</div><p class="lcap">${t("lsDays", { n: D.days.length })}</p>`;
+  return h;
+}
 function departures(s) {
   const out = [];
   for (const id of s.routes) { const r = w.routes.get(id); if (!r) continue;
@@ -941,7 +953,7 @@ function departures(s) {
         const target = dir > 0 ? x.s : C - x.s; let best = Infinity, held = 0;
         for (const v of r.vehicles) { const ph = r.ring ? v.pos : v.dir > 0 ? v.pos : C - v.pos; const d = ((target - ph) % C + C) % C; if (d < best) { best = d; held = v.dwell; } }
         const stops = Math.round(best / Math.max(1, r.len / Math.max(1, last))) ;
-        const min = best / r.m.speed + Math.max(0, held) + stops * CFG.dwell;
+        const min = best / w.spd(r) + Math.max(0, held) + stops * CFG.dwell;
         out.push({ r, to: r.ring ? t("ringTag") : w.stops[r.stops[dir > 0 ? last : 0].stop].name, min: w.inService(r) ? min : 9999, start: w.inService(r) ? null : svcOf(r) === "night" ? "02:00" : "06:00", storm: r.mode === "FERRY" && w.storm });
       } });
   }
@@ -956,15 +968,16 @@ function refreshSheetStats(now) {
     if (r) e.innerHTML = `${t("lineStat", { p: Math.round(r.loadEma * 100), n: num(r.boardings) })}, ${profitText(r)}`; }
   for (const e of q("[data-rsub]")) { const r = w.routes.get(+e.dataset.rsub); if (!r) continue;
     const idle = w.idleFreight(r); e.classList.toggle("need", !!idle); if (idle) { e.textContent = t("idleFreight", { a: indName(idle), x: cargoOr(INDUSTRY[idle.type].in) }); continue; }
-    const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell; e.textContent = (w.inService(r) ? t("subRow", { n: r.vehicles.length, m: Math.max(1, Math.round(loop / r.vehicles.length)) }) : t("parked", { h: svcOf(r) === "night" ? "02:00" : "06:00" })) + (svcOf(r) === "night" ? " " + t("nightTag") : svcOf(r) === "all" ? " " + t("allTag") : ""); }
+    const loop = 2 * r.len / w.spd(r) + 2 * r.stops.length * CFG.dwell; e.textContent = (w.inService(r) ? t("subRow", { n: r.vehicles.length, m: Math.max(1, Math.round(loop / r.vehicles.length)) }) : t("parked", { h: svcOf(r) === "night" ? "02:00" : "06:00" })) + (svcOf(r) === "night" ? " " + t("nightTag") : svcOf(r) === "all" ? " " + t("allTag") : "") + (w.inService(r) && w.spd(r) < r.m.speed ? " " + t("rushTag") : ""); }
   for (const e of q("[data-load]")) { const r = w.routes.get(+e.dataset.load); if (!r) continue; const pc = Math.round(r.loadEma * 100);
     e.classList.toggle("hot", pc >= 95); tweenNum(e, pc, (n) => String(Math.round(n))); }
   for (const e of q("[data-prof]")) { const r = w.routes.get(+e.dataset.prof); if (!r) continue; const p = w.lineProfit(r).net;
     e.classList.toggle("neg", p < 0); e.classList.toggle("pos", p >= 0); tweenNum(e, p, (n) => liraShort(Math.round(n)), true); }
   const dep = $("s-deps"); if (dep && sel?.t === "stop") morph(dep, departures(w.stops[sel.id]));
   for (const e of q("[data-head]")) { const r = w.routes.get(+e.dataset.head); if (!r) continue;
-    const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell, hw = Math.max(1, Math.round(loop / r.vehicles.length));
+    const loop = 2 * r.len / w.spd(r) + 2 * r.stops.length * CFG.dwell, hw = Math.max(1, Math.round(loop / r.vehicles.length));
     e.textContent = t(r.vehicles.length > 1 ? "headway" : "headway1", { m: hw, loop: Math.round(loop) }) + (w.opt.timetable && r.vehicles.some((v) => v.held) ? " " + t("holding") : ""); }
+  for (const e of q("[data-lstats]")) { const r = w.routes.get(+e.dataset.lstats); if (!r) continue; const h = lineStats(r); if (e._h !== h) { e._h = h; e.innerHTML = h; } }
   for (const e of q("[data-veh]")) { const r = w.routes.get(+e.dataset.veh); if (r) e.textContent = r.vehicles.length; }
   const rid = (e) => +(e.closest("[data-route-more]")?.dataset.routeMore ?? e.closest("[data-route]")?.dataset.route);
   for (const e of q('[data-act="add"]')) { const r = w.routes.get(rid(e)); e.disabled = !r || !canPay(r.m.veh); }
@@ -1176,7 +1189,7 @@ function frameBody(now) {
       else if (e.type === "subWon") { toast(t("tSubWon", { x: plain(subName(e.sub)) })); sfx("won"); }
       else if (e.type === "grow") { toast(t("tGrow", { d: e.d.name, n: num(e.n) })); ring(e.d.lon, e.d.lat, "#2e9e5b"); blocks = true; }
       else if (e.type === "ad") toast(t("tAd", { d: e.d.name }));
-      else if (e.type === "shift") { if (e.h === 1) toast(t("tShift1")); }
+      else if (e.type === "shift") { if (e.h === 1) toast(t("tShift1")); refreshRoutes(); }
       else if (e.type === "evSoon") { const v = e.ev; sfx(v.kind === "storm" ? "stormSoon" : "event"); toast(v.kind === "storm" ? t("tStorm", { h: evWhen(v), n: EVENTS.storm.hours }) : t("tEvSoon", { h: evWhen(v), what: t("ev_" + v.kind), where: v.name, n: num(v.crowd) })); ring(v.lon, v.lat, EV_COL[v.kind]); evs = true; }
       else if (e.type === "evStart") { if (e.ev.kind === "storm") { toast(t("tStormOn"), true); sfx("storm"); } evs = true; }
       else if (e.type === "evEnd") { const v = e.ev; if (v.kind === "storm") toast(t("tStormOff")); else toast(t(v.came ? "tEvDone" : "tEvMissed", { where: v.name, n: num(v.came) }), !v.came); evs = true; }

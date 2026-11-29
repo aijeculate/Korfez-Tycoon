@@ -106,6 +106,20 @@
   .brow:active { transform: none; background: var(--press); }
   .bmore { padding: 2px 0 12px; font-size: 13px; color: var(--ink-2); background: var(--press); margin: 0 -12px; padding: 4px 12px 12px; animation: moreIn .2s var(--ease); }
   .bmore p { margin: 0 0 4px; }
+  .lstats { margin: 8px 0 10px; }
+  .lnums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .lnums span { display: block; font-size: 11.5px; color: var(--ink-2); }
+  .lnums b { display: block; font: 900 15px var(--dots); white-space: nowrap; }
+  .lnums small { display: block; font-size: 11px; color: var(--ink-2); }
+  .lnums .pos, .lbars .pos { color: var(--good); } .lnums .neg, .lbars .neg { color: var(--bad); }
+  .lbars { position: relative; display: flex; gap: 2px; height: 44px; margin-top: 10px; }
+  .lbars::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid #2c2d31; }
+  .lbars.mix::after { bottom: 50%; } .lbars.down::after { bottom: auto; top: 0; }
+  .lbars i { flex: 1; max-width: 14px; position: relative; }
+  .lbars i::before { content: ""; position: absolute; left: 0; right: 0; height: var(--h); background: currentColor; border-radius: 1px; }
+  .lbars i.pos::before { bottom: 0; } .lbars i.neg::before { top: 0; }
+  .lbars.mix i.pos::before { bottom: 50%; } .lbars.mix i.neg::before { top: 50%; }
+  .lcap { font-size: 11px; color: var(--ink-2); margin: 4px 0 0 !important; }
   .plain.night { display: inline-flex; align-items: center; gap: 6px; }
   .plain.night.on { color: var(--amber); border-color: var(--amber); }
   .chip-c { display: inline-block; padding: 2px 7px 1px; margin: 1px 0; border-radius: 4px; font-size: 12.5px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--cc) 22%, transparent); border-left: 3px solid var(--cc); }
