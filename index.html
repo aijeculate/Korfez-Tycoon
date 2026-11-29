@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#eef0f1">
+<title>Körfez Tycoon</title>
+<meta name="description" content="Körfez Tycoon: İzmir'in gerçek sokaklarında otobüs, metro ve vapur hatları kurduğun ücretsiz bir ulaşım strateji oyunu. A free transport strategy game on the real streets of İzmir.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+  /* the few MapLibre rules the game needs (its own stylesheet is not loaded) */
+  .maplibregl-map { position: relative; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  .maplibregl-canvas { position: absolute; left: 0; top: 0; outline: none; }
+  .maplibregl-canvas-container.maplibregl-touch-drag-pan, .maplibregl-canvas-container.maplibregl-touch-zoom-rotate,
+  .maplibregl-canvas-container.maplibregl-touch-drag-pan .maplibregl-canvas { touch-action: none; }
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { position: absolute; bottom: 0; pointer-events: none; z-index: 2; }
+  .maplibregl-ctrl-bottom-left { left: 0; } .maplibregl-ctrl-bottom-right { right: 0; }
+  .maplibregl-ctrl { pointer-events: auto; }
+  .maplibregl-marker { position: absolute; top: 0; left: 0; will-change: transform; }
+
+  :root {
+    --paper: #ffffff; --ground: #eef0f1; --ink: #1d2733; --ink-2: #55616e; --rule: #d6dade; --press: #e6e9ec;
+    --plate: #1d2733; --plate-ink: #ffffff; --warn: #c8540f; --bad: #b3261e;
+    --font: "Overpass", "Segoe UI", system-ui, sans-serif;
+  }
+  [data-theme="dark"] {
+    --paper: #1f2731; --ground: #151b22; --ink: #e9edf1; --ink-2: #9ba6b2; --rule: #36414d; --press: #2b3540;
+    --plate: #e9edf1; --plate-ink: #151b22; --warn: #f08a4b; --bad: #ff8a80;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink);
+    font: 400 15px/1.4 var(--font); font-variant-numeric: tabular-nums; overscroll-behavior: none; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+  svg { display: block; }
+  #map { position: absolute; inset: 0; }
+  #map .maplibregl-ctrl-attrib { font: 10px/1.5 var(--font); color: var(--ink-2); background: color-mix(in srgb, var(--ground) 80%, transparent); padding: 0 6px; }
+  #map .maplibregl-ctrl-attrib a { color: inherit; }
+  #map .maplibregl-ctrl-bottom-left { bottom: var(--map-bottom, 0px); }
+
+  /* ---- top: one plate for cash and time, one for time controls */
+  .top { position: absolute; z-index: 5; top: calc(8px + env(safe-area-inset-top, 0px)); display: flex; }
+  #readout { left: 8px; flex-direction: column; background: var(--plate); color: var(--plate-ink); border-radius: 4px; padding: 5px 11px 4px; min-width: 128px; }
+  #cash { font-weight: 800; font-size: 21px; line-height: 1.15; letter-spacing: -.01em; }
+  #cash.neg { color: #ff8a80; }
+  [data-theme="dark"] #cash.neg { color: var(--bad); }
+  #when { font-size: 13px; opacity: .78; }
+  #clock { right: 8px; background: var(--paper); border-radius: 4px; box-shadow: 0 1px 2px rgba(20,30,40,.18); }
+  #clock button { width: 46px; height: 46px; display: grid; place-items: center; }
+  #clock button + button { border-left: 1px solid var(--rule); }
+  #b-speed { font-weight: 800; font-size: 15px; }
+
+  /* ---- toolbar */
+  #tools { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; display: flex; background: var(--paper);
+    border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #tools button { flex: 1; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); position: relative; }
+  #tools button svg { width: 24px; height: 24px; }
+  #tools button.on { color: var(--ink); }
+  #tools button.on::after { content: ""; position: absolute; left: 22%; right: 22%; top: 0; height: 3px; background: var(--ink); border-radius: 0 0 2px 2px; }
+
+  /* ---- sheet: only there when it has something to say */
+  #sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: calc(61px + env(safe-area-inset-bottom, 0px)); max-height: 46dvh; overflow-y: auto;
+    background: var(--paper); border-top: 1px solid var(--rule); border-radius: 10px 10px 0 0; box-shadow: 0 -2px 10px rgba(20,30,40,.08);
+    padding: 12px 14px 14px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  #sheet[hidden] { display: none; }
+  .head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
+  .head h2 { flex: 1; margin: 2px 0 0; font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -.01em; }
+  .head h2 small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); letter-spacing: 0; }
+  .shut { width: 40px; height: 40px; margin: -8px -8px 0 0; display: grid; place-items: center; color: var(--ink-2); flex: 0 0 auto; }
+  p { margin: 0 0 6px; }
+  .quiet { color: var(--ink-2); font-size: 14px; }
+  .big { font-size: 15.5px; }
+  h3 { font-size: 14px; font-weight: 800; margin: 16px 0 4px; }
+
+  .seg { display: flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; margin: 2px 0 10px; }
+  .seg button { flex: 1; min-height: 44px; padding: 4px 2px; font-size: 13.5px; font-weight: 600; line-height: 1.15; }
+  .seg button + button { border-left: 1px solid var(--rule); }
+  .seg button small { display: block; font-weight: 400; font-size: 12px; color: var(--ink-2); }
+  .seg button.on { background: var(--ink); color: var(--paper); }
+  .seg button.on small { color: inherit; opacity: .75; }
+  .seg.modes button.on { background: var(--mc); color: #fff; }
+
+  .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .primary { background: var(--ink); color: var(--paper); font-weight: 800; border-radius: 6px; min-height: 46px; padding: 0 18px; }
+  .plain { min-height: 44px; padding: 0 10px; font-weight: 600; color: var(--ink-2); }
+  .danger { color: var(--bad); }
+  .path { font-size: 14px; line-height: 1.5; margin-bottom: 4px; }
+
+  .num { display: inline-block; min-width: 38px; padding: 4px 6px 2px; border-radius: 3px; color: #fff; font-weight: 800; font-size: 14px; text-align: center; line-height: 1.25; }
+  .lines { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lines button { padding: 0; min-height: 44px; min-width: 44px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); cursor: pointer; }
+  .row:first-of-type { border-top: 0; }
+  .row .what { flex: 1; min-width: 0; }
+  .row .what b { display: block; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .what span { display: block; font-size: 13px; color: var(--ink-2); }
+  .row.open .what b { white-space: normal; }
+  .count { display: flex; align-items: center; flex: 0 0 auto; border: 1px solid var(--rule); border-radius: 6px; }
+  .count button { width: 42px; height: 42px; font-size: 20px; font-weight: 600; }
+  .count b { min-width: 24px; text-align: center; font-weight: 800; }
+  .more { padding: 2px 0 8px 48px; font-size: 13px; color: var(--ink-2); }
+  .more .acts { margin-top: 4px; }
+
+  #toast { position: absolute; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(72px + env(safe-area-inset-bottom, 0px)); max-width: min(92vw, 420px);
+    background: var(--plate); color: var(--plate-ink); border-radius: 4px; padding: 9px 14px 7px; font-size: 14px; font-weight: 600; pointer-events: none; transition: opacity .15s; }
+  #toast.warn { background: var(--warn); color: #fff; }
+  #toast[hidden] { display: block; opacity: 0; }
+  #sheet:not([hidden]) ~ #toast { bottom: calc(var(--sheet-h, 0px) + 72px + env(safe-area-inset-bottom, 0px)); }
+
+  /* ---- title and menu screens */
+  .screen { position: absolute; inset: 0; z-index: 10; display: none; background: color-mix(in srgb, var(--ground) 55%, transparent); overflow-y: auto; }
+  .screen.show { display: block; }
+  .screen .inner { background: var(--paper); max-width: 440px; min-height: 100%; padding: calc(28px + env(safe-area-inset-top, 0px)) 24px 24px; box-shadow: 1px 0 0 var(--rule); }
+  .title { font-weight: 800; font-size: 46px; line-height: .95; letter-spacing: -.03em; margin: 0 0 14px; }
+  .title span { display: block; }
+  .stripe { display: flex; height: 6px; width: 132px; margin-bottom: 22px; }
+  .stripe i { flex: 1; }
+  .kicker { font-size: 15px; font-weight: 600; color: var(--ink-2); margin: -6px 0 14px; max-width: 32ch; }
+  .lede { font-size: 17px; line-height: 1.45; margin: 0 0 22px; max-width: 34ch; }
+  .stack { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .stack .primary { min-width: 200px; }
+  .setting { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 50px; border-top: 1px solid var(--rule); text-align: left; font-weight: 600; }
+  .setting span { color: var(--ink-2); font-weight: 400; }
+  .credit { font-size: 12px; color: var(--ink-2); margin-top: 26px; line-height: 1.5; }
+  .credit a { color: inherit; }
+  .lbl { font: 600 11px/1.1 var(--font); color: var(--ink); text-shadow: 0 0 3px var(--ground), 0 0 3px var(--ground); white-space: nowrap; transform: translateY(14px); pointer-events: none; }
+
+  @media (min-width: 860px) and (min-height: 520px) {
+    #tools { left: 50%; right: auto; transform: translateX(-50%); bottom: 14px; width: 420px; border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 2px 8px rgba(20,30,40,.12); padding: 0; }
+    #sheet { left: 8px; right: auto; top: 78px; bottom: 14px; width: 340px; max-height: none; border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 2px 8px rgba(20,30,40,.12); }
+    #toast, #sheet:not([hidden]) ~ #toast { bottom: 90px; }
+    #map .maplibregl-ctrl-bottom-left { bottom: 0; }
+    .screen .inner { min-height: 0; margin: 40px 0 40px 40px; border-radius: 8px; box-shadow: 0 2px 12px rgba(20,30,40,.18); padding-top: 32px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="readout" class="top"><div id="cash">–</div><div id="when">–</div></div>
+<div id="clock" class="top">
+  <button id="b-play" aria-label="Duraklat"></button>
+  <button id="b-speed" aria-label="Hız">1×</button>
+  <button id="b-menu" aria-label="Menü"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+</div>
+
+<section id="sheet" hidden></section>
+<div id="toast" hidden></div>
+
+<nav id="tools">
+  <button data-tool="stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 22V3"/><rect x="9" y="3" width="10" height="8" rx="1.5"/><path d="M6 22h6"/></svg><span data-t="tStop"></span></button>
+  <button data-tool="line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7.2 16.8C11 15 9.5 9 16.8 7.2"/></svg><span data-t="tLine"></span></button>
+  <button data-tool="road"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 22 9.5 2M18 22 14.5 2"/><path d="M12 4v3M12 11v3M12 18v3"/></svg><span data-t="tRoad"></span></button>
+  <button data-tool="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.5M4 12h.5M4 18h.5" stroke-width="3"/></svg><span data-t="tList"></span></button>
+</nav>
+
+<div id="s-title" class="screen show"><div class="inner">
+  <h1 class="title"><span>Körfez</span><span>Tycoon</span></h1>
+  <p class="kicker" data-t="kicker"></p>
+  <div class="stripe"><i style="background:#D71920"></i><i style="background:#3DA548"></i><i style="background:#2A52A3"></i><i style="background:#1D3C8F"></i><i style="background:#8A5A1F"></i></div>
+  <p class="lede" data-t="lede"></p>
+  <div class="stack">
+    <button class="primary" id="b-cont" data-t="cont" hidden></button>
+    <button class="primary" id="b-new" data-t="newGame" disabled></button>
+    <button class="plain b-lang"></button>
+  </div>
+  <p class="credit" data-html="credits"></p>
+</div></div>
+
+<div id="s-menu" class="screen"><div class="inner">
+  <div class="head"><h2 data-t="menu"></h2><button class="shut" id="b-menu-x" aria-label="Kapat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p class="quiet" data-t="help"></p>
+  <p class="quiet" id="keys" data-t="keys"></p>
+  <div style="margin-top:14px">
+    <button class="setting b-lang"></button>
+    <button class="setting" id="b-theme"></button>
+    <button class="setting" id="b-real"></button>
+    <button class="setting" id="b-free"></button>
+    <button class="setting danger" id="b-restart" data-t="newGame"></button>
+  </div>
+  <p class="credit" data-html="credits"></p>
+</div></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
