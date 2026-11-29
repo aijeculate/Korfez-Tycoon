@@ -1,0 +1,25 @@
+# Builds data/dem.bin, the game's elevation grid, from the Copernicus GLO-30 elevation model.
+# Runs on GitHub's computers when the build script changes, or by hand from the Actions tab ("Run workflow").
+name: Build elevation grid
+on:
+  push:
+    paths: ["tools/build_dem.py", ".github/workflows/elevation.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  dem:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install rasterio numpy scipy
+      - run: python tools/build_dem.py data
+      - name: Save the grid to the project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/dem.bin data/dem.json
+          git diff --cached --quiet || (git commit -m "Elevation grid from Copernicus GLO-30" && git push)
