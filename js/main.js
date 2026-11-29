@@ -1132,7 +1132,8 @@ function newWorld(saved) {
 let prev = 0, slow = 0, saveAt = 0, evAt = 0, owed = 0, lastDay = null;
 let errAt = -1e9;
 function reportError(e) {
-  console.error(e); const msg = String(e && (e.stack || e.message) || e).slice(0, 700);
+  console.error(e);
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(String(e && (e.message || e)))) return;   // a dropped connection (map tiles, terrain) isn't a game error const msg = String(e && (e.stack || e.message) || e).slice(0, 700);
   store.set("izh-err", JSON.stringify({ at: new Date().toISOString(), msg }));
   if (performance.now() - errAt > 30000) { errAt = performance.now(); toast(t("errOops"), true); }
   const el = $("last-err"); if (el) { el.hidden = false; el.textContent = t("lastErr", { m: msg.split("\n")[0] }); }
