@@ -693,6 +693,10 @@ function changed(stopsChanged) { // something was built or removed
 // ------------------------------------------------------------------ the sheet
 const plate = (r) => `<span class="num" style="background:${r.m.color}" title="${t(r.mode)}">${esc(r.name)}</span>`;
 const ends = (r) => r.ring ? `${esc(w.stops[r.stops[0].stop].name)} ↻ ${t("ringTag")}` : `${esc(w.stops[r.stops[0].stop].name)} – ${esc(w.stops[r.stops[r.stops.length - 1].stop].name)}`;
+const SVC_ICON = { // one button that steps day → night → 24 hours
+  day: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  night: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  all: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' };
 const svcOf = (r) => r.svc || (r.night ? "night" : "day");
 const head = (title, sub) => `<div class="head"><h2>${title}${sub ? `<small>${sub}</small>` : ""}</h2><button class="shut" data-act="shut" aria-label="${t("cancel")}">${ICON.close}</button></div>`;
 const canPay = (c) => w.free || w.money >= c;
@@ -922,7 +926,7 @@ function routeRow(r) {
   return `<button class="brow${open ? " open" : ""}" data-route="${r.id}" aria-expanded="${open}">${plate(r)}<span class="what"><b>${ends(r)}</b><small data-rsub="${r.id}"></small></span><span class="n" data-load="${r.id}"></span><span class="p" data-prof="${r.id}"></span></button>
     ${open ? `<div class="bmore" data-route-more="${r.id}"><p>${t("lineInfo", { mode: t(r.mode), n: r.stops.length - (r.ring ? 1 : 0), km: km(r.len), c: lira(r.m.veh) })} <span data-head="${r.id}"></span></p>
       <div class="acts"><div class="count"><button data-act="rem" aria-label="−">−</button><b data-veh="${r.id}">${r.vehicles.length}</b><button data-act="add" aria-label="+">+</button></div>
-      <div class="seg svc" role="group" aria-label="${t("svcLabel")}">${["day", "night", "all"].map((k) => `<button data-act="svc" data-svc="${k}" class="${svcOf(r) === k ? "on" : ""}" aria-pressed="${svcOf(r) === k}">${t("svc_" + k)}<small>${t("svcH_" + k)}</small></button>`).join("")}</div>
+      <button class="plain night${svcOf(r) !== "day" ? " on" : ""}" data-act="svc" aria-label="${t("svcLabel")}: ${t("svcBtn_" + svcOf(r))}">${SVC_ICON[svcOf(r)]}${t("svcBtn_" + svcOf(r))}</button>
       <button class="plain" data-act="reshape" data-id="${r.id}">${t("reshape")}</button><button class="plain danger" data-act="del" data-id="${r.id}">${t("delLine")}</button></div></div>` : ""}`;
 }
 /** The next vehicle each way on every line through `s`, soonest first: a departure board that counts down. */
@@ -1031,7 +1035,7 @@ $("sheet").addEventListener("click", (e) => {
   const more = q("[data-route-more]"), row = q("[data-route]"); if (!row && !more) return; const id = +(more ? more.dataset.routeMore : row.dataset.route);
   if (act === "add") { if (!w.addVehicle(id)) err("money"); else { haptic(); sfx("vehicle", w.routes.get(id)?.vehicles.length || 0); } return changed(false); }
   if (act === "rem") { w.removeVehicle(id); haptic(); sfx("removed"); return changed(false); }
-  if (act === "svc") { const r = w.routes.get(id), k = q("[data-svc]").dataset.svc; if (r && svcOf(r) !== k) { w.setService(id, k); sfx("tick"); toast(t("tSvc_" + k, { name: r.name })); } return changed(false); }
+  if (act === "svc") { const r = w.routes.get(id); if (r) { const k = { day: "night", night: "all", all: "day" }[svcOf(r)]; w.setService(id, k); sfx("tick"); toast(t("tSvc_" + k, { name: r.name })); } return changed(false); }
   if (more) return;
   if (openRoute === id) { openRoute = null; sel = null; return redraw(); }
   openRoute = id; sel = { t: "route", id }; redraw(); fit(w.routes.get(id).coords);
