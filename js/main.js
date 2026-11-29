@@ -1,5 +1,5 @@
 // Körfez Tycoon — map, build tools, interface and game loop. The rules live in sim.js.
-import { World, MODES, STOPS, CFG, metres, decodePolyline } from "./sim.js";
+import { World, MODES, STOPS, CFG, INDUSTRY, BOOK, metres, decodePolyline } from "./sim.js";
 import { TEXT } from "./i18n.js";
 import { loadTerrain, DEM_TILES } from "./terrain.js";
 
@@ -11,10 +11,9 @@ const THEME = {
 const HOME = "#d9822b", JOB = "#7a4fc0";
 // label colours: rail and ferry names take their operator colour so they read apart from street and district names
 const LABEL = {
-  light: { metro: "#2A52A3", pier: "#1D3C8F", road: "#1d2733", dist: "#7d8792", farm: "#55701a", factory: "#6b5b4b", port: "#1D3C8F" },
-  dark:  { metro: "#8fb0f0", pier: "#9fb4e6", road: "#e9edf1", dist: "#8a95a1", farm: "#a8c25a", factory: "#c2b19f", port: "#9fb4e6" },
+  light: { metro: "#2A52A3", pier: "#1D3C8F", road: "#1d2733", dist: "#7d8792", ind: "#6b5232", farm: "#55701a", factory: "#6b5b4b", port: "#1D3C8F" },
+  dark:  { metro: "#8fb0f0", pier: "#9fb4e6", road: "#e9edf1", dist: "#8a95a1", ind: "#d7bf9c", farm: "#a8c25a", factory: "#c2b19f", port: "#9fb4e6" },
 };
-const IND_COLOR = { farm: "#6f8a1f", factory: "#6b5b4b", port: "#1D3C8F" };
 const GAME_MIN_PER_SEC = 2, SPEEDS = [1, 2, 4];
 const ICON = {
   pause: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
@@ -32,6 +31,7 @@ let running = false, speedIdx = 0, started = false;
 let tool = null, sel = null, stopKind = "road", lineMode = "BUS", heat = "homes", openRoute = null;
 let draft = [], draftPlan = null, roadA = null, roadB = null, lastStop = null;
 let terrainFn = null, terrainState = "loading";
+let coTab = "fin", coAt = 0;
 let showReal = false, sheetSig = "", demandAt = 0;
 
 const t = (k, v) => (TEXT[lang][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v?.[n] ?? "");
@@ -41,6 +41,8 @@ const km = (m) => (m / 1000).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const wide = () => matchMedia("(min-width: 860px) and (min-height: 520px)").matches;
 const err = (code) => toast(t("e" + code[0].toUpperCase() + code.slice(1)), true);
+const indName = (i) => `${i.town} ${t("in_" + i.type)}`;
+const cargoList = (cs) => cs.map((c) => t("c_" + c)).join(", ");
 const kindName = (k) => t(k === "road" ? "kRoad" : k === "metro" ? "kMetro" : "kPier");
 
 // ------------------------------------------------------------------ texts and theme
@@ -125,25 +127,38 @@ function drawBuilding(kind, tier) {
   return c;
 }
 function drawIndustry(type) {
-  const [c, x] = canvas(34, 34), g = 30, edge = "#2b2f36";
-  x.lineWidth = 1.4; x.strokeStyle = edge; x.lineJoin = "round";
-  if (type === "farm") { // barn and a ploughed field
-    x.strokeStyle = "#6f8a1f"; x.lineWidth = 1.6; for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(17 + i * 4, g); x.lineTo(21 + i * 4, g - 9); x.stroke(); }
-    x.strokeStyle = edge; x.lineWidth = 1.4; x.fillStyle = "#b5462d";
-    x.beginPath(); x.moveTo(3, g); x.lineTo(3, g - 11); x.lineTo(9.5, g - 18); x.lineTo(16, g - 11); x.lineTo(16, g); x.closePath(); x.fill(); x.stroke();
-    x.fillStyle = "#f4e7d0"; x.fillRect(7.5, g - 8, 4, 8);
-  } else if (type === "factory") { // saw-tooth roof and a chimney
-    x.fillStyle = "#8a8f98"; x.fillRect(22, g - 26, 5, 14); x.strokeRect(22, g - 26, 5, 14);
-    x.fillStyle = "#b9bcc2"; x.beginPath(); x.moveTo(3, g); x.lineTo(3, g - 10);
-    for (let i = 0; i < 3; i++) { x.lineTo(3 + i * 9, g - 17); x.lineTo(12 + i * 9, g - 10); }
-    x.lineTo(30, g - 10); x.lineTo(30, g); x.closePath(); x.fill(); x.stroke();
-  } else { // port: warehouse and a crane
-    x.fillStyle = "#9fb0cf"; x.fillRect(3, g - 10, 17, 10); x.strokeRect(3, g - 10, 17, 10);
-    x.strokeStyle = "#1D3C8F"; x.lineWidth = 2; x.beginPath(); x.moveTo(25, g); x.lineTo(25, g - 24); x.lineTo(13, g - 24); x.moveTo(25, g - 24); x.lineTo(31, g - 21); x.moveTo(16, g - 24); x.lineTo(16, g - 16); x.stroke();
+  const [c, x] = canvas(36, 34), g = 31, edge = "#2b2f36";
+  const R = (col, a, b, wd, ht) => { x.fillStyle = col; x.fillRect(a, b, wd, ht); x.strokeRect(a, b, wd, ht); };
+  const P = (col, pts) => { x.fillStyle = col; x.beginPath(); x.moveTo(...pts[0]); for (const q of pts.slice(1)) x.lineTo(...q); x.closePath(); x.fill(); x.stroke(); };
+  const O = (col, cx, cy, r) => { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.stroke(); };
+  x.lineWidth = 1.4; x.strokeStyle = edge; x.lineJoin = "round"; x.lineCap = "round";
+  const head = (heap) => { x.strokeStyle = "#3a3f47"; x.lineWidth = 1.8; x.beginPath(); x.moveTo(5, g); x.lineTo(10, g - 22); x.lineTo(15, g); x.moveTo(7, g - 11); x.lineTo(13, g - 11); x.stroke();
+    O("#3a3f47", 10, g - 22, 2.5); x.strokeStyle = edge; x.lineWidth = 1.4; P(heap, [[17, g], [24, g - 11], [33, g]]); };
+  switch (type) {
+    case "farm": x.strokeStyle = "#6f8a1f"; x.lineWidth = 1.6; for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(18 + i * 4, g); x.lineTo(22 + i * 4, g - 9); x.stroke(); }
+      x.strokeStyle = edge; x.lineWidth = 1.4; P("#b5462d", [[3, g], [3, g - 11], [9.5, g - 18], [16, g - 11], [16, g]]); x.fillStyle = "#f4e7d0"; x.fillRect(7.5, g - 8, 4, 8); break;
+    case "olive": for (const [cx, r] of [[9, 7], [24, 8]]) { x.fillStyle = "#6b5232"; x.fillRect(cx - 1.2, g - 9, 2.4, 9); O("#8a9a5b", cx, g - 12 - r / 2, r); } break;
+    case "vineyard": for (let i = 0; i < 4; i++) { const a = 4 + i * 8; x.strokeStyle = "#6b5232"; x.beginPath(); x.moveTo(a, g); x.lineTo(a, g - 16); x.stroke(); x.strokeStyle = edge;
+      O("#4e7a2c", a + 3, g - 14, 3.2); O("#7b3f8c", a + 3, g - 8, 2.2); } break;
+    case "forest": for (const [cx, h] of [[7, 20], [18, 27], [29, 18]]) { x.fillStyle = "#6b5232"; x.fillRect(cx - 1, g - 5, 2, 5); P("#2f6b3a", [[cx - 6, g - 5], [cx, g - h], [cx + 6, g - 5]]); } break;
+    case "quarry": P("#b9b2a5", [[2, g], [8, g - 12], [16, g - 12], [20, g - 6], [28, g - 6], [34, g]]); P("#8f877a", [[10, g], [14, g - 7], [22, g]]); break;
+    case "coalmine": head("#2b2b2b"); break;
+    case "oremine": head("#a2562f"); break;
+    case "power": P("#c9ccd2", [[6, g], [9, g - 12], [7, g - 24], [21, g - 24], [19, g - 12], [22, g]]);
+      x.fillStyle = "rgba(160,170,180,0.55)"; x.beginPath(); x.arc(14, g - 28, 4, 0, 7); x.arc(19, g - 30, 3, 0, 7); x.fill(); R("#9aa0a8", 24, g - 12, 9, 12); break;
+    case "sawmill": P("#a3783f", [[2, g], [2, g - 12], [11, g - 18], [20, g - 12], [20, g]]); for (const [a, b] of [[25, g - 3], [31, g - 3], [28, g - 8]]) O("#c99a5b", a, b, 3); break;
+    case "steel": R("#7d838c", 3, g - 14, 18, 14); R("#5d636c", 23, g - 27, 6, 27); x.fillStyle = "#e3792b"; x.fillRect(7, g - 8, 10, 4); break;
+    case "factory": R("#8a8f98", 23, g - 26, 5, 14); P("#b9bcc2", [[3, g], [3, g - 10], [3, g - 17], [12, g - 10], [12, g - 17], [21, g - 10], [21, g - 17], [30, g - 10], [30, g]]); break;
+    case "food": R("#d9d2c0", 3, g - 15, 22, 15); P("#5f8f3a", [[1, g - 15], [14, g - 22], [27, g - 15]]); O("#e0b33a", 30, g - 6, 4.5); break;
+    case "toys": R("#c9c4d6", 2, g - 13, 18, 13); R("#d94141", 22, g - 8, 8, 8); R("#3c6fd1", 26, g - 16, 8, 8); R("#e8b830", 22, g - 24, 8, 8); break;
+    case "cement": for (const a of [3, 13]) { R("#bfc3c9", a, g - 22, 8, 22); O("#bfc3c9", a + 4, g - 22, 4); } R("#9aa0a8", 23, g - 10, 11, 10); break;
+    case "port": x.fillStyle = "#9fb0cf"; x.fillRect(3, g - 10, 17, 10); x.strokeRect(3, g - 10, 17, 10);
+      x.strokeStyle = "#1D3C8F"; x.lineWidth = 2; x.beginPath(); x.moveTo(25, g); x.lineTo(25, g - 24); x.lineTo(13, g - 24); x.moveTo(25, g - 24); x.lineTo(31, g - 21); x.moveTo(16, g - 24); x.lineTo(16, g - 16); x.stroke(); break;
+    case "hotel": R("#f0e6d6", 6, g - 28, 22, 28); x.fillStyle = "#c0392b"; x.fillRect(6, g - 28, 22, 4); x.strokeRect(6, g - 28, 22, 4);
+      x.fillStyle = "#2b2f36"; x.font = "800 11px Overpass, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("H", 17, g - 13); break;
   }
   return c;
 }
-
 // ------------------------------------------------------------------ map
 function initMap() {
   if (!window.maplibregl) { $("map").textContent = "MapLibre could not load."; return; }
@@ -180,7 +195,7 @@ function addLayers() {
   map.addLayer({ id: "net", type: "line", source: "net", layout: { ...round, visibility: "none" }, paint: { "line-color": c.net, "line-width": byZoom(10, 0.5, 15, 2), "line-opacity": 0.45 } });
   map.addLayer({ id: "built", type: "line", source: "built", layout: round, paint: { "line-color": c.ink, "line-width": byZoom(10, 1.5, 15, 4) } });
   for (const k of ["h", "j"]) for (let tr = 1; tr <= 4; tr++) addImg(`B~${k}~${tr}`, crop(drawBuilding(k, tr)));
-  for (const ty of ["farm", "factory", "port"]) addImg(`I~${ty}`, crop(drawIndustry(ty)));
+  for (const ty of Object.keys(INDUSTRY)) addImg(`I~${ty}`, crop(drawIndustry(ty)));
   map.addLayer({ id: "bld", type: "symbol", source: "blocks", layout: {
     "icon-image": ["concat", "B~", ["get", "k"], "~", ["get", "tier"]], "icon-anchor": "bottom", "icon-padding": 0,
     "icon-size": byZoom(9, 0.45, 12, 0.62, 14, 0.85, 16, 1.2), "symbol-sort-key": ["-", 0, ["get", "v"]] },
@@ -231,7 +246,7 @@ function applyLayers() {
 function refreshStatic() {
   src("net")?.setData(feat({ type: "MultiLineString", coordinates: w.ge.filter((e) => !e.built && !e.dead).map((e) => e.pts) }));
   src("piers")?.setData(fc(w.piers.map((p) => point(p.lon, p.lat))));
-  src("ind")?.setData(fc(w.industries.map((i) => point(i.lon, i.lat, { color: IND_COLOR[i.type], type: i.type, label: i.name, lk: i.type }))));
+  src("ind")?.setData(fc(w.industries.map((i) => point(i.lon, i.lat, { type: i.type, label: indName(i), lk: "ind" }))));
   src("dist")?.setData(fc(w.districts.map((d) => point(d.lon, d.lat, { label: d.name, lk: "dist", w: d.pop + d.jobs * 3 }))));
   src("real")?.setData(fc(w.real.map(([mode, , poly]) => feat({ type: "LineString", coordinates: decodePolyline(poly) }, { color: MODES[mode]?.color || "#0B5BA8" }))));
 }
@@ -357,7 +372,7 @@ const head = (title, sub) => `<div class="head"><h2>${title}${sub ? `<small>${su
 const canPay = (c) => w.free || w.money >= c;
 
 function signature() {
-  return [lang, terrainState, tool, sel?.t, sel?.id, openRoute, stopKind, lineMode, heat, draft.join("."), roadA, roadB, lastStop, w.routes.size, w.liveStops.length, w.free,
+  return [lang, terrainState, coTab, tool, sel?.t, sel?.id, openRoute, stopKind, lineMode, heat, draft.join("."), roadA, roadB, lastStop, w.routes.size, w.liveStops.length, w.free,
     sel?.t === "stop" ? [...(w.stops[sel.id]?.routes || [])].join(".") : ""].join("|");
 }
 function renderSheet() {
@@ -385,6 +400,8 @@ function renderSheet() {
     if (!roadA || !roadB) h = `<p class="big">${t(roadA ? "hRoadB" : "hRoadA")}</p><p class="quiet">${t("roadPrice", { c: lira(CFG.roadKm) })}</p>`;
     else { const p = w.roadPlan(roadA, roadB);
       h = `<p class="big">${t("roadLen", { km: km(p.len) })}${p.sea > 50 ? `, ${t("bridge", { km: km(p.sea) })}` : ""}</p><div class="acts"><button class="primary" data-act="road-ok"${canPay(p.cost) ? "" : " disabled"}>${t("buildRoad", { c: lira(p.cost) })}</button><button class="plain" data-act="cancel">${t("cancel")}</button></div>`; }
+  } else if (tool === "company") {
+    h = `<div class="seg">${["fin", "subs"].map((k) => `<button data-co="${k}" class="${k === coTab ? "on" : ""}">${t(k)}</button>`).join("")}</div><div id="co"></div>`;
   } else if (tool === "list") {
     h = head(t("myLines")) + `<p class="quiet" id="summary"></p>`;
     h += w.routes.size ? [...w.routes.values()].map(routeRow).join("") : `<p class="quiet">${t("noLines")}</p>`;
@@ -395,17 +412,54 @@ function renderSheet() {
     h += routes.length ? `<div class="lines" style="margin:10px 0 4px">${routes.map((r) => `<button data-goto="${r.id}">${plate(r)}</button>`).join("")}</div>` : `<p class="quiet">${t("noLine")}</p>`;
     const xs = s.walk.map((v) => ({ o: w.stops[v.to], min: Math.round(v.cost) })).sort((a, b) => (a.o.kind === s.kind) - (b.o.kind === s.kind) || a.min - b.min).slice(0, 5);
     h += `<h3>${t("xfer")}</h3>` + (xs.length ? xs.map(({ o, min }) => `<div class="row" data-stop="${o.id}"><div class="what"><b>${esc(o.name)}</b><span>${kindName(o.kind)}, ${t("walkMin", { n: min })}</span></div></div>`).join("") : `<p class="quiet">${t("noXfer")}</p>`);
+    if (s.ind.length) h += `<h3>${t("nearInd")}</h3>` + s.ind.map((i) => `<div class="row" data-ind="${i.id}"><div class="what"><b>${esc(indName(i))}</b><span>${t("ind_" + i.type)}</span></div></div>`).join("");
     h += `<p class="quiet" id="s-going" style="margin-top:10px"></p><div class="acts"><button class="primary" data-act="line-here">${t("lineHere")}</button><button class="plain danger" data-act="rm-stop">${t("rmStop")}</button></div>`;
   } else if (sel?.t === "ind") {
     const i = w.industries[sel.id];
-    h = head(esc(i.name), t(i.type)) + `<p>${t(i.type === "farm" ? "iFarm" : i.type === "factory" ? "iFactory" : "iPort")}</p>
-      <p class="quiet">${i.stop >= 0 ? t("iStop", { s: esc(w.stops[i.stop].name) }) : t("iNoStop")}</p><p class="quiet" id="i-stock"></p>`;
+    const sp = INDUSTRY[i.type];
+    h = head(esc(indName(i)), t("ind_" + i.type)) + (sp.out ? `<p>${t("iProduces", { x: cargoList(sp.out) })}</p>` : "") + (sp.in ? `<p>${t("iAccepts", { x: cargoList(sp.in) })}</p>` : "")
+      + (sp.guests ? `<p class="quiet">${t("iHotel")}</p>` : "")
+      + `<p class="quiet">${i.stop >= 0 ? t("iStop", { s: esc(w.stops[i.stop].name) }) : t("iNoStop")}</p><p class="quiet" id="i-stock"></p>`;
   }
   sh.hidden = !h; sh.innerHTML = h; demandAt = 0;
   document.documentElement.style.setProperty("--sheet-h", sh.hidden ? "0px" : sh.offsetHeight + "px");
   $("map").style.setProperty("--map-bottom", wide() ? "0px" : (61 + (sh.hidden ? 0 : sh.offsetHeight)) + "px");
   refreshSheetStats(performance.now());
 }
+function profitText(r) {
+  const p = w.lineProfit(r), cls = p.net < 0 ? "neg" : "pos";
+  return `<span class="${cls}">${t(p.full ? "profitYest" : "profitToday", { c: (p.net >= 0 ? "+" : "") + lira(p.net) })}</span>`;
+}
+function financeHtml() {
+  const week = Object.fromEntries(BOOK.map((k) => [k, w.today[k] + w.hist.reduce((a, d) => a + (d[k] || 0), 0)]));
+  const y = w.hist[w.hist.length - 1] || {}, cols = [w.today, y, week];
+  const cell = (v) => `<td class="${v < -0.5 ? "neg" : ""}">${v ? lira(v) : "–"}</td>`, sum = (o) => BOOK.reduce((a, k) => a + (o[k] || 0), 0);
+  let h = `<div class="money"><div><span>${t("cash")}</span><b>${w.free ? "∞" : lira(w.money)}</b></div><div><span>${t("loan")}</span><b>${lira(w.loan)}</b></div></div>
+    <div class="acts" style="margin-top:6px"><button class="plain" data-act="borrow"${w.loan >= CFG.maxLoan ? " disabled" : ""}>${t("borrow", { c: lira(CFG.loanStep) })}</button>
+    <button class="plain" data-act="repay"${!w.loan || w.money < Math.min(CFG.loanStep, w.loan) ? " disabled" : ""}>${t("repay", { c: lira(Math.min(CFG.loanStep, w.loan || CFG.loanStep)) })}</button></div>
+    <p class="quiet">${t("loanNote", { p: (CFG.interestDay * 100).toLocaleString(lang === "tr" ? "tr-TR" : "en-US"), c: lira(CFG.maxLoan) })}</p>
+    <table class="book"><thead><tr><th></th><th>${t("colToday")}</th><th>${t("colYest")}</th><th>${t("colWeek")}</th></tr></thead><tbody>`;
+  for (const k of BOOK) h += `<tr><th>${t("b_" + k)}</th>${cols.map((o) => cell(o[k] || 0)).join("")}</tr>`;
+  h += `<tr class="net"><th>${t("net")}</th>${cols.map((o) => cell(sum(o))).join("")}</tr></tbody></table>`;
+  const rs = [...w.routes.values()].sort((a, b) => w.lineProfit(b).net - w.lineProfit(a).net);
+  h += `<h3>${t("lineProfitH")}</h3>`;
+  if (!rs.length) return h + `<p class="quiet">${t("noLines")}</p>`;
+  if (rs.some((r) => w.lineProfit(r).net < 0)) h += `<p class="quiet">${t("lossHint")}</p>`;
+  return h + rs.map((r) => `<div class="row" data-golist="${r.id}">${plate(r)}<div class="what"><b>${ends(r)}</b><span>${t("lineVeh", { n: r.vehicles.length })}</span></div><div class="amt">${profitText(r)}</div></div>`).join("");
+}
+function subName(x) {
+  if (x.kind === "pax") return t("subPax", { a: esc(w.districts[x.a].name), b: esc(w.districts[x.b].name) });
+  const c = t("c_" + x.cargo);
+  return t("subCargo", { c: c.charAt(0).toLocaleUpperCase(lang === "tr" ? "tr-TR" : "en-US") + c.slice(1), a: esc(indName(w.industries[x.a])), b: esc(indName(w.industries[x.b])) });
+}
+function subsHtml() {
+  let h = `<p class="quiet">${t("subsHelp", { m: CFG.subMult })}</p>`;
+  if (!w.subs.length) return h + `<p class="quiet">${t("noSubs")}</p>`;
+  const left = (x) => Math.max(1, Math.round((x.until - w.t) / 60));
+  return h + [...w.subs].sort((a, b) => b.won - a.won).map((x) => `<div class="row wrap" data-sub="${x.id}"><div class="what"><b>${subName(x)}</b>
+    <span class="${x.won ? "pos" : ""}">${t(x.won ? "subWon" : "subOpen", { m: CFG.subMult, h: left(x) })}, ${km(x.km * 1000)} km</span></div></div>`).join("");
+}
+function subEnds(x) { const o = x.kind === "pax" ? [w.districts[x.a], w.districts[x.b]] : [w.industries[x.a], w.industries[x.b]]; return o.map((q) => [q.lon, q.lat]); }
 function routeRow(r) {
   const open = openRoute === r.id;
   return `<div class="row${open ? " open" : ""}" data-route="${r.id}">${plate(r)}<div class="what"><b>${ends(r)}</b><span data-stat="${r.id}"></span></div>
@@ -416,7 +470,7 @@ function routeRow(r) {
 function refreshSheetStats(now) {
   const q = (s) => document.querySelectorAll(s);
   for (const e of q("[data-stat]")) { const r = w.routes.get(+e.dataset.stat);
-    if (r) e.textContent = t("lineStat", { p: Math.round(r.loadEma * 100), n: num(r.boardings), c: lira(r.income) }); }
+    if (r) e.innerHTML = `${t("lineStat", { p: Math.round(r.loadEma * 100), n: num(r.boardings) })}, ${profitText(r)}`; }
   for (const e of q("[data-veh]")) { const r = w.routes.get(+e.dataset.veh); if (r) e.textContent = r.vehicles.length; }
   for (const e of q('[data-act="add"]')) { const r = w.routes.get(+e.closest(".row").dataset.route); e.disabled = !r || !canPay(r.m.veh); }
   for (const e of q('[data-act="rem"]')) { const r = w.routes.get(+e.closest(".row").dataset.route); e.disabled = !r || r.vehicles.length <= 1; }
@@ -424,14 +478,16 @@ function refreshSheetStats(now) {
   if ($("summary")) $("summary").textContent = t("summary", { p: num(w.delivered), c: (w.covered * 100).toFixed(w.covered < 0.1 ? 1 : 0) });
   if ($("s-wait")) {
     const s = w.stops[sel.id]; $("s-wait").textContent = s.waitN ? t("waiting", { n: num(s.waitN) }) : t("nobody");
-    const acc = ["produce", "goods"].filter((k) => s.accepts[k]).map((k) => t(k));
-    const cargo = s.ind.length || s.cargo.produce + s.cargo.goods >= 1 ? t("store", { a: Math.floor(s.cargo.produce), b: Math.floor(s.cargo.goods) }) : "";
-    $("s-cargo").textContent = [cargo, acc.length ? t("accepts", { x: acc.join(", ") }) : ""].filter(Boolean).join(" ");
+    const have = Object.entries(s.cargo).filter(([, n]) => n >= 1).map(([c, n]) => `${num(n)} ${t("c_" + c)}`);
+    $("s-cargo").textContent = [have.length ? t("store", { x: have.join(", ") }) : "", s.accepts.size ? t("accepts", { x: cargoList([...s.accepts]) }) : ""].filter(Boolean).join(" ");
     const c = new Map(); for (const g of s.wait) c.set(g.dest, (c.get(g.dest) || 0) + 1);
     const top = [...c].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([d, n]) => `${w.stops[d].name} (${n})`);
     $("s-going").textContent = top.length ? t("goingTo", { x: top.join(", ") }) : "";
   }
-  if ($("i-stock")) { const i = w.industries[sel.id]; $("i-stock").textContent = i.type === "factory" ? t("iStock", { n: Math.floor(i.stock) }) : ""; }
+  if ($("i-stock")) { const i = w.industries[sel.id], sp = INDUSTRY[i.type];
+    $("i-stock").textContent = [sp.out && i.lastMade ? t("iLastDay", { n: num(i.lastMade), p: Math.round(100 * Math.min(1, i.lastTaken / i.lastMade)) }) : "",
+      sp.in && sp.out ? t("iStock", { n: num(i.stock) }) : ""].filter(Boolean).join(" "); }
+  if ($("co") && now - coAt > 900) { coAt = now; $("co").innerHTML = coTab === "fin" ? financeHtml() : subsHtml(); }
   if ($("demand") && now - demandAt > 3000) {
     demandAt = now; const list = w.needs(6);
     $("demand").innerHTML = list.length ? list.map((n) => `<div class="row" data-need="${n.a.id},${n.b.id}"><div class="what"><b>${esc(n.a.name)} – ${esc(n.b.name)}</b><span>${t("demandRow", { n: num(n.perHour) })}</span></div></div>`).join("") : `<p class="quiet">${t("noDemand")}</p>`;
@@ -444,6 +500,12 @@ $("sheet").addEventListener("click", (e) => {
   if (q("[data-stop]")) { const o = w.stops[+q("[data-stop]").dataset.stop]; sel = { t: "stop", id: o.id }; redraw(); return mapReady && map.easeTo({ center: [o.lon, o.lat], duration: 400 }); }
   if (q("[data-goto]")) { tool = "list"; sel = { t: "route", id: +q("[data-goto]").dataset.goto }; openRoute = sel.id; redraw(); return fit(w.routes.get(sel.id).coords); }
   if (q("[data-need]")) { const [a, b] = q("[data-need]").dataset.need.split(",").map((i) => w.districts[+i]); return fit([[a.lon, a.lat], [b.lon, b.lat]], 13.5); }
+  if (q("[data-ind]")) { sel = { t: "ind", id: +q("[data-ind]").dataset.ind }; return redraw(); }
+  if (q("[data-co]")) { coTab = q("[data-co]").dataset.co; coAt = 0; return renderSheet(); }
+  if (act === "borrow") { w.borrow(); coAt = 0; refreshHud(); save(); return refreshSheetStats(performance.now()); }
+  if (act === "repay") { w.repay(); coAt = 0; refreshHud(); save(); return refreshSheetStats(performance.now()); }
+  if (q("[data-sub]")) { const x = w.subs.find((o) => o.id === +q("[data-sub]").dataset.sub); return x && fit(subEnds(x), 13); }
+  if (q("[data-golist]")) { const id = +q("[data-golist]").dataset.golist; tool = "list"; sel = { t: "route", id }; openRoute = id; redraw(); return fit(w.routes.get(id).coords); }
   if (act === "shut") { if (tool === "list") tool = null; sel = null; openRoute = null; return redraw(); }
   if (act === "cancel") { resetDraft(); return renderSheet(); }
   if (act === "undo") { draft.pop(); draftPlan = draft.length > 1 ? w.routePlan(lineMode, draft) : null; refreshDraft(); return renderSheet(); }
@@ -525,6 +587,10 @@ function frame(now) {
   refreshVehicles(now);
   if (now - slow > 500) {
     slow = now; refreshHud(); refreshStops();
+    for (const e of w.events.splice(0)) {
+      if (e.type === "subOffer") toast(t("tSubOffer", { x: subName(e.sub).replace(/&amp;/g, "&") }));
+      else if (e.type === "subWon") toast(t("tSubWon", { x: subName(e.sub).replace(/&amp;/g, "&") }));
+    }
     if (signature() !== sheetSig) renderSheet(); else refreshSheetStats(now);
     if (now - saveAt > 15000) { saveAt = now; save(); }
   }

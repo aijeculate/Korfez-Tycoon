@@ -2,9 +2,9 @@
 // Units: game minutes, metres, ₺. Coordinates are [lon, lat].
 
 export const MODES = {
-  BUS:   { color: "#D71920", cap: 50,  speed: 400, veh: 9000,   run: 60,  stop: "road",  trackKm: 0,      prefix: "" },
-  TRAM:  { color: "#3DA548", cap: 160, speed: 430, veh: 45000,  run: 160, stop: "road",  trackKm: 35000,  prefix: "T" },
-  METRO: { color: "#2A52A3", cap: 500, speed: 750, veh: 120000, run: 380, stop: "metro", trackKm: 90000, prefix: "M" },
+  BUS:   { color: "#D71920", cap: 50,  speed: 400, veh: 9000,   run: 45,  stop: "road",  trackKm: 0,      prefix: "" },
+  TRAM:  { color: "#3DA548", cap: 160, speed: 430, veh: 45000,  run: 120, stop: "road",  trackKm: 35000,  prefix: "T" },
+  METRO: { color: "#2A52A3", cap: 500, speed: 750, veh: 120000, run: 300, stop: "metro", trackKm: 90000, prefix: "M" },
   FERRY: { color: "#1D3C8F", cap: 300, speed: 380, veh: 60000,  run: 220, stop: "pier",  trackKm: 0,      prefix: "V" },
   TRUCK: { color: "#8A5A1F", cap: 30,  speed: 450, veh: 11000,  run: 70,  stop: "road",  trackKm: 0,      prefix: "K", cargo: true },
 };
@@ -16,14 +16,33 @@ export const STOPS = {
 export const CFG = {
   startMoney: 1500000, startTime: 6 * 60,
   trips: 700,                // trip wishes sampled per game minute across the whole city at peak factor 1
-  patience: 90, fareBase: 12, fareKm: 2.6,
+  patience: 90, fareBase: 16, fareKm: 3.4,
   roadKm: 28000, roadSnap: 90, walk: 350, dwell: 0.4,
-  goodsJobs: 600,            // a stop whose catchment has this many jobs is a market that accepts goods
-  cargo: { produce: [10, 1.5], goods: [16, 2.2] },   // [₺ per unit, ₺ per unit-km]
-  farmRate: 1, factoryRate: 1.2, storeCap: 300,
+  goodsJobs: 600,            // a stop whose catchment has this many jobs is a market that accepts goods and food
+  processRate: 1.2, storeCap: 300,
+  maxLoan: 2000000, loanStep: 100000, interestDay: 0.004,   // bank loan: 0.4% interest per game day
+  upkeepDay: { road: 300, metro: 4000, pier: 2000 },          // per stop per game day
+  trackUpkeepKm: { METRO: 3000, TRAM: 1200 }, roadUpkeepKm: 500,   // per km per game day
+  subMult: 3, subOffer: 2 * 1440, subLast: 3 * 1440, subEvery: 240, subMax: 3,   // subsidies: 3x pay, offers last 2 days, awards 3 days
   metroGrade: 0.07, metroDeep: 220,   // steepest climb between two stations, deepest tunnel under a hill (m)
   roadGrade: 0.14, bridge: 6,         // steepest road, cost of bridge per km relative to road
 };
+// what each cargo pays: [₺ per unit, ₺ per unit and km]
+export const CARGO = {
+  produce: [10, 1.5], olives: [11, 1.6], grapes: [12, 1.7], wood: [7, 1.2], stone: [6, 1.0], coal: [6, 1.0], ore: [7, 1.1],
+  steel: [14, 2.0], food: [16, 2.2], goods: [16, 2.2],
+};
+// industry chains, after OpenTTD's: primaries make cargo, secondaries turn what they accept into new cargo
+export const INDUSTRY = {
+  farm: { out: ["produce"], rate: 1.0 }, olive: { out: ["olives"], rate: 0.8 }, vineyard: { out: ["grapes"], rate: 0.8 },
+  forest: { out: ["wood"], rate: 1.0 }, quarry: { out: ["stone"], rate: 1.2 }, coalmine: { out: ["coal"], rate: 1.5 }, oremine: { out: ["ore"], rate: 1.2 },
+  power: { in: ["coal"] }, sawmill: { in: ["wood"], out: ["goods"] }, steel: { in: ["ore"], out: ["steel"] },
+  factory: { in: ["produce", "steel"], out: ["goods"] }, food: { in: ["produce", "olives", "grapes"], out: ["food"] },
+  toys: { in: ["wood", "steel"], out: ["goods"] }, cement: { in: ["stone", "coal"], out: ["goods"] },
+  port: { in: ["goods", "food", "steel"] }, hotel: { in: ["food"], guests: true },
+};
+export const BOOK = ["fares", "cargo", "subsidy", "build", "vehicles", "running", "upkeep", "interest"];
+const zeroBook = () => Object.fromEntries(BOOK.map((k) => [k, 0]));
 const SEA = 0.5;   // below this many metres a point counts as sea
 const HOUR = [0.12, 0.08, 0.06, 0.06, 0.1, 0.3, 0.7, 1.35, 1.5, 1.2, 0.9, 0.85, 0.95, 0.95, 0.9, 0.95, 1.15, 1.45, 1.5, 1.2, 0.9, 0.7, 0.5, 0.3];
 const KX = Math.cos(38.4 * Math.PI / 180) * 111320, KY = 110540;
@@ -59,6 +78,11 @@ export class World {
     // ---- people
     this.districts = data.districts.map(([name, lon, lat], id) => ({ id, name, lon, lat, pop: 0, jobs: 0, blocks: [] }));
     this.blocks = data.blocks.map(([lon, lat, pop, jobs, d, name], id) => ({ id, lon, lat, pop, jobs, d, name, stop: -1 }));
+    this.industries = data.industries.map(([type, town, lon, lat], id) => ({ id, type, town, lon, lat, stop: -1, stock: 0, made: 0, taken: 0, lastMade: 0, lastTaken: 0 }));
+    for (const ind of this.industries) if (INDUSTRY[ind.type]?.guests) { // a hotel brings visitors and staff to its block
+      let b = null, bd = Infinity; for (const x of this.blocks) { const d = metres([x.lon, x.lat], [ind.lon, ind.lat]); if (d < bd) { bd = d; b = x; } }
+      b.jobs += 500; b.pop += 250;
+    }
     let cp = 0, cj = 0; this.cumPop = new Float64Array(this.blocks.length); this.cumJobs = new Float64Array(this.blocks.length);
     this.totalPop = 0;
     this.blocks.forEach((b, i) => { const d = this.districts[b.d]; d.pop += b.pop; d.jobs += b.jobs; d.blocks.push(b);
@@ -71,7 +95,6 @@ export class World {
         d.toJobs[k] = a += o.jobs * f; d.toHomes[k] = h += o.pop * f; });
     }
     this.need = new Float32Array(ND * ND);
-    this.industries = data.industries.map(([type, name, lon, lat], id) => ({ id, type, name, lon, lat, stop: -1, stock: 0 }));
     this.piers = data.piers.map(([name, lon, lat], id) => ({ id, name, lon, lat, stop: -1 }));
     this.real = data.real;
     // ---- player state
@@ -81,6 +104,8 @@ export class World {
     this.spawnAcc = 0; this.minuteAcc = 0; this.dirty = true; this.version = 0; this.free = false;
     this.log = []; this.events = []; this.dcache = new Map(); this.adjS = [];
     this.elev = null; this.replaying = false;   // elev(lon, lat) in metres, set once terrain has loaded
+    this.loan = 0; this.today = zeroBook(); this.hist = []; this.dayNo = Math.floor(this.t / 1440);
+    this.subs = []; this.subSeq = 0; this.subAcc = CFG.subEvery - 30;
   }
 
   // ================================================================ street graph
@@ -150,7 +175,10 @@ export class World {
   }
 
   // ================================================================ player actions
-  _pay(cost) { if (this.free) return true; if (this.money < cost) return false; this.money -= cost; return true; }
+  _pay(cost, cat = "build") { if (this.free) return true; if (this.money < cost) return false; this._book(cat, -cost); return true; }
+  _book(cat, amt, route) { this.money += amt; this.today[cat] += amt; if (route) { if (amt > 0) route.today.inc += amt; else route.today.cost -= amt; } }
+  borrow() { const a = Math.min(CFG.loanStep, CFG.maxLoan - this.loan); if (a <= 0) return false; this.loan += a; this.money += a; return true; }
+  repay() { const a = Math.min(CFG.loanStep, this.loan); if (a <= 0 || this.money < a) return false; this.loan -= a; this.money -= a; return true; }
   setTerrain(fn) { this.elev = fn; }
   get terrainOn() { return !!this.elev && !this.replaying; }
   /** Height profile of a straight line, for tunnels, ferries and new roads. */
@@ -197,7 +225,7 @@ export class World {
     let name = site.pier ? site.pier.name : near.name, k = 1; const base = name;
     while (this.stops.some((s) => !s.dead && s.kind === kind && s.name === name)) name = `${base} ${++k}`;
     const stop = { id: this.stops.length, kind, lon: site.lon, lat: site.lat, name, node: kind === "road" ? this._splitAt(site.nr) : -1,
-      wait: [], waitN: 0, pop: 0, jobs: 0, cargo: { produce: 0, goods: 0 }, accepts: { produce: false, goods: false }, walk: [], routes: new Set(), dead: false, ind: [] };
+      wait: [], waitN: 0, pop: 0, jobs: 0, cargo: {}, accepts: new Set(), walk: [], routes: new Set(), dead: false, ind: [], d: near.d };
     if (stop.node >= 0) { stop.lon = this.gn[stop.node].lon; stop.lat = this.gn[stop.node].lat; }
     if (site.pier) site.pier.stop = stop.id;
     this.stops.push(stop); this.log.push(["stop", kind, lon, lat]); this._catchments(); this.dirty = true;
@@ -227,7 +255,7 @@ export class World {
     const end = (p) => { const nr = this.nearestRoad(p[0], p[1], 70); if (nr) return this._splitAt(nr);
       this.gn.push({ lon: p[0], lat: p[1], adj: [] }); return this.gn.length - 1; };
     const na = end(a), nb = end(b);
-    if (na === nb) { if (!this.free) this.money += plan.cost; return { err: "tooShort" }; }
+    if (na === nb) { if (!this.free) this._book("build", plan.cost); return { err: "tooShort" }; }
     const e = this._addEdge(na, nb, [[this.gn[na].lon, this.gn[na].lat], [this.gn[nb].lon, this.gn[nb].lat]], true);
     this.log.push(["road", a[0], a[1], b[0], b[1]]); this.version++;
     return { edge: e };
@@ -262,28 +290,30 @@ export class World {
   createRoute(mode, ids) {
     if (ids.length < 2) return { err: "few" };
     const plan = this.routePlan(mode, ids); if (plan.err) return plan;
-    if (!this._pay(plan.cost)) return { err: "money" };
+    if (!this.free && this.money < plan.cost) return { err: "money" };
+    this._pay(plan.track, "build"); this._pay(MODES[mode].veh, "vehicles");
     const m = MODES[mode], n = (this.counters[mode] = (this.counters[mode] || 0) + 1);
     const cum = new Float64Array(plan.coords.length);
     for (let i = 1; i < cum.length; i++) cum[i] = cum[i - 1] + metres(plan.coords[i - 1], plan.coords[i]);
     const route = { id: ++this.routeSeq, mode, m, name: m.prefix + n, coords: plan.coords, cum, len: plan.len,
-      stops: ids.map((id, i) => ({ stop: id, s: plan.at[i] })), vehicles: [], boardings: 0, loadEma: 0, income: 0, memo: new Map(), pen: 5, takes: {} };
+      stops: ids.map((id, i) => ({ stop: id, s: plan.at[i] })), vehicles: [], boardings: 0, loadEma: 0, income: 0, memo: new Map(), pen: 5, takes: {},
+      today: { inc: 0, cost: 0 }, hist: [] };
     this.routes.set(route.id, route); for (const id of ids) this.stops[id].routes.add(route.id);
     this._spawnVehicle(route); this.log.push(["route", mode, ids.slice()]); this.dirty = true;
     return { route };
   }
   addVehicle(id) {
-    const r = this.routes.get(id); if (!r || !this._pay(r.m.veh)) return false;
+    const r = this.routes.get(id); if (!r || !this._pay(r.m.veh, "vehicles")) return false;
     this._spawnVehicle(r); this.log.push(["addv", id]); this.dirty = true; return true;
   }
   removeVehicle(id) {
     const r = this.routes.get(id); if (!r || r.vehicles.length <= 1) return false;
-    this._unload(r, r.vehicles.pop()); if (!this.free) this.money += r.m.veh * 0.5;
+    this._unload(r, r.vehicles.pop()); if (!this.free) this._book("vehicles", r.m.veh * 0.5);
     this.log.push(["remv", id]); this.dirty = true; return true;
   }
   deleteRoute(id) {
     const r = this.routes.get(id); if (!r) return false;
-    for (const v of r.vehicles) { this._unload(r, v); if (!this.free) this.money += r.m.veh * 0.5; }
+    for (const v of r.vehicles) { this._unload(r, v); if (!this.free) this._book("vehicles", r.m.veh * 0.5); }
     this.routes.delete(id); for (const s of r.stops) this.stops[s.stop].routes.delete(id);
     this.log.push(["rmroute", id]); this.dirty = true; return true;
   }
@@ -294,7 +324,7 @@ export class World {
     v.load = []; v.n = 0;
   }
   _spawnVehicle(r) {
-    const v = { pos: 0, dir: 1, load: [], n: 0, dwell: 0, c: { produce: 0, goods: 0 }, from: {} };
+    const v = { pos: 0, dir: 1, load: [], n: 0, dwell: 0, c: {}, from: {} };
     const C = 2 * r.len;
     if (r.vehicles.length) { // drop it into the widest gap of the loop
       const ph = r.vehicles.map((u) => (u.dir > 0 ? u.pos : C - u.pos)).sort((x, y) => x - y);
@@ -321,10 +351,10 @@ export class World {
       for (const s of live) if (s.kind === "road") { const d = metres([ind.lon, ind.lat], [s.lon, s.lat]); if (d < bd) { bd = d; best = s.id; } }
       ind.stop = best; if (best >= 0) this.stops[best].ind.push(ind);
     }
-    for (const s of live) {
-      const fac = s.ind.some((i) => i.type === "factory");
-      s.accepts.produce = fac;
-      s.accepts.goods = s.kind === "road" && !fac && (s.jobs >= CFG.goodsJobs || s.ind.some((i) => i.type === "port"));
+    for (const s of live) { // a stop accepts what its industries take in; busy job areas are markets for goods and food
+      s.accepts = new Set(s.ind.flatMap((i) => INDUSTRY[i.type].in || []));
+      if (s.kind === "road" && s.jobs >= CFG.goodsJobs) { s.accepts.add("goods"); s.accepts.add("food"); }
+      for (const c of s.ind.flatMap((i) => INDUSTRY[i.type].out || [])) s.accepts.delete(c);
     }
     for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
       const d = metres([live[i].lon, live[i].lat], [live[j].lon, live[j].lat]);
@@ -340,7 +370,7 @@ export class World {
     for (const r of this.routes.values()) {
       r.memo.clear(); const st = r.stops, k = st.length, sp = r.m.speed;
       r.pen = Math.max(2, Math.min(25, (2 * r.len / sp) / (2 * r.vehicles.length))) + 1;
-      if (r.m.cargo) { r.takes = {}; for (const t of ["produce", "goods"]) r.takes[t] = st.some((x) => this.stops[x.stop].accepts[t]); continue; }
+      if (r.m.cargo) { r.takes = new Set(st.flatMap((x) => [...this.stops[x.stop].accepts])); continue; }
       for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) if (i !== j)
         adj[st[i].stop].push(st[j].stop, r.pen + Math.abs(st[i].s - st[j].s) / sp + CFG.dwell * (Math.abs(i - j) - 1));
     }
@@ -382,7 +412,8 @@ export class World {
     }
     if (stop.id === g.dest) {
       const a = this.stops[g.org], f = CFG.fareBase + CFG.fareKm * metres([a.lon, a.lat], [stop.lon, stop.lat]) / 1000;
-      this.money += f; this.delivered++; this.sat += (1 - this.sat) * 0.004; if (route) route.income += f;
+      this._book("fares", f, route); this.delivered++; this.sat += (1 - this.sat) * 0.004; if (route) route.income += f;
+      const sub = this._subFor("pax", null, a, stop); if (sub) this._book("subsidy", f * (CFG.subMult - 1), route);
     } else { stop.wait.push({ dest: g.dest, org: g.org, t0: this.t }); stop.waitN++; }
   }
 
@@ -407,18 +438,27 @@ export class World {
     this.minuteAcc += dt;
     if (this.minuteAcc >= 1) {
       const m = this.minuteAcc; this.minuteAcc = 0;
-      let run = 0; for (const r of this.routes.values()) run += r.vehicles.length * r.m.run;
-      this.money -= run / 60 * m;
+      for (const r of this.routes.values()) this._book("running", -r.vehicles.length * r.m.run / 60 * m, r);
+      let up = 0;
+      for (const s of this.stops) if (!s.dead) up += CFG.upkeepDay[s.kind];
+      for (const r of this.routes.values()) up += (CFG.trackUpkeepKm[r.mode] || 0) * r.len / 1000;
+      for (const e of this.ge) if (e.built && !e.dead) up += CFG.roadUpkeepKm * e.len / 1000;
+      if (!this.free) { this._book("upkeep", -up / 1440 * m); this._book("interest", -this.loan * CFG.interestDay / 1440 * m); }
       for (const s of this.stops) {
         if (s.dead || !s.wait.length || this.t - s.wait[0].t0 <= CFG.patience) continue;
         let k = 0; while (k < s.wait.length && this.t - s.wait[k].t0 > CFG.patience) k++;
         s.wait.splice(0, k); s.waitN -= k; this.lost += k; this.sat *= Math.pow(0.996, k);
       }
-      for (const ind of this.industries) { // farms grow produce, factories turn delivered produce into goods
-        if (ind.stop < 0) continue; const c = this.stops[ind.stop].cargo;
-        if (ind.type === "farm") c.produce = Math.min(CFG.storeCap, c.produce + CFG.farmRate * m);
-        else if (ind.type === "factory" && ind.stock > 0) { const q = Math.min(ind.stock, CFG.factoryRate * m, CFG.storeCap - c.goods); ind.stock -= q; c.goods += q; }
+      for (const ind of this.industries) { // primaries make cargo; secondaries turn delivered cargo into new cargo
+        if (ind.stop < 0) continue; const spec = INDUSTRY[ind.type], c = this.stops[ind.stop].cargo;
+        let q = 0;
+        if (spec.rate) q = spec.rate * m;
+        else if (spec.out && ind.stock > 0) { q = Math.min(ind.stock, CFG.processRate * m); ind.stock -= q; }
+        else if (!spec.out) ind.stock = 0;   // power stations, the port and hotels simply use it up
+        for (const o of spec.out || []) { const add = Math.min(q / spec.out.length, CFG.storeCap - (c[o] || 0)); if (add > 0) { c[o] = (c[o] || 0) + add; ind.made += add; } }
       }
+      this._subsidies(m);
+      const dn = Math.floor(this.t / 1440); if (dn !== this.dayNo) this._newDay(dn);
       const decay = Math.pow(0.995, m); for (let i = 0; i < this.need.length; i++) this.need[i] *= decay;
     }
   }
@@ -436,6 +476,47 @@ export class World {
     const car = metres([o.lon, o.lat], [d.lon, d.lat]) / 550 + 6;     // slow service loses riders to the car
     if (this.rng() > Math.max(0.1, Math.min(1, 2.2 * car / T))) return;
     this._settle({ dest: d.stop, org: o.stop, t0: this.t }, this.stops[o.stop], null);
+  }
+  _newDay(dn) { // close the books for the day
+    this.dayNo = dn; this.hist.push({ day: dn - 1, ...this.today }); if (this.hist.length > 7) this.hist.shift(); this.today = zeroBook();
+    for (const r of this.routes.values()) { r.hist.push(r.today); if (r.hist.length > 7) r.hist.shift(); r.today = { inc: 0, cost: 0 }; }
+    for (const i of this.industries) { i.lastMade = i.made; i.lastTaken = i.taken; i.made = 0; i.taken = 0; }
+  }
+  /** Profit of a line: yesterday's if there was one, else today's so far. */
+  lineProfit(r) { const d = r.hist[r.hist.length - 1] || r.today; return { inc: d.inc, cost: d.cost, net: d.inc - d.cost, full: !!r.hist.length }; }
+  // ---- subsidies, after OpenTTD: the city offers a bonus for a link nobody serves yet; the first to deliver gets 3x pay for a while
+  _subsidies(m) {
+    for (const x of this.subs) if (this.t > x.until) { x.gone = true; if (x.won) this.events.push({ type: "subEnd", sub: x }); }
+    this.subs = this.subs.filter((x) => !x.gone);
+    this.subAcc += m; if (this.subAcc < CFG.subEvery || this.replaying) return; this.subAcc = 0;
+    if (this.subs.filter((x) => !x.won).length >= CFG.subMax) return;
+    const x = this.rng() < 0.5 ? this._paxOffer() : this._cargoOffer(); if (!x) return;
+    x.id = ++this.subSeq; x.until = this.t + CFG.subOffer; x.won = false; this.subs.push(x); this.events.push({ type: "subOffer", sub: x });
+  }
+  _paxOffer() {
+    const cand = this.needs(12).filter((n) => metres([n.a.lon, n.a.lat], [n.b.lon, n.b.lat]) > 3500 && !this.subs.some((x) => x.kind === "pax" && x.a === n.a.id && x.b === n.b.id));
+    if (!cand.length) return null; const n = cand[Math.floor(this.rng() * cand.length)];
+    return { kind: "pax", a: n.a.id, b: n.b.id, km: metres([n.a.lon, n.a.lat], [n.b.lon, n.b.lat]) / 1000 };
+  }
+  _cargoOffer() {
+    const src = this.industries.filter((i) => INDUSTRY[i.type].out), pick = src[Math.floor(this.rng() * src.length)];
+    for (const c of INDUSTRY[pick.type].out) {
+      const dst = this.industries.filter((i) => (INDUSTRY[i.type].in || []).includes(c)).map((i) => ({ i, d: metres([i.lon, i.lat], [pick.lon, pick.lat]) })).filter((o) => o.d > 3000 && o.d < 30000);
+      if (!dst.length || this.subs.some((x) => x.kind === "cargo" && x.a === pick.id && x.cargo === c)) continue;
+      const to = dst.sort((p, q) => p.d - q.d)[Math.floor(this.rng() * Math.min(3, dst.length))];
+      return { kind: "cargo", cargo: c, a: pick.id, b: to.i.id, km: to.d / 1000 };
+    }
+    return null;
+  }
+  _subFor(kind, cargo, from, to) { // a delivery from stop `from` to stop `to`: does it claim or use a subsidy?
+    for (const x of this.subs) {
+      const hit = kind === "pax" && x.kind === "pax" ? (from.d === x.a && to.d === x.b) || (from.d === x.b && to.d === x.a)
+        : kind === "cargo" && x.kind === "cargo" && x.cargo === cargo && from.ind.some((i) => i.id === x.a) && to.ind.some((i) => i.id === x.b);
+      if (!hit) continue;
+      if (!x.won) { x.won = true; x.until = this.t + CFG.subLast; this.events.push({ type: "subWon", sub: x }); }
+      return x;
+    }
+    return null;
   }
   /** Biggest travel wishes the network cannot serve yet, as district pairs. */
   needs(n = 8) {
@@ -460,19 +541,21 @@ export class World {
   _arrive(r, v, i) {
     const stop = this.stops[r.stops[i].stop], cap = r.m.cap; let moved = false;
     if (r.m.cargo) {
-      for (const t of ["produce", "goods"]) {
-        if (v.c[t] > 0 && stop.accepts[t]) {
-          const a = this.stops[v.from[t]], pay = v.c[t] * (CFG.cargo[t][0] + CFG.cargo[t][1] * metres([a.lon, a.lat], [stop.lon, stop.lat]) / 1000);
-          this.money += pay; r.income += pay; this.cargoDelivered += v.c[t]; r.boardings += v.c[t];
-          if (t === "produce") { const f = stop.ind.find((x) => x.type === "factory"); if (f) f.stock += v.c[t]; }
-          v.c[t] = 0; moved = true;
-        }
-        const room = cap - v.c.produce - v.c.goods;
-        if (room > 0 && stop.cargo[t] >= 1 && r.takes[t] && !stop.accepts[t]) {
-          const q = Math.min(room, Math.floor(stop.cargo[t])); stop.cargo[t] -= q; v.c[t] += q; v.from[t] = stop.id; moved = true;
-        }
+      for (const t of Object.keys(v.c)) { // deliver what this stop accepts
+        if (!(v.c[t] > 0) || !stop.accepts.has(t)) continue;
+        const a = this.stops[v.from[t]], q = v.c[t], pay = q * (CARGO[t][0] + CARGO[t][1] * metres([a.lon, a.lat], [stop.lon, stop.lat]) / 1000);
+        this._book("cargo", pay, r); r.income += pay; this.cargoDelivered += q; r.boardings += q;
+        const sub = this._subFor("cargo", t, a, stop); if (sub) this._book("subsidy", pay * (CFG.subMult - 1), r);
+        const ind = stop.ind.find((x) => (INDUSTRY[x.type].in || []).includes(t)); if (ind) ind.stock += q;
+        v.c[t] = 0; moved = true;
       }
-      v.n = v.c.produce + v.c.goods;
+      for (const [t, have] of Object.entries(stop.cargo)) { // load what another stop on the line accepts
+        const room = cap - Object.values(v.c).reduce((x, y) => x + y, 0);
+        if (room <= 0 || have < 1 || !r.takes.has(t) || stop.accepts.has(t)) continue;
+        const q = Math.min(room, Math.floor(have)); stop.cargo[t] -= q; v.c[t] = (v.c[t] || 0) + q; v.from[t] = stop.id; moved = true;
+        for (const ind of stop.ind) if ((INDUSTRY[ind.type].out || []).includes(t)) { ind.taken += q; break; }
+      }
+      v.n = Object.values(v.c).reduce((x, y) => x + y, 0);
     } else {
       if (v.n) {
         const keep = [];
@@ -495,7 +578,11 @@ export class World {
   }
 
   // ================================================================ save and load (the build history is replayed)
-  serialize() { return { v: 2, log: this.log, money: Math.round(this.money), t: this.t, delivered: this.delivered, lost: this.lost, cargo: this.cargoDelivered, sat: this.sat }; }
+  serialize() {
+    const lines = {}; for (const r of this.routes.values()) lines[r.id] = { hist: r.hist, today: r.today, income: r.income, boardings: r.boardings };
+    return { v: 2, log: this.log, money: Math.round(this.money), t: this.t, delivered: this.delivered, lost: this.lost, cargo: this.cargoDelivered, sat: this.sat,
+      loan: this.loan, today: this.today, hist: this.hist, subs: this.subs, subSeq: this.subSeq, lines };
+  }
   restore(save) {
     this.free = true; this.replaying = true;   // a saved network is rebuilt as it was, whatever the terrain says
     for (const a of save.log) {
@@ -505,5 +592,8 @@ export class World {
     }
     this.free = false; this.replaying = false; this.log = save.log.slice(); this.money = save.money; this.t = save.t; this.delivered = save.delivered || 0; this.lost = save.lost || 0;
     this.cargoDelivered = save.cargo || 0; this.sat = save.sat ?? 0.8;
+    this.loan = save.loan || 0; this.today = { ...zeroBook(), ...(save.today || {}) }; this.hist = save.hist || []; this.dayNo = Math.floor(this.t / 1440);
+    this.subs = save.subs || []; this.subSeq = save.subSeq || 0;
+    for (const [id, st] of Object.entries(save.lines || {})) { const r = this.routes.get(+id); if (r) Object.assign(r, st); }
   }
 }

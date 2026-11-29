@@ -20,16 +20,25 @@ Opening `index.html` straight from disk does not work, because browsers block mo
 
 Push this folder to a repository, then Settings → Pages → Deploy from branch → `main` / root. No build step.
 
+## What you can do
+
+- Build bus stops, metro stations and piers; draw bus, tram, metro, ferry and truck lines on İzmir's real street network.
+- Build roads and bridges; metro tunnels cost more under the sea and can't run too deep under mountains.
+- Carry people from 2,000 neighbourhood blocks between home and work.
+- Run 16 kinds of industry in OpenTTD-style chains: farms, olive groves, vineyards, forests, quarries, coal and iron mines, power stations, sawmills, a steel mill, factories, food plants, a toy factory, cement works, the port and hotels.
+- Company screen: income and costs by category for today, yesterday and the week; profit or loss for every line; a bank loan.
+- Subsidies: the city offers 3× pay for links nobody serves yet, like OpenTTD.
+
 ## Files
 
 - `index.html`: layout and styles.
 - `js/sim.js`: the rules (no DOM; also runs in Node). Prices, speeds and capacities are in `MODES`, `STOPS` and `CFG` at the top.
 - `js/main.js`: MapLibre map, build tools, interface, game loop, autosave.
 - `js/i18n.js`: Turkish and English texts.
-- `data/world.json`: built from the İzmir transit data pack by `tools/build_world.py`:
+- `data/world.json`: built from the İzmir transit data pack by `tools/build_world.py`, with industries placed by `tools/build_industries.py`:
   - the street network (1,924 km), merged from every real bus and tram route;
   - 2,081 neighbourhood blocks (500 m) with residents and jobs, estimated from how many stops and lines serve each block;
-  - 165 named districts, 11 industries (approximate real locations), the 8 real ferry piers, and the real rail lines for reference.
+  - 165 named districts, 47 industries placed near 37 real towns (positions approximate, chosen for the game), the 8 real ferry piers, and the real rail lines for reference.
 
 ## Credits and licences
 
@@ -37,4 +46,4 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 
 - Transit data: İzmir Büyükşehir Belediyesi Açık Veri Portalı (https://acikveri.bizizmir.com). Read the portal's licence before a public or paid release. Metro, tram and İZBAN data come from the operators' own sites, which state no licence.
 - Map: © OpenStreetMap contributors (ODbL), OpenMapTiles, served by OpenFreeMap. Rendered with MapLibre GL JS.
-- Population, jobs, fares, costs and passenger numbers in the game are invented for play.
+- Population, jobs, fares, costs, industries and passenger numbers in the game are invented or estimated for play.
