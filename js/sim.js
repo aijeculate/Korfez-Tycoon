@@ -277,7 +277,25 @@ export class World {
   _book(cat, amt, route) { this.money += amt; this.today[cat] += amt; if (route) { if (amt > 0) route.today.inc += amt; else route.today.cost -= amt; } }
   borrow() { const a = Math.min(CFG.loanStep, CFG.maxLoan - this.loan); if (a <= 0) return false; this.loan += a; this.money += a; return true; }
   repay() { const a = Math.min(CFG.loanStep, this.loan); if (a <= 0 || this.money < a) return false; this.loan -= a; this.money -= a; return true; }
-  setTerrain(fn) { this.elev = fn; }
+  /** Elevation from the terrain tiles, corrected on the shore: the tiles put reclaimed flat land such as Alsancak's port
+   * at sea level or a little below, so a point at -2..0.5 m counts as land when streets or people are right there. */
+  setTerrain(fn) {
+    this.elevRaw = fn; if (!fn) { this.elev = null; return; }
+    if (!this.landMask) this._buildLandMask();
+    this.elev = (lon, lat) => { const e = fn(lon, lat); return e < SEA && e > -2 && this._landAt(lon, lat) ? SEA + 0.5 : e; };
+  }
+  _buildLandMask() {
+    const b = this.bbox, cell = 60, nx = Math.ceil((b[2] - b[0]) * KX / cell) + 1, ny = Math.ceil((b[3] - b[1]) * KY / cell) + 1, m = new Uint8Array(nx * ny);
+    const mark = (lon, lat, r) => { const cx = Math.floor((lon - b[0]) * KX / cell), cy = Math.floor((lat - b[1]) * KY / cell);
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < nx && y < ny) m[y * nx + x] = 1; } };
+    for (const e of this.ge) for (let i = 1; i < e.pts.length; i++) { // within about 150 m of a street
+      const a = e.pts[i - 1], c = e.pts[i], n = Math.max(1, Math.ceil(metres(a, c) / 40));
+      for (let k = 0; k <= n; k++) mark(a[0] + (c[0] - a[0]) * k / n, a[1] + (c[1] - a[1]) * k / n, 2); }
+    for (const bl of this.blocks) if (bl.pop0 + bl.jobs0 > 300) mark(bl.lon, bl.lat, 4);   // and around busy neighbourhoods
+    this.landMask = { m, nx, ny, cell };
+  }
+  _landAt(lon, lat) { const L = this.landMask, b = this.bbox, x = Math.floor((lon - b[0]) * KX / L.cell), y = Math.floor((lat - b[1]) * KY / L.cell);
+    return x >= 0 && y >= 0 && x < L.nx && y < L.ny && L.m[y * L.nx + x] === 1; }
   get terrainOn() { return !!this.elev && !this.replaying && this.opt.terrain; }
   /** Height profile of a straight line, for tunnels, ferries and new roads. */
   profile(a, b, step = 50) {
@@ -302,9 +320,9 @@ export class World {
   get liveStops() { return this.stops.filter((s) => !s.dead); }
 
   /** Where a stop of this kind would go if the player taps here: { lon, lat, ... } or { err }. */
-  stopSite(kind, lon, lat) {
+  stopSite(kind, lon, lat, opt = {}) {
     if (!this.inBox(lon, lat)) return { err: "outside" };
-    if (kind === "metro" && this.terrainOn && this.elev(lon, lat) < SEA) return { err: "sea" };
+    if (kind === "metro" && this.terrainOn && !opt.land && (opt.water || this.elev(lon, lat) < SEA)) return { err: "sea" };   // the map's own water shapes win when the player taps
     let site = { lon, lat };
     if (onRoad(kind)) { const nr = this.nearestRoad(lon, lat, CFG.roadSnap); if (!nr) return { err: "noRoad" }; site = { lon: nr.lon, lat: nr.lat, nr }; }
     else if (kind === "airport") {
@@ -321,8 +339,8 @@ export class World {
     if (this.opt.reputation && !this.replaying) { const d = this.districtAt(site.lon, site.lat); if (d.rep < CFG.repBuild) return { err: "repLow", d }; }
     return site;
   }
-  placeStop(kind, lon, lat) {
-    const site = this.stopSite(kind, lon, lat); if (site.err) return site;
+  placeStop(kind, lon, lat, opt) {
+    const site = this.stopSite(kind, lon, lat, opt); if (site.err) return site;
     if (!this._pay(STOPS[kind].cost)) return { err: "money" };
     let near = null, bd = Infinity;
     for (const b of this.blocks) { const d = metres([b.lon, b.lat], [site.lon, site.lat]); if (d < bd) { bd = d; near = b; } }

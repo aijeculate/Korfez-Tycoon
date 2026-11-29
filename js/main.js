@@ -508,6 +508,14 @@ function animateMap(now) {
 function growLine(r) { // a new line draws itself along its route
   if (!motion() || !mapReady) return; grow = { id: r.id, t0: performance.now(), r }; refreshRoutes(); }
 function popStop(id) { if (motion() && mapReady) pop = { id, t0: performance.now(), s: 0.3 }; }
+/** Is this screen point water on the map itself? true / false, or null when the map can't tell (plain fallback view). */
+function waterAt(pt) {
+  if (!mapReady || fallback) return null;
+  try {
+    const ids = (map.getStyle()?.layers || []).filter((l) => l["source-layer"] === "water" && l.type === "fill").map((l) => l.id); if (!ids.length) return null;
+    return map.queryRenderedFeatures([[pt.x - 2, pt.y - 2], [pt.x + 2, pt.y + 2]], { layers: ids }).length > 0;
+  } catch { return null; }
+}
 function ring(lon, lat, color) { if (motion()) rings.push({ lon, lat, color, t0: performance.now() }); }
 function refreshDraft() {
   let line = emptyFC(), pts = [];
@@ -552,7 +560,8 @@ function onMapClick(e) {
   if (tool === "stop") {
     if (stop && stop.kind === stopKind) { sel = { t: "stop", id: stop.id }; return redraw(); }
     const base = stop ? [stop.lon, stop.lat] : at;
-    let r = w.placeStop(stopKind, base[0], base[1]); if (r.err && stop) r = w.placeStop(stopKind, at[0], at[1]);
+    const wet = stopKind === "metro" ? waterAt(e.point) : null, o = wet === null ? undefined : { land: !wet, water: wet };
+    let r = w.placeStop(stopKind, base[0], base[1], o); if (r.err && stop) r = w.placeStop(stopKind, at[0], at[1], o);
     if (r.err) return err(r.err);
     lastStop = r.stop.id; sel = { t: "stop", id: r.stop.id }; popStop(r.stop.id); haptic(); changed(true);
     const x = r.stop.walk.map((v) => w.stops[v.to]).find((o) => o.kind !== r.stop.kind);
@@ -1021,7 +1030,8 @@ function begin(saved) {
 }
 $("b-new").onclick = () => { store.del("izh-save"); begin(null); };
 $("b-cont").onclick = () => begin(readSave());
-$("b-menu").onclick = () => { running = false; refreshClock(); renderOpts(); screen("s-menu", true); };
+$("b-menu").onclick = () => { running = false; refreshClock(); renderOpts(); screen("s-menu", true);
+  try { const e = JSON.parse(store.get("izh-err") || "null"), el = $("last-err"); el.hidden = !e; if (e) el.textContent = t("lastErr", { m: e.msg.split("\n")[0] }); } catch {} };
 $("b-menu-x").onclick = () => { screen("s-menu", false); running = true; refreshClock(); };
 $("b-restart").onclick = () => { store.del("izh-save"); begin(null); };
 $("b-free").onclick = () => { w.free = !w.free; applyTexts(); save(); };
@@ -1066,7 +1076,20 @@ function newWorld(saved) {
   redraw(); applyTexts();
 }
 let prev = 0, slow = 0, saveAt = 0, evAt = 0, owed = 0;
+let errAt = -1e9;
+function reportError(e) {
+  console.error(e); const msg = String(e && (e.stack || e.message) || e).slice(0, 700);
+  store.set("izh-err", JSON.stringify({ at: new Date().toISOString(), msg }));
+  if (performance.now() - errAt > 30000) { errAt = performance.now(); toast(t("errOops"), true); }
+  const el = $("last-err"); if (el) { el.hidden = false; el.textContent = t("lastErr", { m: msg.split("\n")[0] }); }
+}
+addEventListener("error", (e) => reportError(e.error || e.message));
+addEventListener("unhandledrejection", (e) => reportError(e.reason));
 function frame(now) {
+  try { frameBody(now); } catch (e) { reportError(e); }
+  requestAnimationFrame(frame);
+}
+function frameBody(now) {
   const dt = Math.min(0.1, (now - prev) / 1000 || 0); prev = now;
   if (running && started && !document.hidden) {
     owed = Math.min(owed + dt * SPEEDS[speedIdx] * GAME_MIN_PER_SEC, 6);   // never more than 6 game minutes behind
@@ -1092,7 +1115,6 @@ function frame(now) {
     if (signature() !== sheetSig) renderSheet(); else refreshSheetStats(now);
     if (now - saveAt > 15000) { saveAt = now; save(); }
   }
-  requestAnimationFrame(frame);
 }
 
 // ------------------------------------------------------------------ install as an app
