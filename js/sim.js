@@ -400,7 +400,8 @@ export class World {
     const fits = (p) => p.kind === m.stop || (this.replaying && mode === "TRUCK" && p.kind === "road");   // very old saves ran lorries from bus stops
     if (pts.some((p) => !p || (!p.wp && (p.dead || !fits(p))))) return { err: "kind" };
     if (onRoad(m.stop) && pts.some((p) => p.wp)) return { err: "kind" };
-    if (new Set(ids).size !== ids.length) return { err: "repeat" };
+    const ring = ids.length >= 4 && ids[0] === ids[ids.length - 1] && new Set(ids).size === ids.length - 1;   // back to where it started: a ring
+    if (!ring && new Set(ids).size !== ids.length) return { err: "repeat" };
     if (pts[0].wp || (!open && pts[pts.length - 1].wp)) return { err: "endsAtStop" };
     const coords = [[pts[0].lon, pts[0].lat]], at = [0], shape = [items[0]]; let len = 0;
     for (let i = 1; i < pts.length; i++) {
@@ -428,7 +429,7 @@ export class World {
       }
       track = Math.round(len / 1000 * m.trackKm * (w / Math.max(1, len)) / 100) * 100;
     }
-    return { coords, at, len, track, cost: track + m.veh, terr, shape, ids, bends: items.length - ids.length };
+    return { coords, at, len, track, cost: track + m.veh, terr, shape, ids, ring, bends: items.length - ids.length };
   }
   // one leg of a metro or ferry line: straight, unless a detour is cheaper (metro) or needed (ferry)
   _legPath(mode, a, b) {
@@ -501,7 +502,8 @@ export class World {
     const cum = new Float64Array(plan.coords.length);
     for (let i = 1; i < cum.length; i++) cum[i] = cum[i - 1] + metres(plan.coords[i - 1], plan.coords[i]);
     for (const x of r.stops || []) this.stops[x.stop].routes.delete(r.id);
-    Object.assign(r, { coords: plan.coords, cum, len: plan.len, shape: plan.shape, track: plan.track, stops: plan.ids.map((id, i) => ({ stop: id, s: plan.at[i] })) });
+    Object.assign(r, { coords: plan.coords, cum, len: plan.len, shape: plan.shape, track: plan.track, ring: !!plan.ring, stops: plan.ids.map((id, i) => ({ stop: id, s: plan.at[i] })) });
+    if (r.ring) for (const v of r.vehicles || []) { v.dir = 1; v.pos = Math.min(v.pos, r.len - 1); }
     for (const id of plan.ids) this.stops[id].routes.add(r.id);
   }
   /** Reshaping a line: you pay for new track beyond what the old track was worth; vehicles and their stats stay. */
@@ -542,13 +544,14 @@ export class World {
     v.load = []; v.n = 0;
   }
   _spawnVehicle(r) {
-    const v = { pos: 0, dir: 1, load: [], n: 0, dwell: 0, c: {}, from: {} };
-    const C = 2 * r.len;
+    const v = { pos: 0, dir: 1, load: [], n: 0, dwell: 0, c: {}, from: {}, parked: r.svcOn === false };
+    const C = r.ring ? r.len : 2 * r.len;
     if (r.vehicles.length) { // drop it into the widest gap of the loop
       const ph = r.vehicles.map((u) => (u.dir > 0 ? u.pos : C - u.pos)).sort((x, y) => x - y);
       let gap = ph[0] + C - ph[ph.length - 1], at = (ph[ph.length - 1] + gap / 2) % C;
       for (let i = 1; i < ph.length; i++) if (ph[i] - ph[i - 1] > gap) { gap = ph[i] - ph[i - 1]; at = ph[i - 1] + gap / 2; }
-      if (at <= r.len) v.pos = at; else { v.pos = C - at; v.dir = -1; }
+      if (r.ring || at <= r.len) v.pos = at % r.len; else { v.pos = C - at; v.dir = -1; }
+      if (v.parked) { v.pos = 0; v.dir = 1; }
     }
     r.vehicles.push(v);
   }
@@ -600,6 +603,8 @@ export class World {
       const st = r.stops, k = st.length, sp = r.m.speed;
       r.pen = Math.max(2, Math.min(25, (2 * r.len / sp) / (2 * r.vehicles.length))) + 1;
       if (r.m.cargo) { r.takes = new Set(st.flatMap((x) => [...this.stops[x.stop].accepts])); continue; }
+      if (r.ring) { const n = k - 1; for (let i = 0; i < n; i++) for (let d = 1; d < n; d++) { const j = (i + d) % n;
+        adj[st[i].stop].push(st[j].stop, r.pen + ((st[j].s - st[i].s) % r.len + r.len) % r.len / sp + CFG.dwell * (d - 1)); } continue; }
       for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) if (i !== j)
         adj[st[i].stop].push(st[j].stop, r.pen + Math.abs(st[i].s - st[j].s) / sp + CFG.dwell * (Math.abs(i - j) - 1));
     }
@@ -626,7 +631,12 @@ export class World {
     let res = r.memo.get(key); if (res !== undefined) return res;
     const st = r.stops, D = this.distTo(dest), sp = r.m.speed, now = D[st[i].stop];
     res = -1;
-    if (isFinite(now)) {
+    if (isFinite(now) && r.ring) { // get off at whichever stop ahead on the loop leaves the least to go
+      const n = st.length - 1; let best = Infinity;
+      for (let k = 1; k < n; k++) { const j = (i + k) % n, rest = D[st[j].stop]; if (!(rest < now - 1e-3)) continue;
+        const c = ((st[j].s - st[i].s) % r.len + r.len) % r.len / sp + rest; if (c < best) { best = c; res = j; } }
+      if (res >= 0 && r.pen + best > now * 1.2 + 3) res = -1;
+    } else if (isFinite(now)) {
       let best = Infinity;
       for (let j = i + dir; j >= 0 && j < st.length; j += dir) {
         const rest = D[st[j].stop]; if (!(rest < now - 1e-3)) continue;
@@ -668,16 +678,29 @@ export class World {
   inService(r, t = this.t) {
     if (!this.opt.hours) return true;
     const h = (t % 1440) / 60;
-    return r.night ? h >= 2 && h < 6 : h >= 6 || h < 1;
+    const svc = r.svc || (r.night ? "night" : "day");
+    return svc === "all" ? true : svc === "night" ? h >= 2 && h < 6 : h >= 6 || h < 1;
   }
   _service() { // at a change of shift: park vehicles that go off, drop their riders at the nearest stop, redo the passenger network
     const key = [...this.routes.values()].map((r) => (this.inService(r) ? 1 : 0)).join("");
     if (key === this.svcKey) return; const first = this.svcKey == null; this.svcKey = key;
-    for (const r of this.routes.values()) if (!this.inService(r)) for (const v of r.vehicles) if (v.n) this._unload(r, v);
+    for (const r of this.routes.values()) {
+      const on = this.inService(r); if (r.svcOn === on) continue; r.svcOn = on;
+      if (!on) { for (const v of r.vehicles) { if (v.n) this._unload(r, v); v.parked = false; v.home = true; } continue; }   // head back to the first stop
+      const loop = (r.ring ? r.len : 2 * r.len) / r.m.speed, gap = Math.min(15, loop / Math.max(1, r.vehicles.length));
+      r.vehicles.forEach((v, k) => { if (v.parked || v.home) { v.parked = v.home = false; v.pos = 0; v.dir = 1; v.dwell = k * gap; } });   // leave the depot one by one
+    }
     this.dirty = true;
     if (!first && this.routes.size) { const h = Math.floor((this.t % 1440) / 60); if (h === 1 || h === 6 || h === 2) this.events.push({ type: "shift", h }); }
   }
-  setNight(id, v) { const r = this.routes.get(id); if (!r || !!r.night === !!v) return; r.night = !!v; this.log.push(["night", id, r.night ? 1 : 0]); this.svcKey = null; this._service(); this.dirty = true; }
+  setNight(id, v) { this.setService(id, v ? "night" : "day"); }
+  setService(id, svc) { const r = this.routes.get(id); if (!r || (r.svc || (r.night ? "night" : "day")) === svc) return;
+    r.svc = svc; r.night = svc === "night"; this.log.push(["svc", id, svc]); this.svcKey = null; this._service(); this.dirty = true; }
+  _home(r, v, dt) { // off duty: drive empty back to the first stop, then park there
+    if (v.parked) return; const d = r.m.speed * dt;
+    if (r.ring) { v.pos += d; if (v.pos >= r.len) { v.pos = 0; v.parked = true; } return; }
+    v.dir = -1; v.pos -= d; if (v.pos <= 0) { v.pos = 0; v.dir = 1; v.parked = true; }
+  }
   step(dt) { while (dt > 0) { const h = Math.min(dt, 0.5); this._tick(h); dt -= h; } }
   _tick(dt) {
     if (this.dirty) this._reroute();
@@ -687,7 +710,8 @@ export class World {
     while (this.spawnAcc >= 1) { this.spawnAcc--; this._trip(hr); }
     if (this.cityEv.length) this._eventTick(dt);
     const storm = this.cityEv.length && this.storm;
-    for (const r of this.routes.values()) if (!(storm && r.mode === "FERRY") && this.inService(r)) for (const v of r.vehicles) this._move(r, v, dt);   // ferries stay in port in a storm; parked lines stay put
+    for (const r of this.routes.values()) { if (storm && r.mode === "FERRY") continue;   // ferries stay in port in a storm
+      if (this.inService(r)) { for (const v of r.vehicles) this._move(r, v, dt); } else for (const v of r.vehicles) this._home(r, v, dt); }
     this.minuteAcc += dt;
     if (this.minuteAcc >= 1) {
       const m = this.minuteAcc; this.minuteAcc = 0;
@@ -960,7 +984,19 @@ export class World {
     for (const [k, v] of both) if (v > 1.5 * CFG.group) out.push({ a: this.zones[Math.floor(k / NZ)], b: this.zones[k % NZ], perHour: v * 0.3 });
     return out.sort((x, y) => y.perHour - x.perHour).slice(0, n);
   }
+  _moveRing(r, v, dt) {
+    const st = r.stops, sp = r.m.speed, n = st.length - 1;   // the last entry is the first stop again, at s = len
+    let rem = dt, guard = 0; v.dir = 1;
+    while (rem > 1e-9 && guard++ < 50) {
+      if (v.dwell > 0) { const u = Math.min(v.dwell, rem); v.dwell -= u; rem -= u; continue; }
+      let ti = n; for (let i = 0; i <= n; i++) if (st[i].s > v.pos + 0.5) { ti = i; break; }
+      const need = (st[ti].s - v.pos) / sp;
+      if (need <= rem) { rem -= need; v.pos = ti === n ? 0 : st[ti].s; this._arrive(r, v, ti === n ? 0 : ti); }
+      else { v.pos += sp * rem; rem = 0; }
+    }
+  }
   _move(r, v, dt) {
+    if (r.ring) return this._moveRing(r, v, dt);
     const st = r.stops, sp = r.m.speed, last = st.length - 1;
     let rem = dt, guard = 0;
     while (rem > 1e-9 && guard++ < 50) {
@@ -996,7 +1032,7 @@ export class World {
       if (v.n) {
         const keep = [];
         for (const g of v.load) { if (g.off !== stop.id) { keep.push(g); continue; } moved = true;
-          const pay = this.incMult * CFG.fareKm * Math.abs(r.stops[i].s - g.onS) / 1000; this._book("fares", pay, r); r.income += pay;   // the distance part of the fare
+          const rode = r.ring ? ((r.stops[i].s - g.onS) % r.len + r.len) % r.len : Math.abs(r.stops[i].s - g.onS), pay = this.incMult * CFG.fareKm * rode / 1000; this._book("fares", pay, r); r.income += pay;   // the distance part of the fare
           this._settle(g, stop, r); }
         v.load = keep; v.n = keep.length;
       }
@@ -1015,7 +1051,7 @@ export class World {
     r.loadEma += (v.n / cap - r.loadEma) * 0.08;
     v.dwell = moved ? CFG.dwell : 0.05; v.held = false;
     if (this.opt.timetable && r.vehicles.length > 1) {
-      const C = 2 * r.len, ph = (u) => (u.dir > 0 ? u.pos : C - u.pos) % C, me = ph(v), vi = r.vehicles.indexOf(v);
+      const C = r.ring ? r.len : 2 * r.len, ph = (u) => (r.ring ? u.pos : u.dir > 0 ? u.pos : C - u.pos) % C, me = ph(v), vi = r.vehicles.indexOf(v);
       let ahead = C, behind = C;
       r.vehicles.forEach((u, ui) => { if (u === v) return;
         let d = ((ph(u) - me) % C + C) % C; if (d < 1 && ui > vi) d = C;   // two at the same spot: the older one leads
@@ -1050,6 +1086,7 @@ export class World {
       else if (a[0] === "road") this.buildRoad([a[1], a[2]], [a[3], a[4]]); else if (a[0] === "route") this.createRoute(a[1], a[2]);
       else if (a[0] === "reshape") this.reshapeRoute(a[1], a[2]);
       else if (a[0] === "night") this.setNight(a[1], a[2]);
+      else if (a[0] === "svc") this.setService(a[1], a[2]);
       else if (a[0] === "addplane") this.addPlane(a[1]); else if (a[0] === "remplane") this.removePlane(a[1]);
       else if (a[0] === "addv") this.addVehicle(a[1]); else if (a[0] === "remv") this.removeVehicle(a[1]); else if (a[0] === "rmroute") this.deleteRoute(a[1]);
     }

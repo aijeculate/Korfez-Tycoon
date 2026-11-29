@@ -692,7 +692,8 @@ function changed(stopsChanged) { // something was built or removed
 
 // ------------------------------------------------------------------ the sheet
 const plate = (r) => `<span class="num" style="background:${r.m.color}" title="${t(r.mode)}">${esc(r.name)}</span>`;
-const ends = (r) => `${esc(w.stops[r.stops[0].stop].name)} – ${esc(w.stops[r.stops[r.stops.length - 1].stop].name)}`;
+const ends = (r) => r.ring ? `${esc(w.stops[r.stops[0].stop].name)} ↻ ${t("ringTag")}` : `${esc(w.stops[r.stops[0].stop].name)} – ${esc(w.stops[r.stops[r.stops.length - 1].stop].name)}`;
+const svcOf = (r) => r.svc || (r.night ? "night" : "day");
 const head = (title, sub) => `<div class="head"><h2>${title}${sub ? `<small>${sub}</small>` : ""}</h2><button class="shut" data-act="shut" aria-label="${t("cancel")}">${ICON.close}</button></div>`;
 const canPay = (c) => w.free || w.money >= c;
 
@@ -712,9 +713,10 @@ function renderSheet() {
     const m = MODES[lineMode];
     if (!draft.length) h += `<p class="quiet">${t("hLine")}</p><p class="quiet">${[m.trackKm ? t("perKm", { c: lira(m.trackKm) }) : "", t("perVeh", { c: lira(m.veh) })].filter(Boolean).join(", ")}</p>`;
     else {
-      const nS = draft.filter((x) => typeof x === "number").length, nB = draft.length - nS;
+      const nAll = draft.filter((x) => typeof x === "number").length, nS = new Set(draft.filter((x) => typeof x === "number")).size, nB = draft.length - nAll;
       h += `<p class="path">${draft.filter((x) => typeof x === "number").map((id) => esc(w.stops[id].name)).join(" → ")}${typeof draft[draft.length - 1] !== "number" ? " → …" : ""}</p>`;
       if (!onRoad(MODES[lineMode].stop)) h += `<p class="quiet">${t("hBend")}</p>`;
+      if (nS >= 3 && !draftPlan?.ring) h += `<p class="quiet">${t("hRing")}</p>`;
       if (draftPlan) { const tr = draftPlan.terr, bits = [t("lineLen", { n: nS, km: km(draftPlan.len) })];
         if (nB) bits.push(t("bends", { n: nB }));
         if (tr?.sea > 50) bits.push(t(lineMode === "METRO" ? "tunnelSea" : "overSea", { km: km(tr.sea) }));
@@ -918,23 +920,23 @@ function subEnds(x) { const o = x.kind === "pax" ? (x.zone ? [w.zones[x.a], w.zo
 function routeRow(r) {
   const open = openRoute === r.id;
   return `<button class="brow${open ? " open" : ""}" data-route="${r.id}" aria-expanded="${open}">${plate(r)}<span class="what"><b>${ends(r)}</b><small data-rsub="${r.id}"></small></span><span class="n" data-load="${r.id}"></span><span class="p" data-prof="${r.id}"></span></button>
-    ${open ? `<div class="bmore" data-route-more="${r.id}"><p>${t("lineInfo", { mode: t(r.mode), n: r.stops.length, km: km(r.len), c: lira(r.m.veh) })} <span data-head="${r.id}"></span></p>
+    ${open ? `<div class="bmore" data-route-more="${r.id}"><p>${t("lineInfo", { mode: t(r.mode), n: r.stops.length - (r.ring ? 1 : 0), km: km(r.len), c: lira(r.m.veh) })} <span data-head="${r.id}"></span></p>
       <div class="acts"><div class="count"><button data-act="rem" aria-label="−">−</button><b data-veh="${r.id}">${r.vehicles.length}</b><button data-act="add" aria-label="+">+</button></div>
-      <button class="plain night${r.night ? " on" : ""}" data-act="night" aria-pressed="${!!r.night}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>${t(r.night ? "nightOn" : "nightOff")}</button>
+      <div class="seg svc" role="group" aria-label="${t("svcLabel")}">${["day", "night", "all"].map((k) => `<button data-act="svc" data-svc="${k}" class="${svcOf(r) === k ? "on" : ""}" aria-pressed="${svcOf(r) === k}">${t("svc_" + k)}<small>${t("svcH_" + k)}</small></button>`).join("")}</div>
       <button class="plain" data-act="reshape" data-id="${r.id}">${t("reshape")}</button><button class="plain danger" data-act="del" data-id="${r.id}">${t("delLine")}</button></div></div>` : ""}`;
 }
 /** The next vehicle each way on every line through `s`, soonest first: a departure board that counts down. */
 function departures(s) {
   const out = [];
   for (const id of s.routes) { const r = w.routes.get(id); if (!r) continue;
-    const C = 2 * r.len, last = r.stops.length - 1;
-    r.stops.forEach((x, i) => { if (x.stop !== s.id) return;
-      for (const dir of [1, -1]) { if ((dir > 0 && i === last) || (dir < 0 && i === 0)) continue;
+    const C = r.ring ? r.len : 2 * r.len, last = r.stops.length - 1;
+    r.stops.forEach((x, i) => { if (x.stop !== s.id || (r.ring && i === last)) return;
+      for (const dir of r.ring ? [1] : [1, -1]) { if (!r.ring && ((dir > 0 && i === last) || (dir < 0 && i === 0))) continue;
         const target = dir > 0 ? x.s : C - x.s; let best = Infinity, held = 0;
-        for (const v of r.vehicles) { const ph = v.dir > 0 ? v.pos : C - v.pos; const d = ((target - ph) % C + C) % C; if (d < best) { best = d; held = v.dwell; } }
+        for (const v of r.vehicles) { const ph = r.ring ? v.pos : v.dir > 0 ? v.pos : C - v.pos; const d = ((target - ph) % C + C) % C; if (d < best) { best = d; held = v.dwell; } }
         const stops = Math.round(best / Math.max(1, r.len / Math.max(1, last))) ;
         const min = best / r.m.speed + Math.max(0, held) + stops * CFG.dwell;
-        out.push({ r, to: w.stops[r.stops[dir > 0 ? last : 0].stop].name, min: w.inService(r) ? min : 9999, start: w.inService(r) ? null : r.night ? "02:00" : "06:00", storm: r.mode === "FERRY" && w.storm });
+        out.push({ r, to: r.ring ? t("ringTag") : w.stops[r.stops[dir > 0 ? last : 0].stop].name, min: w.inService(r) ? min : 9999, start: w.inService(r) ? null : svcOf(r) === "night" ? "02:00" : "06:00", storm: r.mode === "FERRY" && w.storm });
       } });
   }
   out.sort((a, b) => a.min - b.min);
@@ -947,7 +949,7 @@ function refreshSheetStats(now) {
   for (const e of q("[data-stat]")) { const r = w.routes.get(+e.dataset.stat);
     if (r) e.innerHTML = `${t("lineStat", { p: Math.round(r.loadEma * 100), n: num(r.boardings) })}, ${profitText(r)}`; }
   for (const e of q("[data-rsub]")) { const r = w.routes.get(+e.dataset.rsub); if (!r) continue;
-    const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell; e.textContent = (w.inService(r) ? t("subRow", { n: r.vehicles.length, m: Math.max(1, Math.round(loop / r.vehicles.length)) }) : t("parked", { h: r.night ? "02:00" : "06:00" })) + (r.night ? " " + t("nightTag") : ""); }
+    const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell; e.textContent = (w.inService(r) ? t("subRow", { n: r.vehicles.length, m: Math.max(1, Math.round(loop / r.vehicles.length)) }) : t("parked", { h: svcOf(r) === "night" ? "02:00" : "06:00" })) + (svcOf(r) === "night" ? " " + t("nightTag") : svcOf(r) === "all" ? " " + t("allTag") : ""); }
   for (const e of q("[data-load]")) { const r = w.routes.get(+e.dataset.load); if (!r) continue; const pc = Math.round(r.loadEma * 100);
     e.classList.toggle("hot", pc >= 95); tweenNum(e, pc, (n) => String(Math.round(n))); }
   for (const e of q("[data-prof]")) { const r = w.routes.get(+e.dataset.prof); if (!r) continue; const p = w.lineProfit(r).net;
@@ -1029,7 +1031,7 @@ $("sheet").addEventListener("click", (e) => {
   const more = q("[data-route-more]"), row = q("[data-route]"); if (!row && !more) return; const id = +(more ? more.dataset.routeMore : row.dataset.route);
   if (act === "add") { if (!w.addVehicle(id)) err("money"); else { haptic(); sfx("vehicle", w.routes.get(id)?.vehicles.length || 0); } return changed(false); }
   if (act === "rem") { w.removeVehicle(id); haptic(); sfx("removed"); return changed(false); }
-  if (act === "night") { const r = w.routes.get(id); if (r) { w.setNight(id, !r.night); sfx("tick"); toast(t(r.night ? "tNight" : "tDay", { name: r.name })); } return changed(false); }
+  if (act === "svc") { const r = w.routes.get(id), k = q("[data-svc]").dataset.svc; if (r && svcOf(r) !== k) { w.setService(id, k); sfx("tick"); toast(t("tSvc_" + k, { name: r.name })); } return changed(false); }
   if (more) return;
   if (openRoute === id) { openRoute = null; sel = null; return redraw(); }
   openRoute = id; sel = { t: "route", id }; redraw(); fit(w.routes.get(id).coords);
