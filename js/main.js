@@ -245,7 +245,7 @@ function initMap() {
   const b = data.bbox;
   map = new maplibregl.Map({ container: "map", style: STYLES[theme], center: [27.135, 38.425], zoom: 13, minZoom: 9, maxZoom: 17,
     maxBounds: [[b[0] - 0.3, b[1] - 0.2], [b[2] + 0.3, b[3] + 0.2]],
-    attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 160 });
+    attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 0 });
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation?.();
   // map credits live in a small "i" in the corner (see #credits), not in a strip that moves with the panel
   map.on("mousedown", () => openCredits(false)); map.on("touchstart", () => openCredits(false));
@@ -303,9 +303,10 @@ function addLayers() {
   // people mode: what people want, drawn as flowing lines between the two places, with pulsing ends
   map.addLayer({ id: "desire-case", type: "line", source: "desire", layout: { ...round, visibility: "none" }, paint: { "line-color": c.ground, "line-width": ["+", ["get", "w"], 3], "line-opacity": 0.85 } });
   map.addLayer({ id: "desire", type: "line", source: "desire", layout: { ...round, visibility: "none" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "w"],
-    "line-opacity": ["case", ["==", ["get", "dim"], 1], 0.25, 0.95], "line-dasharray": [0, 4, 3] } });
-  map.addLayer({ id: "dpts-pulse", type: "circle", source: "dpts", layout: { visibility: "none" }, paint: { "circle-radius": 10, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2, "circle-stroke-opacity": 0.5 } });
-  map.addLayer({ id: "dpts", type: "circle", source: "dpts", layout: { visibility: "none" }, paint: { "circle-radius": 6, "circle-color": c.paper, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 3 } });
+    "line-opacity": ["case", ["==", ["get", "dim"], 1], 0.15, 0.85], "line-dasharray": [0, 4, 3] } });
+  map.addLayer({ id: "dpts-pulse", type: "circle", source: "dpts", filter: ["==", ["get", "sel"], 1], layout: { visibility: "none" }, paint: { "circle-radius": 10, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2, "circle-stroke-opacity": 0.5 } });
+  map.addLayer({ id: "dpts", type: "circle", source: "dpts", layout: { visibility: "none" }, paint: { "circle-radius": ["case", ["==", ["get", "sel"], 1], 5.5, 3.5], "circle-color": ["get", "color"],
+    "circle-stroke-color": c.ground, "circle-stroke-width": 1.5, "circle-opacity": ["case", ["==", ["get", "dim"], 1], 0.25, 1], "circle-stroke-opacity": ["case", ["==", ["get", "dim"], 1], 0.25, 1] } });
   map.addLayer({ id: "draft", type: "line", source: "draft", paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1.5, 1.2] } });
   map.addLayer({ id: "apsite", type: "circle", source: "apsite", layout: { visibility: "none" }, paint: { "circle-radius": 14, "circle-color": c.paper, "circle-opacity": 0.7, "circle-stroke-color": "#2b3340", "circle-stroke-width": 2, "circle-stroke-opacity": 0.8 } });
   map.addLayer({ id: "piers", type: "circle", source: "piers", layout: { visibility: "none" }, paint: { "circle-radius": 9, "circle-color": c.paper, "circle-opacity": 0.7, "circle-stroke-color": MODES.FERRY.color, "circle-stroke-width": 2, "circle-stroke-opacity": 0.8 } });
@@ -346,7 +347,8 @@ const vis = (id, on) => setLayer(id, "visibility", on ? "visible" : "none", true
 function applyLayers() {
   const people = mode === "people";
   vis("relief", mode === "build" && !!tool && tool !== "list");
-  for (const id of ["desire-case", "desire", "dpts", "dpts-pulse", "lbl-want"]) vis(id, people && (tool === "wants" || tool === "subs"));
+  vis("desire-case", false);
+  for (const id of ["desire", "dpts", "dpts-pulse", "lbl-want"]) vis(id, people && (tool === "wants" || tool === "subs"));
   vis("wish", people && tool === "wants" && w.opt.metroWish);
   vis("dtint", people && tool === "districts");
   vis("apsite", tool === "stop" && stopKind === "airport");
@@ -497,15 +499,18 @@ $("finder").addEventListener("click", (e) => {
   redraw(); ring(x.o.lon, x.o.lat, THEME[theme].ink);
   if (mapReady) map.easeTo({ center: [x.o.lon, x.o.lat], zoom: Math.max(map.getZoom(), 14), duration: 600, padding: padding() });
 });
-function wantList() { return w.needs(10).map((n, i) => ({ id: "n" + n.a.id + "-" + n.b.id, a: n.a, b: n.b, n: n.perHour })); }
+function wantList() { return w.needs(8).map((n, i) => ({ id: "n" + n.a.id + "-" + n.b.id, a: n.a, b: n.b, n: n.perHour })); }
 function refreshPeople(force) {
   if (!mapReady || (mode !== "people" && !force)) return;
   const lines = [], pts = [], put = (o, color) => pts.push(point(o.lon, o.lat, { color, label: o.label, lk: "want" }));
   if (tool === "wants") {
-    for (const x of wantList()) {
+    const list = wantList(), top = Math.max(1, ...list.map((x) => x.n));
+    for (const x of list) {
       const on = !wantSel || wantSel === x.id;
-      lines.push(feat({ type: "LineString", coordinates: arc([x.a.lon, x.a.lat], [x.b.lon, x.b.lat]) }, { w: Math.max(2.5, Math.min(10, 2 + x.n / 12)), color: WANT, dim: on ? 0 : 1, id: x.id }));
-      if (on && (wantSel || x.n > 15)) { put({ ...x.a, label: x.a.name }, WANT); put({ ...x.b, label: x.b.name }, WANT); }
+      const picked = wantSel === x.id, rank = lines.length;
+      lines.push(feat({ type: "LineString", coordinates: arc([x.a.lon, x.a.lat], [x.b.lon, x.b.lat]) }, { w: picked ? 3.5 : 1 + 2 * x.n / top, color: WANT, dim: on ? 0 : 1, id: x.id }));
+      const named = picked || (!wantSel && rank < 3);
+      for (const e of [x.a, x.b]) pts.push(point(e.lon, e.lat, { color: WANT, label: named ? e.name : " ", lk: "want", sel: picked ? 1 : 0, dim: on ? 0 : 1 }));
     }
   } else if (tool === "subs") {
     for (const x of w.subs) { const [a, b] = subEnds(x), col = x.won ? "#2e7d4f" : "#b8860b";
@@ -534,7 +539,6 @@ function animateMap(now) {
     src("grow")?.setData(pts.length > 1 ? feat({ type: "LineString", coordinates: pts }, { color: r.m.color }) : emptyFC());
     if (u >= 1) { grow = null; src("grow")?.setData(emptyFC()); refreshRoutes(); }
   }
-  if (pop) { const u = Math.min(1, (now - pop.t0) / 280), c = 1.7; pop.s = 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); refreshStops(); if (u >= 1) { pop = null; refreshStops(); } }
   if (sel?.t === "route") setLayer("selroute", "line-opacity", 0.55 + 0.25 * Math.sin(now / 420));   // the chosen line breathes
   if (rings.length) {
     rings = rings.filter((g) => now - g.t0 < 1600);
@@ -543,7 +547,7 @@ function animateMap(now) {
 }
 function growLine(r) { // a new line draws itself along its route
   if (!motion() || !mapReady) return; grow = { id: r.id, t0: performance.now(), r }; refreshRoutes(); }
-function popStop(id) { if (motion() && mapReady) pop = { id, t0: performance.now(), s: 0.3 }; }
+function popStop(id) { const s = w.stops[id]; if (s) ring(s.lon, s.lat, THEME[theme].ink); }   // a ring, not a resize: resizing redrew every symbol
 /** Is this screen point water on the map itself? true / false, or null when the map can't tell (plain fallback view). */
 function waterAt(pt) {
   if (!mapReady || fallback) return null;
