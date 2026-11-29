@@ -877,6 +877,9 @@ document.querySelectorAll(".b-install").forEach((b) => (b.onclick = async () => 
 }));
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  // a newer version just took over: reload once, but only while the title screen is up so no play is lost
+  const hadSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSW && !started) location.reload(); });
 }
 
 applyTheme();
