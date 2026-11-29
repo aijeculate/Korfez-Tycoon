@@ -27,22 +27,23 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 ## What you can do
 
 **Build mode (İnşa)**
-- Build bus stops, metro stations, piers and the airport at Adnan Menderes; draw bus, tram, metro, ferry and truck lines on İzmir's real street network.
-- Build roads and bridges; metro tunnels cost more under the sea and can't run too deep under mountains.
+- Build bus stops, freight stops, metro stations, piers and the airport at Adnan Menderes; draw bus, tram, metro, ferry and truck lines on İzmir's real street network. Lorries load only at freight stops.
+- Vehicles carry real numbers: about 90 on a bus, 285 on a tram, 1,000 on a metro train, 400 on a ferry. Lines keep a timetable: vehicles that catch up with the one ahead wait at the stop.
+- Metro tunnels cost more under the sea and can't run too deep under mountains; tap the map to bend a metro or ferry line, and tunnels go round a bit of sea or a hill when that is cheaper.
 - Fly planes to Istanbul, Ankara, Antalya, Trabzon, Diyarbakır and Berlin; they bring travellers in and take those your lines bring to the airport.
 
 **People mode (Halk)**
 - Wants: animated lines between the places people want to travel between, with a button to start connecting them; crowded districts that ask for a metro.
-- Districts: each district's opinion of you (after OpenTTD's local authority ratings), what changed it today, and advertising campaigns. Districts that dislike you refuse new stops and roads.
+- Districts: each district's opinion of you (after OpenTTD's local authority ratings), what changed it today, and advertising campaigns. Districts that dislike you refuse new stops.
 - Subsidies: the city offers 3× pay for links nobody serves yet.
 
 **Simulation**
 - People in 2,000 neighbourhood blocks travel between home and work; homes are drawn in green and workplaces in blue (the city-builder zone colours), bigger where more people live or work, with industries on yellow tiles. The menu can switch the city look to rooftops seen from above.
 - Stop ratings (after OpenTTD): frequent, fast service with little waiting rates high; poorly rated stops get fewer riders and lose cargo.
-- Districts grow when well served; industries raise or cut output, close, and new ones open.
-- 16 kinds of industry in OpenTTD-style chains.
+- Districts grow when well served; industries raise or cut output, close, and new ones open. Industries need staff: a passenger line to their stop brings workers and raises output up to 1.2x, while one nobody can reach runs at half.
+- 23 kinds of industry in four groups (farming and fishing, mining and scrap, industry, trade) in OpenTTD-style chains, including cotton to textile mills, dairies and fishing harbours to food plants, scrapyards to steelworks, and logistics centres.
 - Company accounts: income and costs by category, profit or loss for every line, a bank loan. Tap the cash to open them.
-- Settings: switch off ratings, district opinion, metro wishes, growth, industry changes, subsidies, terrain or upkeep, and pick Easy, Normal or Hard money.
+- Settings: switch off staffing, timetables, ratings, district opinion, metro wishes, growth, industry changes, subsidies, terrain or upkeep, and pick Easy, Normal or Hard money.
 
 ## Files
 
@@ -50,10 +51,10 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 - `js/sim.js`: the rules (no DOM; also runs in Node). Prices, speeds and capacities are in `MODES`, `STOPS` and `CFG` at the top.
 - `js/main.js`: MapLibre map, build tools, interface, game loop, autosave.
 - `js/i18n.js`: Turkish and English texts.
-- `data/world.json`: built from the İzmir transit data pack by `tools/build_world.py`, with industries placed by `tools/build_industries.py`:
+- `data/world.json`: built from the İzmir transit data pack by `tools/build_world.py`, with industries placed by `tools/build_industries.py` and `tools/add_industries.py`:
   - the street network (1,924 km), merged from every real bus and tram route;
   - 2,081 neighbourhood blocks (500 m) with residents and jobs, estimated from how many stops and lines serve each block;
-  - 165 named districts, 47 industries placed near 37 real towns (positions approximate, chosen for the game), the 8 real ferry piers, and the real rail lines for reference.
+  - 165 named districts, 88 industry sites (63 open at the start) placed near real towns (positions approximate, chosen for the game), the 8 real ferry piers, and the real rail lines for reference.
 
 ## Credits and licences
 

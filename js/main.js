@@ -1,5 +1,5 @@
 // Körfez Tycoon — map, build tools, interface and game loop. The rules live in sim.js.
-import { World, MODES, STOPS, CFG, INDUSTRY, BOOK, AIRPORT, CITIES, PLANE, ADS, DEFAULT_OPT, repBand, metres, decodePolyline } from "./sim.js";
+import { World, MODES, STOPS, CFG, INDUSTRY, BOOK, AIRPORT, CITIES, PLANE, ADS, DEFAULT_OPT, repBand, metres, decodePolyline, onRoad } from "./sim.js";
 import { TEXT } from "./i18n.js";
 import { loadTerrain, DEM_TILES } from "./terrain.js";
 
@@ -34,7 +34,7 @@ let look = store.get("izh-look") || "zones";
 let coAt = 0, mode = "build", peopleAt = 0, cashShown = null, cashSeen = null;
 let optPref = (() => { try { return { ...DEFAULT_OPT, ...JSON.parse(store.get("izh-opt") || "{}") }; } catch { return { ...DEFAULT_OPT }; } })();
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
-const TOOLS = { build: ["stop", "line", "road", "list"], people: ["wants", "districts", "subs"] };
+const TOOLS = { build: ["stop", "line", "list"], people: ["wants", "districts", "subs"] };
 const WANT = "#c2410c";   // demand lines and wishes share the colour of crowded stops: people waiting
 let showReal = false, sheetSig = "", demandAt = 0;
 
@@ -47,7 +47,7 @@ const wide = () => matchMedia("(min-width: 860px) and (min-height: 520px)").matc
 const err = (code) => toast(t("e" + code[0].toUpperCase() + code.slice(1)), true);
 const indName = (i) => `${i.town} ${t("in_" + i.type)}`;
 const cargoList = (cs) => cs.map((c) => t("c_" + c)).join(", ");
-const kindName = (k) => t({ road: "kRoad", metro: "kMetro", pier: "kPier", airport: "kAirport" }[k]);
+const kindName = (k) => t({ road: "kRoad", truck: "kTruck", metro: "kMetro", pier: "kPier", airport: "kAirport" }[k]);
 const motion = () => !REDUCED.matches;
 
 // ------------------------------------------------------------------ texts and theme
@@ -85,8 +85,11 @@ function drawLabel(kind, text) {
 function rrect(x, a, b, wd, ht, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + wd, b, a + wd, b + ht, r); x.arcTo(a + wd, b + ht, a, b + ht, r); x.arcTo(a, b + ht, a, b, r); x.arcTo(a, b, a + wd, b, r); x.closePath(); }
 function drawStop(kind, busy) {
   const c0 = THEME[theme], S = 26, [c, x] = canvas(S, S), mid = S / 2;
-  if (busy) { x.fillStyle = c0.warn; if (kind === "pier") { x.beginPath(); x.arc(mid, mid, 12.5, 0, 7); x.fill(); } else { rrect(x, 0.5, 0.5, S - 1, S - 1, kind === "road" ? 5 : 7); x.fill(); } }
-  if (kind === "road") { // bus stop: a small square sign, so it never reads as a vehicle
+  if (busy) { x.fillStyle = c0.warn; if (kind === "pier") { x.beginPath(); x.arc(mid, mid, 12.5, 0, 7); x.fill(); } else { rrect(x, 0.5, 0.5, S - 1, S - 1, kind === "road" || kind === "truck" ? 5 : 7); x.fill(); } }
+  if (kind === "truck") { // loading bay: a brown tile with a crate
+    rrect(x, mid - 8, mid - 8, 16, 16, 3); x.fillStyle = MODES.TRUCK.color; x.fill(); x.lineWidth = 1.5; x.strokeStyle = c0.paper; x.stroke();
+    x.strokeStyle = "#fff"; x.lineWidth = 1.6; x.strokeRect(mid - 4, mid - 4, 8, 8); x.beginPath(); x.moveTo(mid - 4, mid - 1); x.lineTo(mid + 4, mid - 1); x.stroke();
+  } else if (kind === "road") { // bus stop: a small square sign, so it never reads as a vehicle
     rrect(x, mid - 6, mid - 6, 12, 12, 2.5); x.fillStyle = c0.paper; x.fill(); x.lineWidth = 2.2; x.strokeStyle = c0.ink; x.stroke();
   } else if (kind === "metro") { // metro: blue tile with an M
     rrect(x, mid - 9.5, mid - 9.5, 19, 19, 4.5); x.fillStyle = MODES.METRO.color; x.fill(); x.lineWidth = 1.5; x.strokeStyle = c0.paper; x.stroke();
@@ -191,6 +194,22 @@ function drawIndustry(type) {
     case "cement": for (const a of [3, 13]) { R("#bfc3c9", a, g - 22, 8, 22); O("#bfc3c9", a + 4, g - 22, 4); } R("#9aa0a8", 23, g - 10, 11, 10); break;
     case "port": x.fillStyle = "#9fb0cf"; x.fillRect(3, g - 10, 17, 10); x.strokeRect(3, g - 10, 17, 10);
       x.strokeStyle = "#1D3C8F"; x.lineWidth = 2; x.beginPath(); x.moveTo(25, g); x.lineTo(25, g - 24); x.lineTo(13, g - 24); x.moveTo(25, g - 24); x.lineTo(31, g - 21); x.moveTo(16, g - 24); x.lineTo(16, g - 16); x.stroke(); break;
+    case "greenhouse": for (const a of [2, 18]) { P("#d6e8e4", [[a, g], [a, g - 12], [a + 7, g - 19], [a + 14, g - 12], [a + 14, g]]);
+      x.strokeStyle = "rgba(43,47,54,.45)"; x.beginPath(); x.moveTo(a + 7, g - 19); x.lineTo(a + 7, g); x.stroke(); x.strokeStyle = edge; } break;
+    case "cotton": x.strokeStyle = "#6f8a1f"; for (const a of [6, 16, 26]) { x.beginPath(); x.moveTo(a, g); x.lineTo(a, g - 14); x.stroke(); }
+      x.strokeStyle = edge; for (const [a, b] of [[6, g - 16], [16, g - 20], [26, g - 15], [11, g - 9], [21, g - 10]]) O("#f6f3ea", a, b, 3.6); break;
+    case "dairy": P("#c8463a", [[3, g], [3, g - 12], [11, g - 19], [19, g - 12], [19, g]]); x.fillStyle = "#f4e7d0"; x.fillRect(8, g - 8, 6, 8);
+      R("#d9dde2", 23, g - 22, 8, 22); O("#d9dde2", 27, g - 22, 4); break;
+    case "fishery": x.fillStyle = "#7da3c9"; x.fillRect(1, g - 5, 34, 5); x.strokeRect(1, g - 5, 34, 5);
+      P("#e8e2d4", [[6, g - 5], [9, g - 11], [27, g - 11], [30, g - 5]]); x.beginPath(); x.moveTo(17, g - 11); x.lineTo(17, g - 26); x.stroke();
+      P("#f2f2f2", [[18, g - 25], [26, g - 13], [18, g - 13]]); break;
+    case "scrapyard": P("#8b7a68", [[1, g], [7, g - 9], [12, g - 6], [17, g - 13], [24, g - 7], [34, g]]);
+      x.strokeStyle = "#3a3f47"; x.lineWidth = 1.8; x.beginPath(); x.moveTo(27, g); x.lineTo(27, g - 26); x.lineTo(15, g - 26); x.moveTo(17, g - 26); x.lineTo(17, g - 19); x.stroke();
+      x.strokeStyle = edge; x.lineWidth = 1.4; break;
+    case "textile": R("#c7b8d6", 3, g - 14, 22, 14); for (let k = 0; k < 3; k++) P("#b0a0c4", [[3 + k * 7.3, g - 14], [3 + k * 7.3, g - 20], [10.3 + k * 7.3, g - 14]]);
+      O("#e6a23c", 30, g - 7, 4); x.beginPath(); x.moveTo(26, g - 7); x.lineTo(34, g - 7); x.stroke(); break;
+    case "logistics": R("#d4cfc4", 2, g - 16, 31, 16); for (const a of [6, 15, 24]) R("#9aa0a8", a, g - 10, 6, 10);
+      x.fillStyle = "#8A5A1F"; x.fillRect(2, g - 19, 31, 3); x.strokeRect(2, g - 19, 31, 3); break;
     case "hotel": R("#f0e6d6", 6, g - 28, 22, 28); x.fillStyle = "#c0392b"; x.fillRect(6, g - 28, 22, 4); x.strokeRect(6, g - 28, 22, 4);
       x.fillStyle = "#2b2f36"; x.font = "800 11px Overpass, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("H", 17, g - 13); break;
   }
@@ -264,12 +283,12 @@ function addLayers() {
   map.addLayer({ id: "piers", type: "circle", source: "piers", layout: { visibility: "none" }, paint: { "circle-radius": 9, "circle-color": c.paper, "circle-opacity": 0.7, "circle-stroke-color": MODES.FERRY.color, "circle-stroke-width": 2, "circle-stroke-opacity": 0.8 } });
   map.addLayer({ id: "ind", type: "symbol", source: "ind", layout: { "icon-image": ["concat", "I~", ["get", "type"]], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true,
     "icon-size": byZoom(9, 0.7, 13, 1, 16, 1.3) } });
-  for (const k of ["road", "metro", "pier", "airport"]) for (const busy of [0, 1]) addImg(`S~${k}~${busy}`, drawStop(k, busy));
+  for (const k of ["road", "truck", "metro", "pier", "airport"]) for (const busy of [0, 1]) addImg(`S~${k}~${busy}`, drawStop(k, busy));
   map.addLayer({ id: "stops-sel", type: "circle", source: "stops", filter: ["==", ["get", "sel"], 1], paint: { "circle-radius": byZoom(10, 10, 15, 16), "circle-color": c.ink, "circle-opacity": 0.16 } });
   map.addLayer({ id: "stops", type: "symbol", source: "stops", layout: {
     "icon-image": ["concat", "S~", ["get", "kind"], "~", ["get", "busy"]], "icon-allow-overlap": true, "icon-ignore-placement": true,
-    "icon-size": byZoom(9, ["match", ["get", "kind"], "road", 0.38, 0.62], 12, ["match", ["get", "kind"], "road", 0.62, 0.85], 15, ["match", ["get", "kind"], "road", 0.95, 1.1]),
-    "symbol-sort-key": ["match", ["get", "kind"], "road", 0, 1] } });
+    "icon-size": byZoom(9, ["match", ["get", "kind"], ["road", "truck"], 0.38, 0.62], 12, ["match", ["get", "kind"], ["road", "truck"], 0.62, 0.85], 15, ["match", ["get", "kind"], ["road", "truck"], 0.95, 1.1]),
+    "symbol-sort-key": ["match", ["get", "kind"], ["road", "truck"], 0, 1] } });
   map.addLayer({ id: "draftpts", type: "circle", source: "draftpts", paint: { "circle-radius": ["case", ["==", ["get", "wp"], 1], 4.5, 6.5], "circle-color": ["case", ["==", ["get", "wp"], 1], c.paper, ["get", "color"]],
     "circle-stroke-color": ["case", ["==", ["get", "wp"], 1], ["get", "color"], c.paper], "circle-stroke-width": ["case", ["==", ["get", "wp"], 1], 2.5, 2] } });
   // names: districts when zoomed out (plain view only; the street map has its own), stations from mid zoom, bus stops only up close.
@@ -278,8 +297,8 @@ function addLayers() {
     "icon-image": ["concat", "L~", ["get", "lk"], "~", ["get", "label"]], "icon-anchor": "top", "icon-offset": [0, offset], "icon-padding": 3, "symbol-sort-key": sort } });
   if (fallback) label("lbl-dist", "dist", null, 10, 14.5, ["-", 0, ["get", "w"]], -9);
   label("lbl-ind", "ind", null, 11, 24, 0, 1);
-  label("lbl-bus", "stops", ["==", ["get", "kind"], "road"], 14, 24, ["-", 0, ["get", "n"]]);
-  label("lbl-rail", "stops", ["!=", ["get", "kind"], "road"], 10.5, 24, ["-", 0, ["get", "n"]], 11);
+  label("lbl-bus", "stops", ["match", ["get", "kind"], ["road", "truck"], true, false], 14, 24, ["-", 0, ["get", "n"]]);
+  label("lbl-rail", "stops", ["match", ["get", "kind"], ["road", "truck"], false, true], 10.5, 24, ["-", 0, ["get", "n"]], 11);
   map.addLayer({ id: "wish", type: "symbol", source: "wish", layout: { visibility: "none", "icon-image": "W~metro", "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-size": byZoom(10, 0.8, 14, 1.1) } });
   map.addLayer({ id: "lbl-want", type: "symbol", source: "dpts", layout: { visibility: "none", "icon-image": ["concat", "L~", ["get", "lk"], "~", ["get", "label"]], "icon-anchor": "top", "icon-offset": [0, 10], "icon-padding": 2 } });
   map.addLayer({ id: "pulse", type: "circle", source: "pulse", paint: { "circle-radius": ["get", "r"], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2.5, "circle-stroke-opacity": ["get", "o"] } });
@@ -300,7 +319,7 @@ function applyLayers() {
   vis("wish", people && tool === "wants" && w.opt.metroWish);
   vis("dtint", people && tool === "districts");
   vis("apsite", tool === "stop" && stopKind === "airport");
-  vis("net", fallback || tool === "stop" || tool === "road" || (tool === "line" && MODES[lineMode].stop === "road"));
+  vis("net", fallback || tool === "stop" || tool === "road" || (tool === "line" && onRoad(MODES[lineMode].stop)));
   vis("piers", (tool === "stop" && stopKind === "pier") || (tool === "line" && lineMode === "FERRY"));
   vis("real", showReal);
   const want = tool === "line" ? MODES[lineMode].stop : null, dim = want ? ["case", ["==", ["get", "kind"], want], 1, 0.28] : 1;
@@ -359,7 +378,7 @@ function refreshRoutes() {
 }
 function refreshStops() {
   const live = w.liveStops, selId = sel?.t === "stop" ? sel.id : -1;
-  src("stops")?.setData(fc(live.map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (s.kind === "road" ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: s.waitN >= 300 ? 1 : 0, label: s.name.replace(/~/g, "-") }))));
+  src("stops")?.setData(fc(live.map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (onRoad(s.kind) ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: s.waitN >= 300 ? 1 : 0, label: s.name.replace(/~/g, "-") }))));
 }
 function refreshXfer() { // dotted links between stops of different kinds that people can walk between
   const seen = [], live = w.liveStops;
@@ -440,7 +459,7 @@ function fit(points, maxZoom = 14.5) {
 }
 function nearest(list, pt, maxPx) {
   let best = null, bd = maxPx;
-  for (const o of list) { const p = map.project([o.lon, o.lat]); const d = Math.hypot(p.x - pt.x, p.y - pt.y) - (o.kind && o.kind !== "road" ? 6 : 0); if (d < bd) { bd = d; best = o; } }
+  for (const o of list) { const p = map.project([o.lon, o.lat]); const d = Math.hypot(p.x - pt.x, p.y - pt.y) - (o.kind && !onRoad(o.kind) ? 6 : 0); if (d < bd) { bd = d; best = o; } }
   return best;
 }
 
@@ -462,8 +481,8 @@ function onMapClick(e) {
   } else if (tool === "line") {
     const m = MODES[lineMode];
     let s = stop && stop.kind === m.stop ? stop : nearest(w.liveStops.filter((x) => x.kind === m.stop), e.point, 22);
-    if (!s && m.stop !== "road" && draft.length) return addToDraft([+at[0].toFixed(5), +at[1].toFixed(5)]);
-    if (!s) return err(m.stop === "metro" ? "metroTap" : m.stop === "pier" ? "pierTap" : "busTap");
+    if (!s && !onRoad(m.stop) && draft.length) return addToDraft([+at[0].toFixed(5), +at[1].toFixed(5)]);
+    if (!s) return err(m.stop === "metro" ? "metroTap" : m.stop === "pier" ? "pierTap" : m.stop === "truck" ? "truckTap" : "busTap");
     addToDraft(s.id);
   } else if (mode === "people" && tool === "districts") {
     const d = w.districtAt(at[0], at[1]); sel = { t: "district", id: d.id }; ring(d.lon, d.lat, THEME[theme].ink); return redraw();
@@ -550,10 +569,10 @@ function signature() {
 function renderSheet() {
   sheetSig = signature(); const sh = $("sheet"); let h = "";
   if (tool === "stop") {
-    const kinds = [["road", "kRoad"], ["metro", "kMetro"], ["pier", "kPier"], ["airport", "kAirport"]];
+    const kinds = [["road", "kRoad"], ["truck", "kTruck"], ["metro", "kMetro"], ["pier", "kPier"], ["airport", "kAirport"]];
     h = `<div class="seg">${kinds.map(([k, key]) => `<button data-kind="${k}" class="${k === stopKind ? "on" : ""}">${t(key)}<small>${lira(STOPS[k].cost)}</small></button>`).join("")}</div>`;
     const s = lastStop != null && !w.stops[lastStop].dead ? w.stops[lastStop] : null;
-    h += s ? `<p class="big">${esc(t("lastStop", { name: s.name, p: num(s.pop), j: num(s.jobs) }))}</p>` : `<p class="quiet">${t({ road: "hRoad", metro: "hMetro", pier: "hPier", airport: "hAirport" }[stopKind])}</p>`;
+    h += s ? `<p class="big">${esc(t("lastStop", { name: s.name, p: num(s.pop), j: num(s.jobs) }))}</p>` : `<p class="quiet">${t({ road: "hRoad", truck: "hTruck", metro: "hMetro", pier: "hPier", airport: "hAirport" }[stopKind])}</p>`;
   } else if (tool === "line") {
     h = editing ? `<p class="big">${t("editing", { name: esc(w.routes.get(editing)?.name || "") })}</p>` : `<div class="seg modes">${Object.keys(MODES).map((m) => `<button data-mode="${m}" class="${m === lineMode ? "on" : ""}" style="--mc:${MODES[m].color}">${t(m)}</button>`).join("")}</div>`;
     const m = MODES[lineMode];
@@ -561,7 +580,7 @@ function renderSheet() {
     else {
       const nS = draft.filter((x) => typeof x === "number").length, nB = draft.length - nS;
       h += `<p class="path">${draft.filter((x) => typeof x === "number").map((id) => esc(w.stops[id].name)).join(" → ")}${typeof draft[draft.length - 1] !== "number" ? " → …" : ""}</p>`;
-      if (MODES[lineMode].stop !== "road") h += `<p class="quiet">${t("hBend")}</p>`;
+      if (!onRoad(MODES[lineMode].stop)) h += `<p class="quiet">${t("hBend")}</p>`;
       if (draftPlan) { const tr = draftPlan.terr, bits = [t("lineLen", { n: nS, km: km(draftPlan.len) })];
         if (nB) bits.push(t("bends", { n: nB }));
         if (tr?.sea > 50) bits.push(t(lineMode === "METRO" ? "tunnelSea" : "overSea", { km: km(tr.sea) }));
@@ -591,19 +610,22 @@ function renderSheet() {
     h += w.routes.size ? [...w.routes.values()].map(routeRow).join("") : `<p class="quiet">${t("noLines")}</p>`;
   } else if (sel?.t === "stop" && !w.stops[sel.id].dead) {
     const s = w.stops[sel.id], routes = [...s.routes].map((id) => w.routes.get(id));
-    h = head(esc(s.name), kindName(s.kind)) + `<p class="big" id="s-wait"></p>` + (w.opt.ratings ? `<div class="meter"><span>${t("rating")}</span><div class="track"><i id="s-rate"></i></div><b id="s-ratev"></b></div><p class="quiet" id="s-ratewhy"></p>` : "")
-      + `<p class="quiet">${t("catch", { p: num(s.pop), j: num(s.jobs) })}</p><p class="quiet" id="s-cargo"></p>`;
+    const truck = s.kind === "truck";
+    h = head(esc(s.name), kindName(s.kind)) + `<p class="big" id="s-wait"${truck ? " hidden" : ""}></p>` + (w.opt.ratings ? `<div class="meter"><span>${t("rating")}</span><div class="track"><i id="s-rate"></i></div><b id="s-ratev"></b></div><p class="quiet" id="s-ratewhy"></p>` : "")
+      + `<p class="quiet">${truck ? t("catchTruck", { j: num(s.jobs) }) : t("catch", { p: num(s.pop), j: num(s.jobs) })}</p><p class="quiet" id="s-cargo"></p>`;
     if (s.kind === "airport") h += airportHtml();
     h += routes.length ? `<div class="lines" style="margin:10px 0 4px">${routes.map((r) => `<button data-goto="${r.id}">${plate(r)}</button>`).join("")}</div>` : `<p class="quiet">${t("noLine")}</p>`;
     const xs = s.walk.map((v) => ({ o: w.stops[v.to], min: Math.round(v.cost) })).sort((a, b) => (a.o.kind === s.kind) - (b.o.kind === s.kind) || a.min - b.min).slice(0, 5);
-    h += `<h3>${t("xfer")}</h3>` + (xs.length ? xs.map(({ o, min }) => `<div class="row" data-stop="${o.id}"><div class="what"><b>${esc(o.name)}</b><span>${kindName(o.kind)}, ${t("walkMin", { n: min })}</span></div></div>`).join("") : `<p class="quiet">${t("noXfer")}</p>`);
+    if (!truck) h += `<h3>${t("xfer")}</h3>` + (xs.length ? xs.map(({ o, min }) => `<div class="row" data-stop="${o.id}"><div class="what"><b>${esc(o.name)}</b><span>${kindName(o.kind)}, ${t("walkMin", { n: min })}</span></div></div>`).join("") : `<p class="quiet">${t("noXfer")}</p>`);
+    if (s.wk?.length) h += `<h3>${t("workInd")}</h3>` + s.wk.map((i) => `<div class="row" data-ind="${i.id}"><div class="what"><b>${esc(indName(i))}</b><span>${t("iWorkers", { n: num(i.jobs) })}</span></div></div>`).join("");
     if (s.ind.length) h += `<h3>${t("nearInd")}</h3>` + s.ind.map((i) => `<div class="row" data-ind="${i.id}"><div class="what"><b>${esc(indName(i))}</b><span>${t("ind_" + i.type)}</span></div></div>`).join("");
     h += `<p class="quiet" id="s-going" style="margin-top:10px"></p><div class="acts"><button class="primary" data-act="line-here">${t("lineHere")}</button><button class="plain danger" data-act="rm-stop">${t("rmStop")}</button></div>`;
   } else if (sel?.t === "ind") {
     const i = w.industries[sel.id];
     const sp = INDUSTRY[i.type];
-    h = head(esc(indName(i)), t("ind_" + i.type)) + (sp.out ? `<p>${t("iProduces", { x: cargoList(sp.out) })}</p>` : "") + (sp.in ? `<p>${t("iAccepts", { x: cargoList(sp.in) })}</p>` : "")
+    h = head(esc(indName(i)), t("cat_" + sp.cat)) + (sp.out ? `<p>${t("iProduces", { x: cargoList(sp.out) })}</p>` : "") + (sp.in ? `<p>${t("iAccepts", { x: cargoList(sp.in) })}</p>` : "")
       + (sp.guests ? `<p class="quiet">${t("iHotel")}</p>` : "")
+      + (w.opt.workers ? `<div class="meter"><span>${t("staff")}</span><div class="track"><i id="i-staff"></i></div><b id="i-staffv"></b></div><p class="quiet" id="i-work"></p>` : "")
       + `<p class="quiet">${i.stop >= 0 ? t("iStop", { s: esc(w.stops[i.stop].name) }) : t("iNoStop")}</p><p class="quiet" id="i-stock"></p>`;
   }
   const wasHidden = sh.hidden; sh.hidden = !h; sh.innerHTML = h; demandAt = 0;
@@ -684,13 +706,16 @@ function routeRow(r) {
   const open = openRoute === r.id;
   return `<div class="row${open ? " open" : ""}" data-route="${r.id}">${plate(r)}<div class="what"><b>${ends(r)}</b><span data-stat="${r.id}"></span></div>
     <div class="count"><button data-act="rem" aria-label="−">−</button><b data-veh="${r.id}">${r.vehicles.length}</b><button data-act="add" aria-label="+">+</button></div></div>
-    ${open ? `<div class="more">${t("lineInfo", { mode: t(r.mode), n: r.stops.length, km: km(r.len), c: lira(r.m.veh) })}
+    ${open ? `<div class="more">${t("lineInfo", { mode: t(r.mode), n: r.stops.length, km: km(r.len), c: lira(r.m.veh) })} <span data-head="${r.id}"></span>
       <div class="acts"><button class="plain" data-act="reshape" data-id="${r.id}" style="padding-left:0">${t("reshape")}</button><button class="plain danger" data-act="del" data-id="${r.id}">${t("delLine")}</button></div></div>` : ""}`;
 }
 function refreshSheetStats(now) {
   const q = (s) => document.querySelectorAll(s);
   for (const e of q("[data-stat]")) { const r = w.routes.get(+e.dataset.stat);
     if (r) e.innerHTML = `${t("lineStat", { p: Math.round(r.loadEma * 100), n: num(r.boardings) })}, ${profitText(r)}`; }
+  for (const e of q("[data-head]")) { const r = w.routes.get(+e.dataset.head); if (!r) continue;
+    const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell, hw = Math.max(1, Math.round(loop / r.vehicles.length));
+    e.textContent = t(r.vehicles.length > 1 ? "headway" : "headway1", { m: hw, loop: Math.round(loop) }) + (w.opt.timetable && r.vehicles.some((v) => v.held) ? " " + t("holding") : ""); }
   for (const e of q("[data-veh]")) { const r = w.routes.get(+e.dataset.veh); if (r) e.textContent = r.vehicles.length; }
   for (const e of q('[data-act="add"]')) { const r = w.routes.get(+e.closest(".row").dataset.route); e.disabled = !r || !canPay(r.m.veh); }
   for (const e of q('[data-act="rem"]')) { const r = w.routes.get(+e.closest(".row").dataset.route); e.disabled = !r || r.vehicles.length <= 1; }
@@ -708,6 +733,9 @@ function refreshSheetStats(now) {
     const top = [...c].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([d, n]) => `${w.stops[d].name} (${n})`);
     $("s-going").textContent = top.length ? t("goingTo", { x: top.join(", ") }) : "";
   }
+  if ($("i-staff")) { const i = w.industries[sel.id], pc = Math.round(Math.min(1, i.staff) * 100);
+    $("i-staff").style.width = Math.max(2, pc) + "%"; $("i-staff").className = pc < 40 ? "low" : pc < 80 ? "mid" : ""; $("i-staffv").textContent = lang === "tr" ? "%" + pc : pc + "%";
+    $("i-work").textContent = (i.pstop < 0 ? t("iNoWork") : t("iWork", { n: num(i.jobs), s: w.stops[i.pstop].name })) + " " + t("iOut", { x: w.workF(i).toFixed(2).replace(".", lang === "tr" ? "," : ".") }); }
   if ($("i-stock")) { const i = w.industries[sel.id], sp = INDUSTRY[i.type];
     $("i-stock").textContent = [sp.out && i.lastMade ? t("iLastDay", { n: num(i.lastMade), p: Math.round(100 * Math.min(1, i.lastTaken / i.lastMade)) }) : "",
       sp.in && sp.out ? t("iStock", { n: num(i.stock) }) : ""].filter(Boolean).join(" "); }
@@ -748,7 +776,7 @@ $("sheet").addEventListener("click", (e) => {
     r.route.items = draft.slice(); toast(t(ed ? "tShapeOk" : "tLineOk", { name: r.route.name })); resetDraft(); tool = "list"; sel = { t: "route", id: r.route.id }; openRoute = r.route.id; redraw(); return changed(false);
   }
   if (act === "line-here") { const s = w.stops[sel.id];
-    lineMode = s.kind === "metro" ? "METRO" : s.kind === "pier" ? "FERRY" : MODES[lineMode].stop === "road" ? lineMode : "BUS";
+    lineMode = s.kind === "metro" ? "METRO" : s.kind === "pier" ? "FERRY" : s.kind === "truck" ? "TRUCK" : MODES[lineMode].stop === "road" ? lineMode : "BUS";
     tool = "line"; sel = null; resetDraft(); draft = [s.id]; return redraw(); }
   if (act === "rm-stop") { if (!w.removeStop(sel.id)) return err("inUse"); sel = null; return changed(true); }
   if (act === "del") { w.deleteRoute(+q("[data-act]").dataset.id); sel = null; openRoute = null; return changed(false); }
@@ -789,7 +817,7 @@ $("b-play").onclick = () => { running = !running; refreshClock(); };
 $("b-speed").onclick = () => { speedIdx = (speedIdx + 1) % SPEEDS.length; running = true; refreshClock(); };
 const screen = (id, on) => $(id).classList.toggle("show", on);
 function save() { if (started) store.set("izh-save", JSON.stringify({ ...w.serialize(), free: w.free })); }
-function readSave() { try { const s = JSON.parse(store.get("izh-save")); return s && s.v === 2 && s.log.length ? s : null; } catch { return null; } }
+function readSave() { try { const s = JSON.parse(store.get("izh-save")); return s && (s.v === 2 || s.v === 3) && s.log.length ? s : null; } catch { return null; } }
 function begin(saved) {
   newWorld(saved); screen("s-title", false); screen("s-menu", false); started = true; running = true; refreshClock();
   const pts = w.liveStops.map((s) => [s.lon, s.lat]); if (pts.length > 1) fit(pts, 13.5);
@@ -801,7 +829,7 @@ $("b-menu-x").onclick = () => { screen("s-menu", false); running = true; refresh
 $("b-restart").onclick = () => { store.del("izh-save"); begin(null); };
 $("b-free").onclick = () => { w.free = !w.free; applyTexts(); save(); };
 $("b-real").onclick = () => { showReal = !showReal; applyLayers(); applyTexts(); };
-const OPTS = ["economy", "ratings", "reputation", "metroWish", "growth", "industryChange", "subsidies", "terrain", "upkeep"];
+const OPTS = ["economy", "workers", "timetable", "ratings", "reputation", "metroWish", "growth", "industryChange", "subsidies", "terrain", "upkeep"];
 function renderOpts() {
   $("opts").innerHTML = `<h3>${t("settingsH")}</h3>` + OPTS.map((k) => `<button class="setting" data-opt="${k}">${t("opt_" + k)}<span>${k === "economy" ? t("eco_" + w.opt.economy) : t(w.opt[k] ? "on" : "off")}</span></button>`).join("") + `<p class="quiet" style="margin-top:8px">${t("optNote")}</p>`;
 }

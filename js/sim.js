@@ -1,19 +1,23 @@
 // Körfez Tycoon — sandbox simulation core. No DOM and no map, so it also runs in Node for tests.
 // Units: game minutes, metres, ₺. Coordinates are [lon, lat].
 
+// capacities are real ones, standing passengers included: a 12 m ESHOT bus about 90, an İzmir Citadis tram about 285,
+// a four-car İzmir Metro train about 1,000, a city ferry about 400, a lorry about 25 t
 export const MODES = {
-  BUS:   { color: "#D71920", cap: 50,  speed: 400, veh: 9000,   run: 90,  stop: "road",  trackKm: 0,      prefix: "" },
-  TRAM:  { color: "#3DA548", cap: 160, speed: 430, veh: 45000,  run: 240, stop: "road",  trackKm: 35000,  prefix: "T" },
-  METRO: { color: "#2A52A3", cap: 500, speed: 750, veh: 120000, run: 600, stop: "metro", trackKm: 90000, prefix: "M" },
-  FERRY: { color: "#1D3C8F", cap: 300, speed: 380, veh: 60000,  run: 440, stop: "pier",  trackKm: 0,      prefix: "V" },
-  TRUCK: { color: "#8A5A1F", cap: 30,  speed: 450, veh: 11000,  run: 70,  stop: "road",  trackKm: 0,      prefix: "K", cargo: true },
+  BUS:   { color: "#D71920", cap: 90,   speed: 400, veh: 14000,  run: 300,  stop: "road",  trackKm: 0,      prefix: "" },
+  TRAM:  { color: "#3DA548", cap: 285,  speed: 430, veh: 70000,  run: 800,  stop: "road",  trackKm: 35000,  prefix: "T" },
+  METRO: { color: "#2A52A3", cap: 1000, speed: 750, veh: 200000, run: 2200, stop: "metro", trackKm: 90000,  prefix: "M" },
+  FERRY: { color: "#1D3C8F", cap: 400,  speed: 380, veh: 80000,  run: 1000, stop: "pier",  trackKm: 0,      prefix: "V" },
+  TRUCK: { color: "#8A5A1F", cap: 25,   speed: 450, veh: 11000,  run: 70,   stop: "truck", trackKm: 0,      prefix: "K", cargo: true },
 };
 export const STOPS = {
   road:  { cost: 3000,  radius: 450 },
+  truck: { cost: 4000,  radius: 600 },     // loading bay: serves industries and markets, never passengers
   metro: { cost: 60000, radius: 800 },
   pier:  { cost: 25000, radius: 600 },
   airport: { cost: 400000, radius: 1000 },
 };
+export const onRoad = (kind) => kind === "road" || kind === "truck";
 export const AIRPORT = { lon: 27.15695, lat: 38.29239 };   // Adnan Menderes, ADB
 // flights leave the map along the real bearing of each city
 export const CITIES = [
@@ -22,19 +26,21 @@ export const CITIES = [
 ];
 export const PLANE = { cap: 180, price: 600000, run: 3000, speed: 800, board: 120, visible: 14, slow: 3 };   // slow: flights take longer than real ones so a plane makes a few trips a game day
 // what players can switch off in Settings
-export const DEFAULT_OPT = { economy: "normal", ratings: true, reputation: true, metroWish: true, growth: true, industryChange: true, subsidies: true, terrain: true, upkeep: true };
+export const DEFAULT_OPT = { economy: "normal", workers: true, timetable: true, ratings: true, reputation: true, metroWish: true, growth: true, industryChange: true, subsidies: true, terrain: true, upkeep: true };
 const INCOME = { easy: 3.5, normal: 2, hard: 1 };
 export const CFG = {
   startMoney: 1500000, startTime: 6 * 60,
   trips: 700,                // trip wishes sampled per game minute across the whole city at peak factor 1
-  patience: 90, fareBase: 1.2, fareKm: 0.3,   // paid on every ride: a boarding fare, then per km on the vehicle
+  patience: 90, fareBase: 1.0, fareKm: 0.25,   // paid on every ride: a boarding fare, then per km on the vehicle
   group: 8,                  // each sampled travel wish stands for this many people
   served: 0.6,               // share of people living near a stop who pick a destination the network reaches
   roadKm: 28000, roadSnap: 90, walk: 350, dwell: 0.4,
-  goodsJobs: 600,            // a stop whose catchment has this many jobs is a market that accepts goods and food
+  goodsJobs: 600, staffPerJob: 0.8,    // a fully staffed industry gets this many commuters a day per job
+  holdMax: 12,               // longest a vehicle waits at a stop to keep to its timetable (minutes)
+             // a stop whose catchment has this many jobs is a market that accepts goods and food
   processRate: 1.2, storeCap: 300,
   maxLoan: 2000000, loanStep: 100000, interestDay: 0.004,   // bank loan: 0.4% interest per game day
-  upkeepDay: { road: 300, metro: 4000, pier: 2000, airport: 15000 },          // per stop per game day
+  upkeepDay: { road: 300, truck: 300, metro: 4000, pier: 2000, airport: 15000 },          // per stop per game day
   trackUpkeepKm: { METRO: 3000, TRAM: 1200 }, roadUpkeepKm: 500,   // per km per game day
   repBuild: -200,                 // below this a district refuses new stops and roads
   wishPop: 3600,                  // a block this crowded makes its district want a metro
@@ -46,15 +52,24 @@ export const CFG = {
 export const CARGO = {
   produce: [10, 1.5], olives: [11, 1.6], grapes: [12, 1.7], wood: [7, 1.2], stone: [6, 1.0], coal: [6, 1.0], ore: [7, 1.1],
   steel: [14, 2.0], food: [16, 2.2], goods: [16, 2.2],
+  cotton: [11, 1.6], milk: [12, 1.8], fish: [13, 1.9], scrap: [6, 1.0],
 };
 // industry chains, after OpenTTD's: primaries make cargo, secondaries turn what they accept into new cargo
+// cat: agri, mine, make, trade. jobs: people who work there; they need your passenger lines to get in
 export const INDUSTRY = {
-  farm: { out: ["produce"], rate: 1.0 }, olive: { out: ["olives"], rate: 0.8 }, vineyard: { out: ["grapes"], rate: 0.8 },
-  forest: { out: ["wood"], rate: 1.0 }, quarry: { out: ["stone"], rate: 1.2 }, coalmine: { out: ["coal"], rate: 1.5 }, oremine: { out: ["ore"], rate: 1.2 },
-  power: { in: ["coal"] }, sawmill: { in: ["wood"], out: ["goods"] }, steel: { in: ["ore"], out: ["steel"] },
-  factory: { in: ["produce", "steel"], out: ["goods"] }, food: { in: ["produce", "olives", "grapes"], out: ["food"] },
-  toys: { in: ["wood", "steel"], out: ["goods"] }, cement: { in: ["stone", "coal"], out: ["goods"] },
-  port: { in: ["goods", "food", "steel"] }, hotel: { in: ["food"], guests: true },
+  farm: { cat: "agri", out: ["produce"], rate: 1.0, jobs: 120 }, greenhouse: { cat: "agri", out: ["produce"], rate: 1.3, jobs: 160 },
+  olive: { cat: "agri", out: ["olives"], rate: 0.8, jobs: 80 }, vineyard: { cat: "agri", out: ["grapes"], rate: 0.8, jobs: 90 },
+  cotton: { cat: "agri", out: ["cotton"], rate: 1.0, jobs: 110 }, dairy: { cat: "agri", out: ["milk"], rate: 1.0, jobs: 100 },
+  fishery: { cat: "agri", out: ["fish"], rate: 0.8, jobs: 70 }, forest: { cat: "agri", out: ["wood"], rate: 1.0, jobs: 80 },
+  quarry: { cat: "mine", out: ["stone"], rate: 1.2, jobs: 150 }, coalmine: { cat: "mine", out: ["coal"], rate: 1.5, jobs: 300 },
+  oremine: { cat: "mine", out: ["ore"], rate: 1.2, jobs: 250 }, scrapyard: { cat: "mine", out: ["scrap"], rate: 1.0, jobs: 120 },
+  power: { cat: "make", in: ["coal"], jobs: 250 }, sawmill: { cat: "make", in: ["wood"], out: ["goods"], jobs: 150 },
+  steel: { cat: "make", in: ["ore", "scrap"], out: ["steel"], jobs: 800 }, factory: { cat: "make", in: ["produce", "steel"], out: ["goods"], jobs: 900 },
+  food: { cat: "make", in: ["produce", "olives", "grapes", "milk", "fish"], out: ["food"], jobs: 500 },
+  textile: { cat: "make", in: ["cotton"], out: ["goods"], jobs: 700 }, toys: { cat: "make", in: ["wood", "steel"], out: ["goods"], jobs: 400 },
+  cement: { cat: "make", in: ["stone", "coal"], out: ["goods"], jobs: 300 },
+  port: { cat: "trade", in: ["goods", "food", "steel"], jobs: 1500 }, logistics: { cat: "trade", in: ["goods", "food"], jobs: 600 },
+  hotel: { cat: "trade", in: ["food", "fish"], guests: true, jobs: 500 },
 };
 export const BOOK = ["fares", "cargo", "air", "subsidy", "build", "vehicles", "running", "upkeep", "ads", "interest"];
 // district reputation bands, after OpenTTD's local authority ratings (-1000 to 1000, start 500)
@@ -97,12 +112,14 @@ export class World {
     // ---- people
     this.districts = data.districts.map(([name, lon, lat], id) => ({ id, name, lon, lat, pop: 0, jobs: 0, blocks: [] }));
     this.blocks = data.blocks.map(([lon, lat, pop, jobs, d, name], id) => ({ id, lon, lat, pop, jobs, d, name, stop: -1 }));
-    this.industries = data.industries.map(([type, town, lon, lat, active = 1], id) => ({ id, type, town, lon, lat, stop: -1, stock: 0, made: 0, taken: 0, lastMade: 0, lastTaken: 0, active: !!active, prod: 1 }));
-    for (const b of this.blocks) { b.pop0 = b.pop; b.jobs0 = b.jobs; }
-    for (const ind of this.industries) if (INDUSTRY[ind.type]?.guests && ind.active) { // a hotel brings visitors and staff to its block
+    this.industries = data.industries.filter(([type]) => INDUSTRY[type]).map(([type, town, lon, lat, active = 1], id) => ({ id, type, town, lon, lat, stop: -1, pstop: -1, stock: 0, made: 0, taken: 0, lastMade: 0, lastTaken: 0,
+      active: !!active, prod: 1, jobs: INDUSTRY[type].jobs || 0, staff: 0.5, workDay: 0 }));
+    for (const b of this.blocks) { b.pop0 = b.pop; b.jobs0 = b.jobs; b.ij = 0; }
+    for (const ind of this.industries) { // each industry's workplace is the nearest block
       let b = null, bd = Infinity; for (const x of this.blocks) { const d = metres([x.lon, x.lat], [ind.lon, ind.lat]); if (d < bd) { bd = d; b = x; } }
-      b.jobs += 500; b.pop += 250;
+      ind.block = b.id; if (INDUSTRY[ind.type].guests && ind.active) b.pop += 250;   // a hotel's guests
     }
+    this._indJobs();
     this.ND = this.districts.length; const ND = this.ND;
     this._demand();
     for (const d of this.districts) { d.rep = 500; d.adUntil = -1; d.grew = 0; d.why = {}; d.wants = d.blocks.some((b) => b.pop >= CFG.wishPop); }
@@ -121,13 +138,15 @@ export class World {
     this.subs = []; this.subSeq = 0; this.subAcc = CFG.subEvery - 30;
   }
 
+  _indJobs() { for (const b of this.blocks) b.ij = 0; for (const i of this.industries) if (i.active) this.blocks[i.block].ij += i.jobs; }
+  workF(ind) { return this.opt.workers ? 0.5 + 0.7 * Math.min(1, ind.staff) : 1; }   // output: half with nobody coming in, 1.2x fully staffed
   /** Cumulative weights for picking homes and workplaces; rerun whenever districts grow. */
   _demand() {
     const ND = this.ND; let cp = 0, cj = 0; this.cumPop = new Float64Array(this.blocks.length); this.cumJobs = new Float64Array(this.blocks.length); this.totalPop = 0;
     for (const d of this.districts) { d.pop = 0; d.jobs = 0; d.blocks = []; }
-    this.blocks.forEach((b, i) => { const d = this.districts[b.d]; d.pop += b.pop; d.jobs += b.jobs; d.blocks.push(b); this.cumPop[i] = cp += b.pop; this.cumJobs[i] = cj += b.jobs; this.totalPop += b.pop; });
+    this.blocks.forEach((b, i) => { const d = this.districts[b.d], J = b.jobs + b.ij; d.pop += b.pop; d.jobs += J; d.blocks.push(b); this.cumPop[i] = cp += b.pop; this.cumJobs[i] = cj += J; this.totalPop += b.pop; });
     for (const d of this.districts) {
-      let p = 0, j = 0; d.cumPop = d.blocks.map((b) => (p += b.pop)); d.cumJobs = d.blocks.map((b) => (j += b.jobs));
+      let p = 0, j = 0; d.cumPop = d.blocks.map((b) => (p += b.pop)); d.cumJobs = d.blocks.map((b) => (j += b.jobs + b.ij));
       d.toJobs = new Float64Array(ND); d.toHomes = new Float64Array(ND); let a = 0, h = 0;
       this.districts.forEach((o, k) => { const f = Math.exp(-metres([d.lon, d.lat], [o.lon, o.lat]) / 7000); d.toJobs[k] = a += o.jobs * f; d.toHomes[k] = h += o.pop * f; });
     }
@@ -245,7 +264,7 @@ export class World {
     if (!this.inBox(lon, lat)) return { err: "outside" };
     if (kind === "metro" && this.terrainOn && this.elev(lon, lat) < SEA) return { err: "sea" };
     let site = { lon, lat };
-    if (kind === "road") { const nr = this.nearestRoad(lon, lat, CFG.roadSnap); if (!nr) return { err: "noRoad" }; site = { lon: nr.lon, lat: nr.lat, nr }; }
+    if (onRoad(kind)) { const nr = this.nearestRoad(lon, lat, CFG.roadSnap); if (!nr) return { err: "noRoad" }; site = { lon: nr.lon, lat: nr.lat, nr }; }
     else if (kind === "airport") {
       if (metres([lon, lat], [AIRPORT.lon, AIRPORT.lat]) > 2500) return { err: "noAirport" };
       if (this.stops.some((s) => !s.dead && s.kind === "airport")) return { err: "tooClose" };
@@ -267,7 +286,7 @@ export class World {
     for (const b of this.blocks) { const d = metres([b.lon, b.lat], [site.lon, site.lat]); if (d < bd) { bd = d; near = b; } }
     let name = site.pier ? site.pier.name : kind === "airport" ? "Adnan Menderes" : near.name, k = 1; const base = name;
     while (this.stops.some((s) => !s.dead && s.kind === kind && s.name === name)) name = `${base} ${++k}`;
-    const stop = { id: this.stops.length, kind, lon: site.lon, lat: site.lat, name, node: kind === "road" ? this._splitAt(site.nr) : -1,
+    const stop = { id: this.stops.length, kind, lon: site.lon, lat: site.lat, name, node: onRoad(kind) ? this._splitAt(site.nr) : -1,
       wait: [], waitN: 0, pop: 0, jobs: 0, cargo: {}, accepts: new Set(), walk: [], routes: new Set(), dead: false, ind: [], d: near.d, rating: 0.6, lastVisit: -1e9 };
     if (stop.node >= 0) { stop.lon = this.gn[stop.node].lon; stop.lat = this.gn[stop.node].lat; }
     if (site.pier) site.pier.stop = stop.id;
@@ -316,18 +335,19 @@ export class World {
     const m = MODES[mode]; if (!m) return { err: "mode" };
     const pts = items.map((it) => (typeof it === "number" ? this.stops[it] : { lon: it[0], lat: it[1], wp: true }));
     const ids = items.filter((it) => typeof it === "number");
-    if (pts.some((p) => !p || (!p.wp && (p.dead || p.kind !== m.stop)))) return { err: "kind" };
-    if (m.stop === "road" && pts.some((p) => p.wp)) return { err: "kind" };
+    const fits = (p) => p.kind === m.stop || (this.replaying && mode === "TRUCK" && p.kind === "road");   // very old saves ran lorries from bus stops
+    if (pts.some((p) => !p || (!p.wp && (p.dead || !fits(p))))) return { err: "kind" };
+    if (onRoad(m.stop) && pts.some((p) => p.wp)) return { err: "kind" };
     if (new Set(ids).size !== ids.length) return { err: "repeat" };
     if (pts[0].wp || (!open && pts[pts.length - 1].wp)) return { err: "endsAtStop" };
     const coords = [[pts[0].lon, pts[0].lat]], at = [0], shape = [items[0]]; let len = 0;
     for (let i = 1; i < pts.length; i++) {
       const a = [pts[i - 1].lon, pts[i - 1].lat], b = [pts[i].lon, pts[i].lat];
-      const leg = m.stop === "road" ? this.findPath(pts[i - 1].node, pts[i].node) : this._legPath(mode, a, b);
+      const leg = onRoad(m.stop) ? this.findPath(pts[i - 1].node, pts[i].node) : this._legPath(mode, a, b);
       if (!leg) return { err: "noPath", at: i };
       for (let k = 1; k < leg.length; k++) {
         len += metres(leg[k - 1], leg[k]); coords.push(leg[k]);
-        if (m.stop !== "road" && k < leg.length - 1) shape.push([+leg[k][0].toFixed(5), +leg[k][1].toFixed(5)]);
+        if (!onRoad(m.stop) && k < leg.length - 1) shape.push([+leg[k][0].toFixed(5), +leg[k][1].toFixed(5)]);
       }
       shape.push(items[i]); if (!pts[i].wp) at.push(len);
     }
@@ -473,30 +493,37 @@ export class World {
 
   // ================================================================ who lives and works near which stop
   _catchments() {
-    const live = this.liveStops;
-    for (const s of live) { s.pop = 0; s.jobs = 0; s.walk = []; s.ind = []; }
+    const live = this.liveStops, pax = live.filter((s) => s.kind !== "truck"), trucks = live.filter((s) => s.kind === "truck");
+    for (const s of live) { s.pop = 0; s.jobs = 0; s.walk = []; s.ind = []; s.wk = []; }
     let cov = 0;
     for (const b of this.blocks) {
       let best = -1, bd = Infinity;
-      for (const s of live) { const d = metres([b.lon, b.lat], [s.lon, s.lat]); if (d < STOPS[s.kind].radius && d < bd) { bd = d; best = s.id; } }
-      b.stop = best; if (best >= 0) { this.stops[best].pop += b.pop; this.stops[best].jobs += b.jobs; cov += b.pop; }
+      for (const s of pax) { const d = metres([b.lon, b.lat], [s.lon, s.lat]); if (d < STOPS[s.kind].radius && d < bd) { bd = d; best = s.id; } }
+      b.stop = best; if (best >= 0) { this.stops[best].pop += b.pop; this.stops[best].jobs += b.jobs + b.ij; cov += b.pop; }
+      for (const s of trucks) if (metres([b.lon, b.lat], [s.lon, s.lat]) < STOPS.truck.radius) s.jobs += b.jobs + b.ij;   // shops and offices a loading bay can deliver to
+    }
+    for (const ind of this.industries) { // a stop close to a workplace serves it, even if the block's middle is out of reach
+      const b = this.blocks[ind.block]; if (!ind.active || b.stop >= 0) continue;
+      let best = -1, bd = 600; for (const s of pax) { const d = metres([ind.lon, ind.lat], [s.lon, s.lat]); if (d < bd) { bd = d; best = s.id; } }
+      if (best >= 0) { b.stop = best; this.stops[best].pop += b.pop; this.stops[best].jobs += b.jobs + b.ij; cov += b.pop; }
     }
     this.covered = cov / this.totalPop;
     this.reach = this.blocks.filter((b) => b.stop >= 0); let cj = 0, cp = 0;
-    this.reachJobs = this.reach.map((b) => (cj += b.jobs)); this.reachPop = this.reach.map((b) => (cp += b.pop));
+    this.reachJobs = this.reach.map((b) => (cj += b.jobs + b.ij)); this.reachPop = this.reach.map((b) => (cp += b.pop));
     for (const ind of this.industries) {
-      ind.stop = -1; if (!ind.active) continue;
-      let best = -1, bd = 600;
-      for (const s of live) if (s.kind === "road") { const d = metres([ind.lon, ind.lat], [s.lon, s.lat]); if (d < bd) { bd = d; best = s.id; } }
+      ind.stop = -1; ind.pstop = -1; if (!ind.active) continue;
+      let best = -1, bd = STOPS.truck.radius;
+      for (const s of trucks) { const d = metres([ind.lon, ind.lat], [s.lon, s.lat]); if (d < bd) { bd = d; best = s.id; } }
       ind.stop = best; if (best >= 0) this.stops[best].ind.push(ind);
+      ind.pstop = this.blocks[ind.block].stop; if (ind.pstop >= 0) this.stops[ind.pstop].wk.push(ind);
     }
-    for (const s of live) { // a stop accepts what its industries take in; busy job areas are markets for goods and food
+    for (const s of live) { // a loading bay accepts what its industries take in; busy job areas are markets for goods and food
       s.accepts = new Set(s.ind.flatMap((i) => INDUSTRY[i.type].in || []));
-      if (s.kind === "road" && s.jobs >= CFG.goodsJobs) { s.accepts.add("goods"); s.accepts.add("food"); }
+      if (s.kind === "truck" && s.jobs >= CFG.goodsJobs) { s.accepts.add("goods"); s.accepts.add("food"); }
       for (const c of s.ind.flatMap((i) => INDUSTRY[i.type].out || [])) s.accepts.delete(c);
     }
-    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-      const d = metres([live[i].lon, live[i].lat], [live[j].lon, live[j].lat]);
+    for (let i = 0; i < pax.length; i++) for (let j = i + 1; j < pax.length; j++) {
+      const live = pax; const d = metres([live[i].lon, live[i].lat], [live[j].lon, live[j].lat]);
       if (d <= (live[i].kind === "airport" || live[j].kind === "airport" ? 900 : CFG.walk)) { const c = 3 + d / 75; live[i].walk.push({ to: live[j].id, cost: c }); live[j].walk.push({ to: live[i].id, cost: c }); }
     }
   }
@@ -554,6 +581,7 @@ export class World {
       this.delivered++; this.sat += (1 - this.sat) * 0.0005;
       this._rep(this.districts[a.d], 0.0015); this._rep(this.districts[stop.d], 0.0015);
       if (stop.kind === "airport") this.lounge++;
+      for (const ind of stop.wk || []) ind.workDay += ind.jobs / Math.max(ind.jobs, stop.jobs);
       const sub = this._subFor("pax", null, a, stop); if (sub) this._book("subsidy", fm * (CFG.subMult - 1), route);
     } else { stop.wait.push({ dest: g.dest, org: g.org, t0: this.t }); stop.waitN++; }
   }
@@ -597,8 +625,8 @@ export class World {
       for (const ind of this.industries) { // primaries make cargo; secondaries turn delivered cargo into new cargo
         if (ind.stop < 0 || !ind.active) continue; const spec = INDUSTRY[ind.type], st = this.stops[ind.stop], c = st.cargo;
         let q = 0;
-        if (spec.rate) { q = spec.rate * ind.prod * m; ind.made += q; if (this.opt.ratings) q *= st.rating; }   // a poorly rated stop gets less of the output
-        else if (spec.out && ind.stock > 0) { q = Math.min(ind.stock, CFG.processRate * m); ind.stock -= q; }
+        if (spec.rate) { q = spec.rate * ind.prod * this.workF(ind) * m; ind.made += q; if (this.opt.ratings) q *= st.rating; }   // a poorly rated stop gets less of the output
+        else if (spec.out && ind.stock > 0) { q = Math.min(ind.stock, CFG.processRate * this.workF(ind) * m); ind.stock -= q; }
         else if (!spec.out) ind.stock = 0;   // power stations, the port and hotels simply use it up
         for (const o of spec.out || []) { const add = Math.min(q / spec.out.length, CFG.storeCap - (c[o] || 0)); if (add > 0) { c[o] = (c[o] || 0) + add; if (!spec.rate) ind.made += add; } }
       }
@@ -676,20 +704,35 @@ export class World {
     for (const d of [...this.districts].sort((a, b) => b.grew - a.grew).slice(0, 2)) if (d.grew > 150) this.events.push({ type: "grow", d, n: Math.round(d.grew) });
   }
   _industries() {
+    for (const i of this.industries) { // yesterday's commuters set today's staffing
+      i.staff = i.active ? Math.min(1.2, i.workDay / Math.max(1, i.jobs * CFG.staffPerJob)) : 0.5; i.workDay = 0; }
     if (!this.opt.industryChange) return;
     let changed = false;
+    const close = (i) => { i.active = false; changed = true; this.events.push({ type: "indClose", i }); };
     for (const i of this.industries) {
-      if (!i.active || !INDUSTRY[i.type].rate) continue;
-      const tp = i.lastMade ? i.lastTaken / i.lastMade : 0;
-      if (i.stop >= 0 && tp > 0.6 && this.rng() < 0.3 && i.prod < 4) { i.prod = Math.min(4, i.prod * 1.3); this.events.push({ type: "indUp", i }); }
-      else if ((i.stop < 0 || tp < 0.15) && this.rng() < (i.stop < 0 ? 0.04 : 0.1)) {
-        i.prod *= 0.75; if (i.stop >= 0) this.events.push({ type: "indDown", i });
-        if (i.prod < 0.35) { i.active = false; changed = true; this.events.push({ type: "indClose", i }); }
+      if (!i.active) continue;
+      const spec = INDUSTRY[i.type], staffed = !this.opt.workers || i.staff > 0.5;
+      if (spec.rate) { // primaries: grow when most of the output leaves and people come to work, shrink when nobody collects
+        const tp = i.lastMade ? i.lastTaken / i.lastMade : 0;
+        if (i.stop >= 0 && tp > 0.6 && staffed && this.rng() < 0.3 && i.prod < 4) { i.prod = Math.min(4, i.prod * 1.3); this.events.push({ type: "indUp", i }); }
+        else if ((i.stop < 0 || tp < 0.15) && this.rng() < (i.stop < 0 ? 0.04 : 0.1)) {
+          i.prod *= 0.75; if (i.stop >= 0) this.events.push({ type: "indDown", i });
+          if (i.prod < 0.35) close(i);
+        }
+      } else if (spec.out) { // processors: busy ones expand, ones that get nothing slowly give up
+        if (i.lastMade > 300 && staffed && this.rng() < 0.25 && i.prod < 4) { i.prod = Math.min(4, i.prod * 1.25); this.events.push({ type: "indUp", i }); }
+        else if (i.lastMade < 1 && this.rng() < 0.03) { i.prod *= 0.8; if (i.prod < 0.4) close(i); }
       }
     }
-    const closed = this.industries.filter((i) => !i.active);
-    if (closed.length && this.rng() < 0.3) { const i = closed[Math.floor(this.rng() * closed.length)]; i.active = true; i.prod = 1; i.stock = 0; changed = true; this.events.push({ type: "indOpen", i }); }
-    if (changed) { this._catchments(); this.dirty = true; }
+    // new firms open: more likely where a loading bay is already waiting, as in OpenTTD's prospecting
+    const empty = this.industries.filter((i) => !i.active);
+    if (empty.length && this.rng() < 0.45) {
+      const near = (i) => this.liveStops.some((s) => s.kind === "truck" && metres([s.lon, s.lat], [i.lon, i.lat]) < STOPS.truck.radius);
+      const wts = empty.map((i) => (near(i) ? 4 : 1)); let r = this.rng() * wts.reduce((x, y) => x + y, 0), k = 0;
+      while (r > wts[k]) r -= wts[k++];
+      const i = empty[k]; i.active = true; i.prod = 1; i.stock = 0; i.staff = 0.5; changed = true; this.events.push({ type: "indOpen", i });
+    }
+    if (changed) { this._indJobs(); this._demand(); this._catchments(); this.dirty = true; }
   }
   // ---- the airport: flights to other cities bring travellers in and take those your network delivers
   get airport() { return this.stops.find((s) => !s.dead && s.kind === "airport"); }
@@ -840,22 +883,36 @@ export class World {
       }
     }
     r.loadEma += (v.n / cap - r.loadEma) * 0.08;
-    v.dwell = moved ? CFG.dwell : 0.05;
+    v.dwell = moved ? CFG.dwell : 0.05; v.held = false;
+    if (this.opt.timetable && r.vehicles.length > 1) {
+      const C = 2 * r.len, ph = (u) => (u.dir > 0 ? u.pos : C - u.pos) % C, me = ph(v), vi = r.vehicles.indexOf(v);
+      let ahead = C, behind = C;
+      r.vehicles.forEach((u, ui) => { if (u === v) return;
+        let d = ((ph(u) - me) % C + C) % C; if (d < 1 && ui > vi) d = C;   // two at the same spot: the older one leads
+        ahead = Math.min(ahead, d || C); behind = Math.min(behind, C - d || C); });
+      const hold = (behind - ahead) / 2 / r.m.speed;
+      if (ahead < 0.8 * behind && hold > 0.3) { v.dwell = Math.max(v.dwell, Math.min(hold, CFG.holdMax)); v.held = true; }
+    }
   }
 
   // ================================================================ save and load (the build history is replayed)
   serialize() {
     const lines = {}; for (const r of this.routes.values()) lines[r.id] = { hist: r.hist, today: r.today, income: r.income, boardings: r.boardings };
-    return { v: 2, log: this.log, money: Math.round(this.money), t: this.t, delivered: this.delivered, lost: this.lost, cargo: this.cargoDelivered, sat: this.sat,
+    return { v: 3, log: this.log, money: Math.round(this.money), t: this.t, delivered: this.delivered, lost: this.lost, cargo: this.cargoDelivered, sat: this.sat,
       loan: this.loan, today: this.today, hist: this.hist, subs: this.subs, subSeq: this.subSeq, lines, opt: this.opt,
       rep: this.districts.map((d) => Math.round(d.rep)), bp: this.blocks.map((b) => Math.round(b.pop)), bj: this.blocks.map((b) => Math.round(b.jobs)),
-      ind: this.industries.map((i) => [i.active ? 1 : 0, +i.prod.toFixed(3), Math.round(i.stock)]), lounge: this.lounge,
+      ind: this.industries.map((i) => [i.active ? 1 : 0, +i.prod.toFixed(3), Math.round(i.stock), +i.staff.toFixed(2), Math.round(i.workDay)]), lounge: this.lounge,
       st: this.stops.map((s) => +(s.rating ?? 0.6).toFixed(3)) };
   }
   restore(save) {
     this.opt = { ...DEFAULT_OPT, ...(save.opt || {}) };
     if (save.bp) { this.blocks.forEach((b, i) => { b.pop = save.bp[i] ?? b.pop; b.jobs = save.bj[i] ?? b.jobs; }); this._demand(); }
-    if (save.ind) this.industries.forEach((i, k) => { const x = save.ind[k]; if (x) { i.active = !!x[0]; i.prod = x[1]; i.stock = x[2]; } });
+    if (save.ind) { this.industries.forEach((i, k) => { const x = save.ind[k]; if (x) { i.active = !!x[0]; i.prod = x[1]; i.stock = x[2]; i.staff = x[3] ?? 0.5; i.workDay = x[4] || 0; } }); this._indJobs(); this._demand(); }
+    if ((save.v || 1) < 3) { // stops used only by lorries become loading bays
+      const ids = []; save.log.forEach((a, k) => { if (a[0] === "stop") ids.push(k); });
+      const use = {}; for (const a of save.log) if (a[0] === "route") for (const x of a[2]) if (typeof x === "number") (use[x] = use[x] || new Set()).add(a[1]);
+      for (const [id, modes] of Object.entries(use)) if (modes.size === 1 && modes.has("TRUCK") && ids[id] != null) save.log[ids[id]] = ["stop", "truck", ...save.log[ids[id]].slice(2)];
+    }
     this.free = true; this.replaying = true;   // a saved network is rebuilt as it was, whatever the terrain says
     for (const a of save.log) {
       if (a[0] === "stop") this.placeStop(a[1], a[2], a[3]); else if (a[0] === "rmstop") this.removeStop(a[1]);
