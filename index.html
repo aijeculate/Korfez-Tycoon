@@ -208,6 +208,8 @@
   #toast[hidden] { display: none; }
   #toast .t { max-width: 100%; background: var(--board); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 9px 14px 7px; font-size: 14px; font-weight: 600;
     box-shadow: 0 4px 14px rgba(0,0,0,.3); animation: toastIn .22s var(--ease); transition: opacity .2s, transform .2s var(--ease); }
+  #sheet .need { color: var(--warn); display: block; }
+  .brow .what small.need { white-space: normal; }
   #toast .t.warn { background: #3a1d12; border-color: var(--warn); color: #ffd2bd; }
   #toast .t.out { opacity: 0; transform: translateY(8px) scale(.98); }
   #sheet:not([hidden]) ~ #toast { bottom: calc(var(--sheet-h, 0px) + 72px + env(safe-area-inset-bottom, 0px)); }

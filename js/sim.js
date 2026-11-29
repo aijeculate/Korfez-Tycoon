@@ -150,6 +150,14 @@ export class World {
   }
 
   _indJobs() { for (const b of this.blocks) b.ij = 0; for (const i of this.industries) if (i.active) this.blocks[i.block].ij += i.jobs; }
+  /** A processing industry with nothing delivered to it makes nothing. */
+  starved(i) { const sp = INDUSTRY[i.type]; return !!(i.active && sp.in && sp.out && !sp.rate && i.stock < 1 && i.made < 1 && i.lastMade < 1); }
+  /** For a lorry line whose only sources are starved processors: the first of them, else null. */
+  idleFreight(r) {
+    if (r.mode !== "TRUCK") return null; const ids = new Set(r.stops.map((x) => x.stop));
+    const src = this.industries.filter((i) => i.active && i.stop >= 0 && ids.has(i.stop) && INDUSTRY[i.type].out);
+    return src.length && src.every((i) => this.starved(i)) ? src[0] : null;
+  }
   workF(ind) { return this.opt.workers ? 0.5 + 0.7 * Math.min(1, ind.staff) : 1; }   // output: half with nobody coming in, 1.2x fully staffed
   /** Travel wishes are counted between zones of equal size (about 1.5 km), not districts, which range from 5 blocks in the centre to 70 outside it. */
   _zones() {
@@ -961,7 +969,7 @@ export class World {
     return { kind: "pax", zone: true, a: n.a.id, b: n.b.id, km: metres([n.a.lon, n.a.lat], [n.b.lon, n.b.lat]) / 1000 };
   }
   _cargoOffer() {
-    const src = this.industries.filter((i) => INDUSTRY[i.type].out), pick = src[Math.floor(this.rng() * src.length)];
+    const src = this.industries.filter((i) => i.active && INDUSTRY[i.type].out && !this.starved(i)); if (!src.length) return null; const pick = src[Math.floor(this.rng() * src.length)];
     for (const c of INDUSTRY[pick.type].out) {
       const dst = this.industries.filter((i) => (INDUSTRY[i.type].in || []).includes(c)).map((i) => ({ i, d: metres([i.lon, i.lat], [pick.lon, pick.lat]) })).filter((o) => o.d > 3000 && o.d < 30000);
       if (!dst.length || this.subs.some((x) => x.kind === "cargo" && x.a === pick.id && x.cargo === c)) continue;

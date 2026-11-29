@@ -54,6 +54,7 @@ const haptic = (ms = 8) => { if (hapticOn && navigator.vibrate) try { navigator.
 const err = (code) => { sfx("error"); toast(t("e" + code[0].toUpperCase() + code.slice(1)), true); };
 const indName = (i) => `${i.town} ${t("in_" + i.type)}`;
 const cargoList = (cs) => cs.map((c) => t("c_" + c)).join(", ");
+const cargoOr = (cs) => { const x = cs.map((c) => t("c_" + c)); return x.length < 2 ? x.join("") : x.slice(0, -1).join(", ") + " " + t("or") + " " + x.at(-1); };
 const kindName = (k) => t({ road: "kRoad", truck: "kTruck", metro: "kMetro", pier: "kPier", airport: "kAirport" }[k]);
 const motion = () => !REDUCED.matches;
 
@@ -769,7 +770,7 @@ function renderSheet() {
   } else if (sel?.t === "ind") {
     const i = w.industries[sel.id];
     const sp = INDUSTRY[i.type];
-    h = head(esc(indName(i)), t("cat_" + sp.cat)) + (sp.out ? `<p>${t("iProduces", { x: cargoList(sp.out) })}</p>` : "") + (sp.in ? `<p>${t("iAccepts", { x: cargoList(sp.in) })}</p>` : "")
+    h = head(esc(indName(i)), t("cat_" + sp.cat)) + (sp.out ? `<p>${t("iProduces", { x: cargoList(sp.out) })}</p>` : "") + (sp.in ? `<p>${t("iAccepts", { x: cargoList(sp.in) })}</p>` : "") + (sp.out && !sp.rate ? `<p class="need" id="i-need"></p>` : "")
       + (sp.guests ? `<p class="quiet">${t("iHotel")}</p>` : "")
       + (w.opt.workers ? `<div class="meter"><span>${t("staff")}</span><div class="track"><i id="i-staff"></i></div><b id="i-staffv"></b></div><p class="quiet" id="i-work"></p>` : "")
       + `<p class="quiet">${i.stop >= 0 ? t("iStop", { s: esc(w.stops[i.stop].name) }) : t("iNoStop")}</p><p class="quiet" id="i-stock"></p>`;
@@ -918,8 +919,9 @@ function subsHtml() {
   if (!w.subs.length) return h + `<p class="quiet">${t("noSubs")}</p>`;
   const left = (x) => Math.max(1, Math.round((x.until - w.t) / 60));
   return h + [...w.subs].sort((a, b) => b.won - a.won).map((x) => `<div class="row wrap" data-sub="${x.id}"><div class="what"><b>${subName(x)}</b>
-    <span class="${x.won ? "pos" : ""}">${t(x.won ? "subWon" : "subOpen", { m: CFG.subMult, h: left(x) })}, ${km(x.km * 1000)} km</span></div></div>`).join("");
+    <span class="${x.won ? "pos" : ""}">${t(x.won ? "subWon" : "subOpen", { m: CFG.subMult, h: left(x) })}, ${km(x.km * 1000)} km</span>${subNeed(x)}</div></div>`).join("");
 }
+function subNeed(x) { const i = x.kind === "cargo" && w.industries[x.a]; return i && w.starved(i) ? `<span class="need">${t("subNeed", { x: cargoOr(INDUSTRY[i.type].in), a: esc(indName(i)) })}</span>` : ""; }
 function subEnds(x) { const o = x.kind === "pax" ? (x.zone ? [w.zones[x.a], w.zones[x.b]] : [w.districts[x.a], w.districts[x.b]]) : [w.industries[x.a], w.industries[x.b]]; return o.map((q) => [q.lon, q.lat]); }
 function routeRow(r) {
   const open = openRoute === r.id;
@@ -953,6 +955,7 @@ function refreshSheetStats(now) {
   for (const e of q("[data-stat]")) { const r = w.routes.get(+e.dataset.stat);
     if (r) e.innerHTML = `${t("lineStat", { p: Math.round(r.loadEma * 100), n: num(r.boardings) })}, ${profitText(r)}`; }
   for (const e of q("[data-rsub]")) { const r = w.routes.get(+e.dataset.rsub); if (!r) continue;
+    const idle = w.idleFreight(r); e.classList.toggle("need", !!idle); if (idle) { e.textContent = t("idleFreight", { a: indName(idle), x: cargoOr(INDUSTRY[idle.type].in) }); continue; }
     const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell; e.textContent = (w.inService(r) ? t("subRow", { n: r.vehicles.length, m: Math.max(1, Math.round(loop / r.vehicles.length)) }) : t("parked", { h: svcOf(r) === "night" ? "02:00" : "06:00" })) + (svcOf(r) === "night" ? " " + t("nightTag") : svcOf(r) === "all" ? " " + t("allTag") : ""); }
   for (const e of q("[data-load]")) { const r = w.routes.get(+e.dataset.load); if (!r) continue; const pc = Math.round(r.loadEma * 100);
     e.classList.toggle("hot", pc >= 95); tweenNum(e, pc, (n) => String(Math.round(n))); }
@@ -984,6 +987,7 @@ function refreshSheetStats(now) {
   if ($("i-staff")) { const i = w.industries[sel.id], pc = Math.round(Math.min(1, i.staff) * 100);
     $("i-staff").style.width = Math.max(2, pc) + "%"; $("i-staff").className = pc < 40 ? "low" : pc < 80 ? "mid" : ""; tweenNum($("i-staffv"), pc, (n) => (lang === "tr" ? "%" + Math.round(n) : Math.round(n) + "%"));
     $("i-work").textContent = (i.pstop < 0 ? t("iNoWork") : t("iWork", { n: num(i.jobs), s: w.stops[i.pstop].name })) + " " + t("iOut", { x: w.workF(i).toFixed(2).replace(".", lang === "tr" ? "," : ".") }); }
+  if ($("i-need")) { const i = w.industries[sel.id], sp = INDUSTRY[i.type]; $("i-need").textContent = w.starved(i) ? t("iNeedIn", { x: cargoOr(sp.in), y: cargoList(sp.out) }) : ""; }
   if ($("i-stock")) { const i = w.industries[sel.id], sp = INDUSTRY[i.type];
     $("i-stock").textContent = [sp.out && i.lastMade ? t("iLastDay", { n: num(i.lastMade), p: Math.round(100 * Math.min(1, i.lastTaken / i.lastMade)) }) : "",
       sp.in && sp.out ? t("iStock", { n: num(i.stock) }) : ""].filter(Boolean).join(" "); }
@@ -1025,7 +1029,9 @@ $("sheet").addEventListener("click", (e) => {
   if (act === "line-ok") {
     const ed = editing, r = ed ? w.reshapeRoute(ed, draft) : w.createRoute(lineMode, draft); if (r.err) return err(r.err);
     haptic(12); growLine(r.route); ed ? sfx("reshape") : sfx("line", r.route.mode);
-    r.route.items = draft.slice(); toast(t(ed ? "tShapeOk" : "tLineOk", { name: r.route.name })); resetDraft(); tool = "list"; sel = { t: "route", id: r.route.id }; openRoute = r.route.id; redraw(); return changed(false);
+    r.route.items = draft.slice(); toast(t(ed ? "tShapeOk" : "tLineOk", { name: r.route.name }));
+    const idle = w.idleFreight(r.route); if (idle) toast(t("tIdleFreight", { a: indName(idle), x: cargoOr(INDUSTRY[idle.type].in) }), true);
+    resetDraft(); tool = "list"; sel = { t: "route", id: r.route.id }; openRoute = r.route.id; redraw(); return changed(false);
   }
   if (act === "line-here") { const s = w.stops[sel.id];
     lineMode = s.kind === "metro" ? "METRO" : s.kind === "pier" ? "FERRY" : s.kind === "truck" ? "TRUCK" : MODES[lineMode].stop === "road" ? lineMode : "BUS";
