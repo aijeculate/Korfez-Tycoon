@@ -1065,11 +1065,13 @@ function cashDelta() {
 let toastTimer = 0;
 function toast(text, warn = false) {
   const box = $("toast"); box.hidden = false;
+  const same = [...box.children].find((x) => !x.classList.contains("out") && x.textContent === text);   // tapping again doesn't stack copies
+  if (same) { clearTimeout(same._t); same._t = setTimeout(() => dropToast(same), warn ? 3800 : 2600); same.animate?.([{ transform: "translateY(-3px)" }, { transform: "none" }], 160); return; }
   const el = document.createElement("div"); el.className = "t" + (warn ? " warn" : ""); el.textContent = text; box.appendChild(el);
   if (warn) haptic([10, 40, 10]);
   const live = [...box.children].filter((x) => !x.classList.contains("out"));
   if (live.length > 3) dropToast(live[0]);
-  setTimeout(() => dropToast(el), warn ? 3800 : 2600);
+  el._t = setTimeout(() => dropToast(el), warn ? 3800 : 2600);
 }
 function dropToast(el) {
   if (!el.isConnected || el.classList.contains("out")) return;

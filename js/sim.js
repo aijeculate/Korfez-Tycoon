@@ -308,12 +308,14 @@ export class World {
   // straight underground or ferry leg: how much is under the sea, crosses land, or sits under high ground
   _leg(a, b) {
     const { len, pts } = this.profile(a, b), ea = pts[0].e, eb = pts[pts.length - 1].e, seg = len / (pts.length - 1);
+    const ta = Math.max(0, isFinite(ea) ? ea : 0), tb = Math.max(0, isFinite(eb) ? eb : 0), g = CFG.metroGrade;   // a station is never below sea level
     let sea = 0, land = 0, deep = 0, mult = 0;
     for (const p of pts) {
       if (!isFinite(p.e)) { mult += 1; continue; }
       const under = p.e < SEA;
       if (under) sea += seg; else if (p.e > 3 && p.d > 150 && len - p.d > 150) land += seg;
-      const h = p.e - (ea + (eb - ea) * p.f); if (h > deep) deep = h;   // rock above a tunnel running straight between the stations
+      // rock above the tunnel, which may climb or dip at the metro's grade from either end, as real tunnels do under a hill
+      const h = p.e - Math.min(ta + g * p.d, tb + g * (len - p.d), Math.max(p.e, ta + (tb - ta) * p.f)); if (h > deep) deep = h;
       mult += 1 + (under ? 2 : 0) + Math.max(0, h - 40) / 80;
     }
     return { len, sea, land, deep, mult: mult / pts.length, grade: isFinite(ea) && isFinite(eb) ? Math.abs(eb - ea) / len : 0 };
