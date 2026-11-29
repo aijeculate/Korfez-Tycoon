@@ -40,6 +40,9 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 **Simulation**
 - People in 2,000 neighbourhood blocks travel between home and work; homes are drawn in green and workplaces in blue (the city-builder zone colours), bigger where more people live or work, with industries on yellow tiles. The menu can switch the city look to rooftops seen from above.
 - Stop ratings (after OpenTTD): frequent, fast service with little waiting rates high; poorly rated stops get fewer riders and lose cargo.
+- Day and night lines: day lines run 06:00 to 01:00, night lines 02:00 to 06:00; parked vehicles cost nothing to run.
+- An industry view in People mode shows which industries feed which, and draws lines from a chosen industry to its nearest partners.
+- Sound: soft synthesised effects (wooden taps, struck bars, a station bell, a distant ferry horn) made live with Web Audio; volume and mute in the menu.
 - Districts grow when well served; industries raise or cut output, close, and new ones open. Industries need staff: a passenger line to their stop brings workers and raises output up to 1.2x, while one nobody can reach runs at half.
 - 23 kinds of industry in four groups (farming and fishing, mining and scrap, industry, trade) in OpenTTD-style chains, including cotton to textile mills, dairies and fishing harbours to food plants, scrapyards to steelworks, and logistics centres.
 - Company accounts: income and costs by category, profit or loss for every line, a bank loan. Tap the cash to open them.

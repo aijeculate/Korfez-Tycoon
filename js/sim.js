@@ -28,7 +28,7 @@ export const CITIES = [
 ];
 export const PLANE = { cap: 180, price: 600000, run: 3000, speed: 800, board: 120, visible: 14, slow: 3 };   // slow: flights take longer than real ones so a plane makes a few trips a game day
 // what players can switch off in Settings
-export const DEFAULT_OPT = { economy: "normal", events: true, workers: true, timetable: true, ratings: true, reputation: true, metroWish: true, growth: true, industryChange: true, subsidies: true, terrain: true, upkeep: true };
+export const DEFAULT_OPT = { economy: "normal", events: true, hours: true, workers: true, timetable: true, ratings: true, reputation: true, metroWish: true, growth: true, industryChange: true, subsidies: true, terrain: true, upkeep: true };
 const INCOME = { easy: 3.5, normal: 2, hard: 1 };
 export const CFG = {
   startMoney: 1500000, startTime: 6 * 60,
@@ -596,7 +596,8 @@ export class World {
     const adj = (this.adjS = this.stops.map(() => []));
     for (const s of this.stops) if (!s.dead) for (const w of s.walk) adj[s.id].push(w.to, w.cost);
     for (const r of this.routes.values()) {
-      r.memo.clear(); const st = r.stops, k = st.length, sp = r.m.speed;
+      r.memo.clear(); if (!this.inService(r)) { r.takes = new Set(); continue; }   // a parked line isn't part of anyone's trip
+      const st = r.stops, k = st.length, sp = r.m.speed;
       r.pen = Math.max(2, Math.min(25, (2 * r.len / sp) / (2 * r.vehicles.length))) + 1;
       if (r.m.cargo) { r.takes = new Set(st.flatMap((x) => [...this.stops[x.stop].accepts])); continue; }
       for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) if (i !== j)
@@ -663,6 +664,20 @@ export class World {
     const f = span > 0 ? Math.max(0, Math.min(1, (pos - cum[lo - 1]) / span)) : 0;
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   }
+  /** Day lines run 06:00-01:00, night lines 02:00-06:00; parked vehicles cost no running money. */
+  inService(r, t = this.t) {
+    if (!this.opt.hours) return true;
+    const h = (t % 1440) / 60;
+    return r.night ? h >= 2 && h < 6 : h >= 6 || h < 1;
+  }
+  _service() { // at a change of shift: park vehicles that go off, drop their riders at the nearest stop, redo the passenger network
+    const key = [...this.routes.values()].map((r) => (this.inService(r) ? 1 : 0)).join("");
+    if (key === this.svcKey) return; const first = this.svcKey == null; this.svcKey = key;
+    for (const r of this.routes.values()) if (!this.inService(r)) for (const v of r.vehicles) if (v.n) this._unload(r, v);
+    this.dirty = true;
+    if (!first && this.routes.size) { const h = Math.floor((this.t % 1440) / 60); if (h === 1 || h === 6 || h === 2) this.events.push({ type: "shift", h }); }
+  }
+  setNight(id, v) { const r = this.routes.get(id); if (!r || !!r.night === !!v) return; r.night = !!v; this.log.push(["night", id, r.night ? 1 : 0]); this.svcKey = null; this._service(); this.dirty = true; }
   step(dt) { while (dt > 0) { const h = Math.min(dt, 0.5); this._tick(h); dt -= h; } }
   _tick(dt) {
     if (this.dirty) this._reroute();
@@ -672,11 +687,12 @@ export class World {
     while (this.spawnAcc >= 1) { this.spawnAcc--; this._trip(hr); }
     if (this.cityEv.length) this._eventTick(dt);
     const storm = this.cityEv.length && this.storm;
-    for (const r of this.routes.values()) if (!(storm && r.mode === "FERRY")) for (const v of r.vehicles) this._move(r, v, dt);   // ferries stay in port in a storm
+    for (const r of this.routes.values()) if (!(storm && r.mode === "FERRY") && this.inService(r)) for (const v of r.vehicles) this._move(r, v, dt);   // ferries stay in port in a storm; parked lines stay put
     this.minuteAcc += dt;
     if (this.minuteAcc >= 1) {
       const m = this.minuteAcc; this.minuteAcc = 0;
-      for (const r of this.routes.values()) this._book("running", -r.vehicles.length * r.m.run / 60 * m, r);
+      this._service();
+      for (const r of this.routes.values()) if (this.inService(r)) this._book("running", -r.vehicles.length * r.m.run / 60 * m, r);
       let up = 0;
       for (const s of this.stops) if (!s.dead) up += CFG.upkeepDay[s.kind];
       for (const r of this.routes.values()) up += (CFG.trackUpkeepKm[r.mode] || 0) * r.len / 1000;
@@ -730,6 +746,7 @@ export class World {
       if (s.dead) continue;
       const served = s.routes.size || (s.kind === "airport" && this.planes.length);
       if (!served) { s.rating += (0 - s.rating) * (1 - Math.pow(0.99, m)); continue; }
+      if (s.kind !== "airport" && ![...s.routes].some((id) => this.inService(this.routes.get(id)))) continue;   // closed for the night: nobody expects a bus
       const since = this.t - s.lastVisit, d = this.districts[s.d];
       let r = since < 8 ? 0.42 : since < 20 ? 0.3 : since < 45 ? 0.16 : since < 90 ? 0.08 : 0;
       r += s.waitN < 200 ? 0.16 : s.waitN < 500 ? 0.1 : s.waitN < 1000 ? 0.03 : s.waitN < 2000 ? -0.05 : -0.2;
@@ -1032,6 +1049,7 @@ export class World {
       if (a[0] === "stop") this.placeStop(a[1], a[2], a[3]); else if (a[0] === "rmstop") this.removeStop(a[1]);
       else if (a[0] === "road") this.buildRoad([a[1], a[2]], [a[3], a[4]]); else if (a[0] === "route") this.createRoute(a[1], a[2]);
       else if (a[0] === "reshape") this.reshapeRoute(a[1], a[2]);
+      else if (a[0] === "night") this.setNight(a[1], a[2]);
       else if (a[0] === "addplane") this.addPlane(a[1]); else if (a[0] === "remplane") this.removePlane(a[1]);
       else if (a[0] === "addv") this.addVehicle(a[1]); else if (a[0] === "remv") this.removeVehicle(a[1]); else if (a[0] === "rmroute") this.deleteRoute(a[1]);
     }

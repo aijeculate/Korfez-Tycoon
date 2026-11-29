@@ -1,4 +1,5 @@
 // Körfez Tycoon — map, build tools, interface and game loop. The rules live in sim.js.
+import { sfx, unlockAudio, soundPrefs } from "./sound.js";
 import { World, MODES, STOPS, CFG, INDUSTRY, BOOK, AIRPORT, CITIES, PLANE, ADS, DEFAULT_OPT, repBand, metres, decodePolyline, onRoad, EVENTS } from "./sim.js";
 import { TEXT } from "./i18n.js";
 import { loadTerrain, DEM_TILES } from "./terrain.js";
@@ -35,7 +36,7 @@ let look = store.get("izh-look") || "zones";
 let coAt = 0, mode = "build", peopleAt = 0, cashShown = null, cashSeen = null;
 let optPref = (() => { try { return { ...DEFAULT_OPT, ...JSON.parse(store.get("izh-opt") || "{}") }; } catch { return { ...DEFAULT_OPT }; } })();
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
-const TOOLS = { build: ["stop", "line", "list"], people: ["wants", "districts", "subs"] };
+const TOOLS = { build: ["stop", "line", "list"], people: ["wants", "districts", "inds", "subs"] };
 const WANT = "#c2410c";   // demand lines and wishes share the colour of crowded stops: people waiting
 let showReal = false, sheetSig = "", demandAt = 0;
 
@@ -46,8 +47,11 @@ const km = (m) => (m / 1000).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const wide = () => matchMedia("(min-width: 860px) and (min-height: 520px)").matches;
 let hapticOn = store.get("izh-haptic") !== "0";
+let soundOn = store.get("izh-sound") !== "0", soundVol = +(store.get("izh-vol") || 0.6);
+soundPrefs(soundVol, soundOn);
+addEventListener("pointerdown", unlockAudio, { passive: true }); addEventListener("keydown", unlockAudio);
 const haptic = (ms = 8) => { if (hapticOn && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
-const err = (code) => toast(t("e" + code[0].toUpperCase() + code.slice(1)), true);
+const err = (code) => { sfx("error"); toast(t("e" + code[0].toUpperCase() + code.slice(1)), true); };
 const indName = (i) => `${i.town} ${t("in_" + i.type)}`;
 const cargoList = (cs) => cs.map((c) => t("c_" + c)).join(", ");
 const kindName = (k) => t({ road: "kRoad", truck: "kTruck", metro: "kMetro", pier: "kPier", airport: "kAirport" }[k]);
@@ -62,7 +66,8 @@ function applyTexts() {
   document.querySelectorAll("[data-html]").forEach((e) => (e.innerHTML = t(e.dataset.html)));
   document.querySelectorAll(".b-lang").forEach((e) => (e.textContent = t("lang")));
   const setting = (id, label, val) => ($(id).innerHTML = `${t(label)}<span>${t(val)}</span>`);
-  setting("b-theme", "theme", theme); setting("b-look", "lookH", look === "zones" ? "lookZones" : "lookRoofs"); setting("b-real", "real", showReal ? "on" : "off"); setting("b-haptic", "haptic", hapticOn ? "on" : "off"); $("b-haptic").hidden = !navigator.vibrate; setting("b-free", "free", w?.free ? "on" : "off");
+  setting("b-theme", "theme", theme); setting("b-look", "lookH", look === "zones" ? "lookZones" : "lookRoofs"); setting("b-real", "real", showReal ? "on" : "off"); setting("b-haptic", "haptic", hapticOn ? "on" : "off"); setting("b-sound", "sound", soundOn ? "on" : "off");
+  $("b-vol").hidden = !soundOn; setting("b-vol", "volume", (lang === "tr" ? "%" : "") + Math.round(soundVol * 100) + (lang === "tr" ? "" : "%")); $("b-haptic").hidden = !navigator.vibrate; setting("b-free", "free", w?.free ? "on" : "off");
   $("keys").hidden = matchMedia("(pointer: coarse)").matches;
   if (typeof refreshInstall === "function") refreshInstall();
   if (w) { refreshHud(); refreshClock(); renderSheet(); refreshStops(); refreshStatic(); }
@@ -182,9 +187,11 @@ function crop(c) { // trim transparent margins so MapLibre's overlap test matche
   if (x1 < 0) return c;
   const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext("2d").drawImage(c, -x0, -y0); return o;
 }
+const CAT_COL = { agri: "#8bc34a", mine: "#c9915e", make: "#5fa3e0", trade: "#c9a6ea" };
 function drawIndustry(type) {
   const [c, x] = canvas(40, 38), g = 33, edge = "#2b2f36";
-  x.fillStyle = ZONE_IND; rrect(x, 0.5, 2.5, 39, 35, 5); x.fill(); x.strokeStyle = "rgba(120,95,10,.55)"; x.lineWidth = 1; x.stroke(); x.translate(2, 0);
+  x.fillStyle = CAT_COL[INDUSTRY[type]?.cat] || "#9aa2ab"; rrect(x, 3, g + 1, 34, 3.5, 1.75); x.fill();   // its group's colour, as a ground line
+  x.shadowColor = "rgba(0,0,0,.35)"; x.shadowBlur = 2.5; x.translate(2, 0);
   const R = (col, a, b, wd, ht) => { x.fillStyle = col; x.fillRect(a, b, wd, ht); x.strokeRect(a, b, wd, ht); };
   const P = (col, pts) => { x.fillStyle = col; x.beginPath(); x.moveTo(...pts[0]); for (const q of pts.slice(1)) x.lineTo(...q); x.closePath(); x.fill(); x.stroke(); };
   const O = (col, cx, cy, r) => { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.stroke(); };
@@ -260,7 +267,7 @@ const byZoom = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
 
 function addLayers() {
   const c = THEME[theme], round = { "line-cap": "round", "line-join": "round" };
-  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse", "evs", "grow"]) map.addSource(id, { type: "geojson", data: emptyFC() });
+  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse", "evs", "grow", "indlinks"]) map.addSource(id, { type: "geojson", data: emptyFC() });
   map.addSource("dem", { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 13,
     attribution: "Yükseklik: Terrain Tiles (Mapzen, AWS)" });
   map.addLayer({ id: "relief", type: "hillshade", source: "dem", layout: { visibility: "none" }, paint: {
@@ -303,7 +310,8 @@ function addLayers() {
   map.addLayer({ id: "apsite", type: "circle", source: "apsite", layout: { visibility: "none" }, paint: { "circle-radius": 14, "circle-color": c.paper, "circle-opacity": 0.7, "circle-stroke-color": "#2b3340", "circle-stroke-width": 2, "circle-stroke-opacity": 0.8 } });
   map.addLayer({ id: "piers", type: "circle", source: "piers", layout: { visibility: "none" }, paint: { "circle-radius": 9, "circle-color": c.paper, "circle-opacity": 0.7, "circle-stroke-color": MODES.FERRY.color, "circle-stroke-width": 2, "circle-stroke-opacity": 0.8 } });
   map.addLayer({ id: "ind", type: "symbol", source: "ind", layout: { "icon-image": ["concat", "I~", ["get", "type"]], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true,
-    "icon-size": byZoom(9, 0.7, 13, 1, 16, 1.3) } });
+    "icon-size": byZoom(9, 0.5, 13, 0.75, 16, 1) }, paint: { "icon-opacity": ["case", ["boolean", ["get", "dim"], false], 0.25, 1] } });
+  map.addLayer({ id: "indlinks", type: "line", source: "indlinks", layout: round, paint: { "line-color": ["get", "color"], "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.85 } });
   for (const k of ["road", "truck", "metro", "pier", "airport"]) for (const busy of [0, 1]) addImg(`S~${k}~${busy}`, drawStop(k, busy));
   map.addLayer({ id: "stops-sel", type: "circle", source: "stops", filter: ["==", ["get", "sel"], 1], paint: { "circle-radius": byZoom(10, 10, 15, 16), "circle-color": c.ink, "circle-opacity": 0.16 } });
   map.addLayer({ id: "stops", type: "symbol", source: "stops", layout: {
@@ -346,7 +354,9 @@ function applyLayers() {
   vis("piers", (tool === "stop" && stopKind === "pier") || (tool === "line" && lineMode === "FERRY"));
   vis("real", showReal);
   for (const id of ["bld", "roofs", "roofs-far"]) vis(id, !hide.bld && (id === "bld" ? look !== "roofs" : look === "roofs"));
-  for (const id of ["ind", "lbl-ind"]) vis(id, !hide.ind);
+  vis("ind", !hide.ind); vis("lbl-ind", !hide.ind && (indView() || sel?.t === "ind")); vis("indlinks", sel?.t === "ind");
+  if (mapReady && map.getLayer("ind")) map.setLayoutProperty("ind", "icon-size", indView() || sel?.t === "ind" ? byZoom(9, 0.75, 13, 1, 16, 1.25) : byZoom(9, 0.5, 13, 0.75, 16, 1));
+  if (!indView()) indFocus = null; refreshInd();
   const want = tool === "line" ? MODES[lineMode].stop : null, dim = want ? ["case", ["==", ["get", "kind"], want], 1, 0.28] : 1;
   for (const id of ["stops", "lbl-bus", "lbl-rail"]) setLayer(id, "icon-opacity", dim);
   refreshCatch();
@@ -355,9 +365,35 @@ function refreshStatic() {
   src("net")?.setData(feat({ type: "MultiLineString", coordinates: w.ge.filter((e) => !e.built && !e.dead).map((e) => e.pts) }));
   src("piers")?.setData(fc(w.piers.map((p) => point(p.lon, p.lat))));
   src("apsite")?.setData(point(AIRPORT.lon, AIRPORT.lat));
-  src("ind")?.setData(fc(w.industries.filter((i) => i.active).map((i) => point(i.lon, i.lat, { type: i.type, label: indName(i), lk: "ind" }))));
+  refreshInd();
   src("dist")?.setData(fc(w.districts.map((d) => point(d.lon, d.lat, { label: d.name, lk: "dist", w: d.pop + d.jobs * 3 }))));
   src("real")?.setData(fc(w.real.map(([mode, , poly]) => feat({ type: "LineString", coordinates: decodePolyline(poly) }, { color: MODES[mode]?.color || "#0B5BA8" }))));
+}
+// the industry view: which industries feed which, and partners of the chosen one joined by dashed lines
+const indView = () => mode === "people" && tool === "inds";
+let indFocus = null;   // a type picked from the chains list
+function suppliers(type) { const need = INDUSTRY[type].in || []; return Object.keys(INDUSTRY).filter((k) => (INDUSTRY[k].out || []).some((c) => need.includes(c))); }
+function buyers(type) { const out = INDUSTRY[type].out || []; return Object.keys(INDUSTRY).filter((k) => (INDUSTRY[k].in || []).some((c) => out.includes(c))); }
+function partners(i) {
+  const near = (types) => w.industries.filter((o) => o.active && o !== i && types.includes(o.type)).map((o) => ({ o, d: metres([o.lon, o.lat], [i.lon, i.lat]) })).sort((a, b) => a.d - b.d).slice(0, 3);
+  return { from: near(suppliers(i.type)), to: near(buyers(i.type)) };
+}
+function refreshInd() {
+  const selI = sel?.t === "ind" ? w.industries[sel.id] : null, P = selI ? partners(selI) : null;
+  const keep = selI ? new Set([selI, ...P.from.map((x) => x.o), ...P.to.map((x) => x.o)]) : null;
+  const fam = indFocus ? new Set([indFocus, ...suppliers(indFocus), ...buyers(indFocus)]) : null;
+  src("ind")?.setData(fc(w.industries.filter((i) => i.active).map((i) => point(i.lon, i.lat, { type: i.type, label: indName(i), lk: "ind", dim: keep ? !keep.has(i) : fam ? !fam.has(i.type) : false }))));
+  src("indlinks")?.setData(fc(P ? [...P.from.map((x) => feat({ type: "LineString", coordinates: [[x.o.lon, x.o.lat], [selI.lon, selI.lat]] }, { color: "#ffb020" })),
+    ...P.to.map((x) => feat({ type: "LineString", coordinates: [[selI.lon, selI.lat], [x.o.lon, x.o.lat]] }, { color: "#7fd49b" }))] : []));
+}
+function chainsHtml() { // every industry that takes something in: who supplies it, what it makes, who buys that
+  const n = (k) => w.industries.filter((i) => i.active && i.type === k).length, nm = (k) => `<span class="chip-c" style="--cc:${CAT_COL[INDUSTRY[k].cat]}">${t("ind_" + k)}</span>`;
+  const rows = Object.keys(INDUSTRY).filter((k) => INDUSTRY[k].in).map((k) => {
+    const sup = suppliers(k), buy = buyers(k), out = INDUSTRY[k].out || [], market = out.some((c) => c === "goods" || c === "food");
+    return `<button class="chain${indFocus === k ? " on" : ""}" data-chain="${k}"><span class="links">${sup.map(nm).join(" ")}</span><span class="arrow">→</span>${nm(k)}<small> ${n(k)}</small>`
+      + (out.length ? `<span class="arrow">→</span><span class="cargo">${out.map((c) => t("c_" + c)).join(", ")}</span>${buy.length || market ? `<span class="arrow">→</span><span class="links">${buy.map(nm).join(" ")}${market ? ` <span class="chip-c" style="--cc:#9aa2ab">${t("markets")}</span>` : ""}</span>` : ""}` : "") + `</button>`;
+  });
+  return `<p class="quiet">${t("chainsHelp")}</p><div class="cats">${Object.keys(CAT_COL).map((c) => `<span class="chip-c" style="--cc:${CAT_COL[c]}">${t("cat_" + c)}</span>`).join("")}</div>${rows.join("")}`;
 }
 function refreshBuilt() { src("built")?.setData(feat({ type: "MultiLineString", coordinates: w.ge.filter((e) => e.built && !e.dead).map((e) => e.pts) })); }
 const MX = Math.cos(38.4 * Math.PI / 180) * 111320, MY = 110540;
@@ -403,7 +439,7 @@ function refreshEvents() {
 }
 function refreshRoutes() {
   const focus = sel?.t === "route" ? sel.id : null;
-  src("routes")?.setData(fc([...w.routes.values()].filter((r) => !hide[r.mode] && r.id !== grow?.id).map((r) => feat({ type: "LineString", coordinates: r.coords }, { id: r.id, color: r.m.color, dim: focus && focus !== r.id ? 1 : 0 }))));
+  src("routes")?.setData(fc([...w.routes.values()].filter((r) => !hide[r.mode] && r.id !== grow?.id && (w.inService(r) || sel?.t === "route" && sel.id === r.id || tool === "list")).map((r) => feat({ type: "LineString", coordinates: r.coords }, { id: r.id, color: r.m.color, dim: focus && focus !== r.id ? 1 : 0 }))));
   const r = focus && w.routes.get(focus);
   src("selroute")?.setData(r ? feat({ type: "LineString", coordinates: r.coords }, { color: r.m.color }) : emptyFC());
 }
@@ -563,7 +599,7 @@ function onMapClick(e) {
     const wet = stopKind === "metro" ? waterAt(e.point) : null, o = wet === null ? undefined : { land: !wet, water: wet };
     let r = w.placeStop(stopKind, base[0], base[1], o); if (r.err && stop) r = w.placeStop(stopKind, at[0], at[1], o);
     if (r.err) return err(r.err);
-    lastStop = r.stop.id; sel = { t: "stop", id: r.stop.id }; popStop(r.stop.id); haptic(); changed(true);
+    lastStop = r.stop.id; sel = { t: "stop", id: r.stop.id }; popStop(r.stop.id); haptic(); sfx("stop", stopKind); changed(true);
     const x = r.stop.walk.map((v) => w.stops[v.to]).find((o) => o.kind !== r.stop.kind);
     toast(x ? t("tXfer", { name: r.stop.name, other: x.name, kind: kindName(x.kind).toLowerCase() }) : t("tStopOk", { name: r.stop.name }));
   } else if (tool === "road") {
@@ -600,7 +636,7 @@ function addToDraft(id) {
   if (typeof id !== "number" && draft.length - draft.filter((x) => typeof x === "number").length >= 40) return err("bends");
   draft.push(id);
   const p = planDraft(); if (p && p.err) { draft.pop(); return err(p.err); }
-  draftPlan = p;
+  draftPlan = p; sfx("draft");
   refreshDraft(); renderSheet();
 }
 function resetDraft() { draft = []; draftPlan = null; editing = null; roadA = roadB = null; refreshDraft(); }
@@ -611,6 +647,7 @@ const TOOL_ICON = {
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.5M4 12h.5M4 18h.5" stroke-width="3"/>',
   wants: '<circle cx="5" cy="17" r="2.4"/><circle cx="19" cy="7" r="2.4"/><path d="M7 15.5c3-6 7-8 10-7.5" stroke-dasharray="2.2 2.6"/>',
   districts: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  inds: '<path d="M3 21V11l5 3V11l5 3V7l5 3v11z"/><path d="M17 7V3h3v8"/>',
   subs: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.5 10a2.5 2 0 0 1 2.5-2h.6a2.2 2 0 0 1 0 4h-1.2a2.2 2 0 0 0 0 4h.6a2.5 2 0 0 0 2.5-2"/>',
 };
 const MODE_ICON = {
@@ -628,13 +665,15 @@ function setMode(m) {
   mode = m; sel = null; openRoute = null; wantSel = null; resetDraft(); lastStop = null;
   tool = null; renderTools(true); refreshPeople(true); redraw();
 }
+$("b-mode").addEventListener("click", () => sfx("tick"));
 $("b-mode").onclick = () => setMode(mode === "build" ? "people" : "build");
 $("toolset").addEventListener("click", (e) => { const b = e.target.closest("[data-tool]"); if (b) setTool(b.dataset.tool); });
 $("readout").onclick = () => { if (!started) return; tool = tool === "company" ? null : "company"; sel = null; coAt = 0; redraw(); };
 function setTool(next) {
+  sfx("tick");
   tool = tool === next ? null : next; resetDraft(); lastStop = null; wantSel = null; if (tool === "districts" || tool === "wants" || tool === "subs") refreshPeople(true);
   if (tool !== "list") openRoute = null;
-  if (tool === "line" || tool === "road" || tool === "wants" || tool === "subs" || tool === "districts") sel = null;
+  if (tool === "line" || tool === "road" || tool === "wants" || tool === "subs" || tool === "districts" || tool === "inds") sel = null;
   if (tool === "list" && sel?.t !== "route") sel = null;
   redraw(); $("sheet").scrollTop = 0;
 }
@@ -698,6 +737,8 @@ function renderSheet() {
       + (e.kind === "storm" ? `<p class="quiet">${t("evStormHelp")}</p>` : `<p class="quiet">${st >= 0 ? t("evStop", { s: esc(w.stops[st].name) }) : t("evNoStop")}</p><p class="quiet" id="ev-came"></p>`);
   } else if (sel?.t === "district") {
     h = districtHtml(w.districts[sel.id]);
+  } else if (tool === "inds" && sel?.t !== "ind") {
+    h = head(t("t_inds")) + chainsHtml();
   } else if (tool === "districts") {
     h = `<p class="big">${t("districtsHint")}</p>` + (w.opt.reputation ? "" : `<p class="quiet">${t("repOff")}</p>`);
   } else if (tool === "list") {
@@ -722,6 +763,9 @@ function renderSheet() {
       + (sp.guests ? `<p class="quiet">${t("iHotel")}</p>` : "")
       + (w.opt.workers ? `<div class="meter"><span>${t("staff")}</span><div class="track"><i id="i-staff"></i></div><b id="i-staffv"></b></div><p class="quiet" id="i-work"></p>` : "")
       + `<p class="quiet">${i.stop >= 0 ? t("iStop", { s: esc(w.stops[i.stop].name) }) : t("iNoStop")}</p><p class="quiet" id="i-stock"></p>`;
+    const P = partners(i), prow = (x) => `<div class="row" data-ind="${x.o.id}"><span class="dot" style="background:${CAT_COL[INDUSTRY[x.o.type].cat]}"></span><div class="what"><b>${esc(indName(x.o))}</b><span>${t("ind_" + x.o.type)}, ${km(x.d)} km</span></div></div>`;
+    if (P.from.length) h += `<h3><span class="key" style="background:#ffb020"></span>${t("pFrom")}</h3>` + P.from.map(prow).join("");
+    if (P.to.length) h += `<h3><span class="key" style="background:#7fd49b"></span>${t("pTo")}</h3>` + P.to.map(prow).join("");
   }
   const ctx = [mode, tool, sel?.t, sel?.id].join("|"), fresh = ctx !== sheetCtx;
   if (fresh) { sheetCtx = ctx; peek = false; }   // something new to show: open it fully
@@ -750,7 +794,7 @@ function patchKids(a, b) {
     if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { a.replaceChild(y, x); continue; }
     if (x.nodeType === 3) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
     if (x.nodeType !== 1) continue;
-    const d = x.dataset, live = !!(x.id || d.live != null || d.load || d.prof || d.sub || d.stat || d.head);   // filled in by refreshSheetStats: keep what it set
+    const d = x.dataset, live = !!(x.id || d.live != null || d.load || d.prof || d.rsub || d.stat || d.head);   // filled in by refreshSheetStats: keep what it set
     if (!live) for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
     for (const at of [...y.attributes]) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
     if (live && !y.firstChild) continue;
@@ -869,9 +913,10 @@ function subsHtml() {
 function subEnds(x) { const o = x.kind === "pax" ? (x.zone ? [w.zones[x.a], w.zones[x.b]] : [w.districts[x.a], w.districts[x.b]]) : [w.industries[x.a], w.industries[x.b]]; return o.map((q) => [q.lon, q.lat]); }
 function routeRow(r) {
   const open = openRoute === r.id;
-  return `<button class="brow${open ? " open" : ""}" data-route="${r.id}" aria-expanded="${open}">${plate(r)}<span class="what"><b>${ends(r)}</b><small data-sub="${r.id}"></small></span><span class="n" data-load="${r.id}"></span><span class="p" data-prof="${r.id}"></span></button>
+  return `<button class="brow${open ? " open" : ""}" data-route="${r.id}" aria-expanded="${open}">${plate(r)}<span class="what"><b>${ends(r)}</b><small data-rsub="${r.id}"></small></span><span class="n" data-load="${r.id}"></span><span class="p" data-prof="${r.id}"></span></button>
     ${open ? `<div class="bmore" data-route-more="${r.id}"><p>${t("lineInfo", { mode: t(r.mode), n: r.stops.length, km: km(r.len), c: lira(r.m.veh) })} <span data-head="${r.id}"></span></p>
       <div class="acts"><div class="count"><button data-act="rem" aria-label="−">−</button><b data-veh="${r.id}">${r.vehicles.length}</b><button data-act="add" aria-label="+">+</button></div>
+      <button class="plain night${r.night ? " on" : ""}" data-act="night" aria-pressed="${!!r.night}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>${t(r.night ? "nightOn" : "nightOff")}</button>
       <button class="plain" data-act="reshape" data-id="${r.id}">${t("reshape")}</button><button class="plain danger" data-act="del" data-id="${r.id}">${t("delLine")}</button></div></div>` : ""}`;
 }
 /** The next vehicle each way on every line through `s`, soonest first: a departure board that counts down. */
@@ -885,19 +930,20 @@ function departures(s) {
         for (const v of r.vehicles) { const ph = v.dir > 0 ? v.pos : C - v.pos; const d = ((target - ph) % C + C) % C; if (d < best) { best = d; held = v.dwell; } }
         const stops = Math.round(best / Math.max(1, r.len / Math.max(1, last))) ;
         const min = best / r.m.speed + Math.max(0, held) + stops * CFG.dwell;
-        out.push({ r, to: w.stops[r.stops[dir > 0 ? last : 0].stop].name, min, storm: r.mode === "FERRY" && w.storm });
+        out.push({ r, to: w.stops[r.stops[dir > 0 ? last : 0].stop].name, min: w.inService(r) ? min : 9999, start: w.inService(r) ? null : r.night ? "02:00" : "06:00", storm: r.mode === "FERRY" && w.storm });
       } });
   }
   out.sort((a, b) => a.min - b.min);
-  return out.slice(0, 5).map((o) => `<button class="brow dep" data-goto="${o.r.id}">${plate(o.r)}<span class="to">${esc(o.to)}</span><span class="eta">${o.storm ? "—" : o.min < 0.6 ? t("depNow") : t("depMin", { n: Math.ceil(o.min) })}</span></button>`).join("") || `<p class="quiet" style="padding:10px 0">${t("noLine")}</p>`;
+  return out.slice(0, 5).map((o) => `<button class="brow dep" data-goto="${o.r.id}">${plate(o.r)}<span class="to">${esc(o.to)}</span><span class="eta">${o.start || (o.storm ? "—" : o.min < 0.6 ? t("depNow") : t("depMin", { n: Math.ceil(o.min) }))}</span></button>`).join("") || `<p class="quiet" style="padding:10px 0">${t("noLine")}</p>`;
 }
 const liraShort = (v) => (v < 0 ? "−" : "+") + lira(Math.abs(v)).replace("−", "");
 function refreshSheetStats(now) {
+  const sh = $("sheet"); if (sh.hidden || sh.classList.contains("leaving")) return;   // a closing panel still shows its old content: leave it alone
   const q = (s) => document.querySelectorAll(s);
   for (const e of q("[data-stat]")) { const r = w.routes.get(+e.dataset.stat);
     if (r) e.innerHTML = `${t("lineStat", { p: Math.round(r.loadEma * 100), n: num(r.boardings) })}, ${profitText(r)}`; }
-  for (const e of q("[data-sub]")) { const r = w.routes.get(+e.dataset.sub); if (!r) continue;
-    const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell; e.textContent = t("subRow", { n: r.vehicles.length, m: Math.max(1, Math.round(loop / r.vehicles.length)) }); }
+  for (const e of q("[data-rsub]")) { const r = w.routes.get(+e.dataset.rsub); if (!r) continue;
+    const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell; e.textContent = (w.inService(r) ? t("subRow", { n: r.vehicles.length, m: Math.max(1, Math.round(loop / r.vehicles.length)) }) : t("parked", { h: r.night ? "02:00" : "06:00" })) + (r.night ? " " + t("nightTag") : ""); }
   for (const e of q("[data-load]")) { const r = w.routes.get(+e.dataset.load); if (!r) continue; const pc = Math.round(r.loadEma * 100);
     e.classList.toggle("hot", pc >= 95); tweenNum(e, pc, (n) => String(Math.round(n))); }
   for (const e of q("[data-prof]")) { const r = w.routes.get(+e.dataset.prof); if (!r) continue; const p = w.lineProfit(r).net;
@@ -936,6 +982,7 @@ function refreshSheetStats(now) {
 $("sheet").addEventListener("click", (e) => {
   const q = (s) => e.target.closest(s), act = q("[data-act]")?.dataset.act;
   if (act === "grab") return setPeek(!peek);
+  const ch = q("[data-chain]"); if (ch) { indFocus = indFocus === ch.dataset.chain ? null : ch.dataset.chain; sfx("tick"); refreshInd(); renderSheet(); return; }
   if (peek && act !== "shut") return setPeek(false);   // a tap on the tucked-away panel opens it
   if (q("[data-kind]")) { stopKind = q("[data-kind]").dataset.kind; lastStop = null; applyLayers(); return renderSheet(); }
   if (q("[data-mode]")) { lineMode = q("[data-mode]").dataset.mode; resetDraft(); applyLayers(); return renderSheet(); }
@@ -967,7 +1014,7 @@ $("sheet").addEventListener("click", (e) => {
   if (act === "road-ok") { const r = w.buildRoad(roadA, roadB); if (r.err) return err(r.err); toast(t("tRoadOk")); resetDraft(); return changed(false); }
   if (act === "line-ok") {
     const ed = editing, r = ed ? w.reshapeRoute(ed, draft) : w.createRoute(lineMode, draft); if (r.err) return err(r.err);
-    haptic(12); growLine(r.route);
+    haptic(12); growLine(r.route); ed ? sfx("reshape") : sfx("line", r.route.mode);
     r.route.items = draft.slice(); toast(t(ed ? "tShapeOk" : "tLineOk", { name: r.route.name })); resetDraft(); tool = "list"; sel = { t: "route", id: r.route.id }; openRoute = r.route.id; redraw(); return changed(false);
   }
   if (act === "line-here") { const s = w.stops[sel.id];
@@ -976,8 +1023,9 @@ $("sheet").addEventListener("click", (e) => {
   if (act === "rm-stop") { if (!w.removeStop(sel.id)) return err("inUse"); sel = null; return changed(true); }
   if (act === "del") { w.deleteRoute(+q("[data-act]").dataset.id); sel = null; openRoute = null; return changed(false); }
   const more = q("[data-route-more]"), row = q("[data-route]"); if (!row && !more) return; const id = +(more ? more.dataset.routeMore : row.dataset.route);
-  if (act === "add") { if (!w.addVehicle(id)) err("money"); else haptic(); return changed(false); }
-  if (act === "rem") { w.removeVehicle(id); haptic(); return changed(false); }
+  if (act === "add") { if (!w.addVehicle(id)) err("money"); else { haptic(); sfx("vehicle", w.routes.get(id)?.vehicles.length || 0); } return changed(false); }
+  if (act === "rem") { w.removeVehicle(id); haptic(); sfx("removed"); return changed(false); }
+  if (act === "night") { const r = w.routes.get(id); if (r) { w.setNight(id, !r.night); sfx("tick"); toast(t(r.night ? "tNight" : "tDay", { name: r.name })); } return changed(false); }
   if (more) return;
   if (openRoute === id) { openRoute = null; sel = null; return redraw(); }
   openRoute = id; sel = { t: "route", id }; redraw(); fit(w.routes.get(id).coords);
@@ -1038,8 +1086,10 @@ $("b-free").onclick = () => { w.free = !w.free; applyTexts(); save(); };
 function openCredits(v) { const b = $("b-credits"), x = $("credits-text"); if (!b || x.hidden === !v) return; x.hidden = !v; b.setAttribute("aria-expanded", String(v)); }
 $("b-credits").onclick = () => openCredits($("credits-text").hidden);
 $("b-real").onclick = () => { showReal = !showReal; applyLayers(); applyTexts(); };
+$("b-sound").onclick = () => { soundOn = !soundOn; store.set("izh-sound", soundOn ? "1" : "0"); soundPrefs(soundVol, soundOn); unlockAudio(); sfx("tick"); applyTexts(); };
+$("b-vol").onclick = () => { const S = [0.2, 0.4, 0.6, 0.8, 1]; soundVol = S[(S.indexOf(soundVol) + 1) % S.length] ?? 0.6; store.set("izh-vol", String(soundVol)); soundPrefs(soundVol, soundOn); sfx("vehicle", 3); applyTexts(); };
 $("b-haptic").onclick = () => { hapticOn = !hapticOn; store.set("izh-haptic", hapticOn ? "1" : "0"); haptic(10); applyTexts(); };
-const OPTS = ["economy", "events", "workers", "timetable", "ratings", "reputation", "metroWish", "growth", "industryChange", "subsidies", "terrain", "upkeep"];
+const OPTS = ["economy", "hours", "events", "workers", "timetable", "ratings", "reputation", "metroWish", "growth", "industryChange", "subsidies", "terrain", "upkeep"];
 function renderOpts() {
   $("opts").innerHTML = `<h3>${t("settingsH")}</h3>` + OPTS.map((k) => `<button class="setting" data-opt="${k}">${t("opt_" + k)}<span>${k === "economy" ? t("eco_" + w.opt.economy) : t(w.opt[k] ? "on" : "off")}</span></button>`).join("") + `<p class="quiet" style="margin-top:8px">${t("optNote")}</p>`;
 }
@@ -1075,7 +1125,7 @@ function newWorld(saved) {
   if (mapReady) { refreshBuilt(); refreshBlocks(); refreshRoutes(); refreshStops(); refreshXfer(); refreshEvents(); }
   redraw(); applyTexts();
 }
-let prev = 0, slow = 0, saveAt = 0, evAt = 0, owed = 0;
+let prev = 0, slow = 0, saveAt = 0, evAt = 0, owed = 0, lastDay = null;
 let errAt = -1e9;
 function reportError(e) {
   console.error(e); const msg = String(e && (e.stack || e.message) || e).slice(0, 700);
@@ -1100,14 +1150,16 @@ function frameBody(now) {
     slow = now; refreshHud(); refreshStops(); cashDelta();
     if (mode === "people" && now - peopleAt > 2500) { peopleAt = now; refreshPeople(); }
     let blocks = false, inds = false, evs = now - evAt > 30000;
+    if (w.day !== lastDay) { if (lastDay != null && running) sfx("day"); lastDay = w.day; }
     for (const e of w.events.splice(0)) {
       const plain = (x) => x.replace(/&amp;/g, "&");
       if (e.type === "subOffer") toast(t("tSubOffer", { x: plain(subName(e.sub)) }));
-      else if (e.type === "subWon") toast(t("tSubWon", { x: plain(subName(e.sub)) }));
+      else if (e.type === "subWon") { toast(t("tSubWon", { x: plain(subName(e.sub)) })); sfx("won"); }
       else if (e.type === "grow") { toast(t("tGrow", { d: e.d.name, n: num(e.n) })); ring(e.d.lon, e.d.lat, "#2e9e5b"); blocks = true; }
       else if (e.type === "ad") toast(t("tAd", { d: e.d.name }));
-      else if (e.type === "evSoon") { const v = e.ev; toast(v.kind === "storm" ? t("tStorm", { h: evWhen(v), n: EVENTS.storm.hours }) : t("tEvSoon", { h: evWhen(v), what: t("ev_" + v.kind), where: v.name, n: num(v.crowd) })); ring(v.lon, v.lat, EV_COL[v.kind]); evs = true; }
-      else if (e.type === "evStart") { if (e.ev.kind === "storm") toast(t("tStormOn"), true); evs = true; }
+      else if (e.type === "shift") { if (e.h === 1) toast(t("tShift1")); }
+      else if (e.type === "evSoon") { const v = e.ev; sfx(v.kind === "storm" ? "stormSoon" : "event"); toast(v.kind === "storm" ? t("tStorm", { h: evWhen(v), n: EVENTS.storm.hours }) : t("tEvSoon", { h: evWhen(v), what: t("ev_" + v.kind), where: v.name, n: num(v.crowd) })); ring(v.lon, v.lat, EV_COL[v.kind]); evs = true; }
+      else if (e.type === "evStart") { if (e.ev.kind === "storm") { toast(t("tStormOn"), true); sfx("storm"); } evs = true; }
       else if (e.type === "evEnd") { const v = e.ev; if (v.kind === "storm") toast(t("tStormOff")); else toast(t(v.came ? "tEvDone" : "tEvMissed", { where: v.name, n: num(v.came) }), !v.came); evs = true; }
       else if (e.type.startsWith("ind")) { toast(t("t" + e.type[0].toUpperCase() + e.type.slice(1), { x: indName(e.i) }), e.type === "indClose"); ring(e.i.lon, e.i.lat, e.type === "indClose" || e.type === "indDown" ? "#b3261e" : "#2e9e5b"); inds = true; }
     }

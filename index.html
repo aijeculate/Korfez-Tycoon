@@ -106,6 +106,16 @@
   .brow:active { transform: none; background: var(--press); }
   .bmore { padding: 2px 0 12px; font-size: 13px; color: var(--ink-2); background: var(--press); margin: 0 -12px; padding: 4px 12px 12px; animation: moreIn .2s var(--ease); }
   .bmore p { margin: 0 0 4px; }
+  .plain.night { display: inline-flex; align-items: center; gap: 6px; }
+  .plain.night.on { color: var(--amber); border-color: var(--amber); }
+  .chip-c { display: inline-block; padding: 2px 7px 1px; margin: 1px 0; border-radius: 4px; font-size: 12.5px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--cc) 22%, transparent); border-left: 3px solid var(--cc); }
+  .cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+  .chain { display: block; width: 100%; text-align: left; padding: 10px 8px; margin: 0 -8px; border-top: 1px solid #232326; line-height: 1.9; border-radius: 6px; }
+  .chain.on { background: var(--press); box-shadow: inset 0 0 0 1.5px var(--amber); }
+  .chain small { color: var(--ink-2); font-size: 12px; }
+  .chain .arrow { color: var(--ink-2); margin: 0 5px; }
+  .chain .cargo { font: 900 14px var(--dots); color: var(--amber); }
+  .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 8px; }
   .brow.dep { grid-template-columns: 42px minmax(0, 1fr) auto; min-height: 46px; }
   .brow.dep .to { font: 900 17px var(--dots); color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .brow.dep .eta { font: 900 17px var(--dots); color: var(--amber); text-align: right; }
@@ -327,6 +337,8 @@
     <button class="setting" id="b-theme"></button>
     <button class="setting" id="b-look"></button>
     <button class="setting" id="b-real"></button>
+    <button class="setting" id="b-sound"></button>
+    <button class="setting" id="b-vol"></button>
     <button class="setting" id="b-haptic" hidden></button>
     <button class="setting" id="b-free"></button>
   </div>
