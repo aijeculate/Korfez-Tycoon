@@ -1132,6 +1132,7 @@ export class World {
     if (save.st) this.stops.forEach((s, i) => { if (save.st[i] != null) s.rating = save.st[i]; });
     this.lounge = save.lounge || 0; this._catchments();
     this.cityEv = save.cityEv || [];
-    for (const ev of this.cityEv) { const v = EVENTS[ev.kind]?.venues.find((x) => x[0] === ev.name); if (v && (v[1] !== ev.lon || v[2] !== ev.lat)) { ev.lon = v[1]; ev.lat = v[2]; this._evBlock(ev); } }   // venues moved to their real spots this.evSeq = save.evSeq || 0; this.evNext = save.evNext ?? this.t + 600;
+    for (const ev of this.cityEv) { const v = EVENTS[ev.kind]?.venues.find((x) => x[0] === ev.name); if (v && (v[1] !== ev.lon || v[2] !== ev.lat)) { ev.lon = v[1]; ev.lat = v[2]; this._evBlock(ev); } }   // venues moved to their real spots
+    this.evSeq = save.evSeq || 0; this.evNext = save.evNext ?? this.t + 600;
   }
 }
