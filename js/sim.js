@@ -17,6 +17,8 @@ export const STOPS = {
   pier:  { cost: 25000, radius: 600 },
   airport: { cost: 400000, radius: 1000 },
 };
+// how far people walk to change from one stop to another: further to a ferry pier or metro station than between two bus stops
+export const WALK = { road: 350, metro: 600, pier: 900, airport: 900 };
 export const onRoad = (kind) => kind === "road" || kind === "truck";
 export const AIRPORT = { lon: 27.15695, lat: 38.29239 };   // Adnan Menderes, ADB
 // flights leave the map along the real bearing of each city
@@ -584,7 +586,7 @@ export class World {
     }
     for (let i = 0; i < pax.length; i++) for (let j = i + 1; j < pax.length; j++) {
       const live = pax; const d = metres([live[i].lon, live[i].lat], [live[j].lon, live[j].lat]);
-      if (d <= (live[i].kind === "airport" || live[j].kind === "airport" ? 900 : CFG.walk)) { const c = 3 + d / 75; live[i].walk.push({ to: live[j].id, cost: c }); live[j].walk.push({ to: live[i].id, cost: c }); }
+      if (d <= Math.max(WALK[live[i].kind] ?? CFG.walk, WALK[live[j].kind] ?? CFG.walk)) { const c = 3 + d / 75; live[i].walk.push({ to: live[j].id, cost: c }); live[j].walk.push({ to: live[i].id, cost: c }); }
     }
   }
 
