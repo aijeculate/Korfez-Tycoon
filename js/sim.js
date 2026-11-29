@@ -73,11 +73,11 @@ export const INDUSTRY = {
   port: { cat: "trade", in: ["goods", "food", "steel"], jobs: 1500 }, logistics: { cat: "trade", in: ["goods", "food"], jobs: 600 },
   hotel: { cat: "trade", in: ["food", "fish"], guests: true, jobs: 500 },
 };
-// city events at real venues; crowd: people expected, hours: how long it runs
+// city events at real venues (positions checked against Wikipedia and the city's transit stops); crowd: people expected, hours: how long it runs
 export const EVENTS = {
-  match:   { crowd: 18000, hours: 2, venues: [["Gürsel Aksel Stadyumu", 27.0806, 38.3958], ["İzmir Atatürk Stadyumu", 27.1652, 38.4355], ["Alsancak Mustafa Denizli Stadyumu", 27.1436, 38.4401]], at: [17, 19, 20] },
-  fair:    { crowd: 30000, hours: 10, venues: [["Kültürpark, İzmir Enternasyonal Fuarı", 27.1449, 38.4295], ["Fuar İzmir, Gaziemir", 27.1475, 38.3405]], at: [11] },
-  concert: { crowd: 9000, hours: 3, venues: [["Kültürpark Açıkhava Tiyatrosu", 27.1468, 38.4314], ["Gündoğdu Meydanı", 27.1383, 38.4417], ["Karşıyaka Çarşı", 27.1095, 38.4559]], at: [20, 21] },
+  match:   { crowd: 18000, hours: 2, venues: [["Gürsel Aksel Stadyumu", 27.0760, 38.3968], ["İzmir Atatürk Stadyumu", 27.1781, 38.4350], ["Alsancak Mustafa Denizli Stadyumu", 27.1513, 38.4372]], at: [17, 19, 20] },
+  fair:    { crowd: 30000, hours: 10, venues: [["Kültürpark, İzmir Enternasyonal Fuarı", 27.1447, 38.4278], ["Fuar İzmir, Gaziemir", 27.1239, 38.3481]], at: [11] },
+  concert: { crowd: 9000, hours: 3, venues: [["Kültürpark Açıkhava Tiyatrosu", 27.1468, 38.4314], ["Gündoğdu Meydanı", 27.1393, 38.4357], ["Karşıyaka Çarşı", 27.1176, 38.4566]], at: [20, 21] },
   storm:   { hours: 8, venues: [["İzmir Körfezi", 27.06, 38.45]], at: [5, 13, 18] },
 };
 export const BOOK = ["fares", "cargo", "air", "subsidy", "build", "vehicles", "running", "upkeep", "ads", "interest"];
@@ -876,6 +876,7 @@ export class World {
     if (changed) { this._indJobs(); this._demand(); this._catchments(); this.dirty = true; }
   }
   // ---- events: announced a few hours ahead; crowds arrive before the start and go home after it
+  _evBlock(ev) { let bz = null, bd = Infinity; for (const b of this.blocks) { const d = metres([b.lon, b.lat], [ev.lon, ev.lat]); if (d < bd) { bd = d; bz = b; } } ev.z = bz.z; ev.d = bz.d; }
   _eventPlan() {
     if (!this.opt.events || this.t < this.evNext) return;
     this.evNext = this.t + 900 + this.rng() * 1800;   // one every 15 to 45 game hours
@@ -886,8 +887,7 @@ export class World {
     const day = Math.floor(this.t / 1440), hr = E.at[Math.floor(this.rng() * E.at.length)];
     let start = day * 1440 + hr * 60; if (start < this.t + 240) start += 1440;
     const ev = { id: ++this.evSeq, kind, name, lon, lat, start, end: start + E.hours * 60, crowd: E.crowd || 0, came: 0, left: 0, acc: 0, done: false };
-    let bz = null, bd = Infinity; for (const b of this.blocks) { const d = metres([b.lon, b.lat], [lon, lat]); if (d < bd) { bd = d; bz = b; } } ev.z = bz.z; ev.d = bz.d;
-    this.cityEv.push(ev); this.events.push({ type: "evSoon", ev });
+    this._evBlock(ev); this.cityEv.push(ev); this.events.push({ type: "evSoon", ev });
   }
   evStop(ev) { // your nearest passenger stop within 900 m of the venue
     let best = -1, bd = 900; for (const s of this.stops) if (!s.dead && s.kind !== "truck") { const d = metres([s.lon, s.lat], [ev.lon, ev.lat]); if (d < bd) { bd = d; best = s.id; } }
@@ -1131,6 +1131,7 @@ export class World {
     if (save.rep) this.districts.forEach((d, i) => { d.rep = save.rep[i] ?? 500; });
     if (save.st) this.stops.forEach((s, i) => { if (save.st[i] != null) s.rating = save.st[i]; });
     this.lounge = save.lounge || 0; this._catchments();
-    this.cityEv = save.cityEv || []; this.evSeq = save.evSeq || 0; this.evNext = save.evNext ?? this.t + 600;
+    this.cityEv = save.cityEv || [];
+    for (const ev of this.cityEv) { const v = EVENTS[ev.kind]?.venues.find((x) => x[0] === ev.name); if (v && (v[1] !== ev.lon || v[2] !== ev.lat)) { ev.lon = v[1]; ev.lat = v[2]; this._evBlock(ev); } }   // venues moved to their real spots this.evSeq = save.evSeq || 0; this.evNext = save.evNext ?? this.t + 600;
   }
 }
