@@ -29,26 +29,30 @@ PLAN = {  # type: towns it is placed near
     "cement": ["Yaka"],
     "hotel": ["Konak", "Karşıyaka", "Balçova", "Bayraklı", "Seferihisar"],
 }
+RESERVE = {  # sites that stay empty until an industry opens there during the game
+    "farm": ["Harmandalı", "Kuşçuburun"], "olive": ["Seferihisar", "Güzelbahçe"], "vineyard": ["Cumaovası"], "forest": ["Kaynaklar", "Yamanlar"],
+    "quarry": ["Kısık"], "coalmine": ["Dereköy"], "oremine": ["Ansızca"], "sawmill": ["Kemalpaşa"], "food": ["Torbalı"], "factory": ["Gaziemir"], "toys": ["Çiğli"],
+}
 PRIMARY = {"farm", "olive", "vineyard", "forest", "quarry", "coalmine", "oremine"}
 nodes = W["nodes"]; blocks = W["blocks"]
 def density(c):
     return sum(b[2] + b[3] for b in blocks if abs(b[0] - c[0]) < 0.008 and abs(b[1] - c[1]) < 0.006 and dist(c, b[:2]) < 650)
-placed = [i for i in W["industries"] if i[0] == "port"]
-placed = [["port", "Alsancak", placed[0][2], placed[0][3]]] if placed else []
-for typ, towns in PLAN.items():
+placed = [i for i in W["industries"] if i[0] == "port"][:1]
+placed = [["port", "Alsancak", placed[0][2], placed[0][3], 1]] if placed else []
+for typ, towns, active in [(k, v, 1) for k, v in PLAN.items()] + [(k, v, 0) for k, v in RESERVE.items()]:
     for t in towns:
         a = town(t); best = None
         for n in nodes:
             d = dist(a, n)
             if d > 3500 or not (bbox[0] < n[0] < bbox[2] and bbox[1] < n[1] < bbox[3]): continue
-            if any(dist(n, q[2:]) < 1100 for q in placed): continue
+            if any(dist(n, q[2:4]) < 1100 for q in placed): continue
             if typ == "hotel": score = d + max(0, 400 - density(n) / 20) if d < 900 else None
             elif typ in PRIMARY: score = density(n) * 0.6 + abs(d - 2000) * 0.5
             else: score = density(n) * 0.25 + abs(d - 1300) * 0.6
             if score is not None and (best is None or score < best[0]): best = (score, n)
-        if best: placed.append([typ, t, round(best[1][0], 5), round(best[1][1], 5)])
+        if best: placed.append([typ, t, round(best[1][0], 5), round(best[1][1], 5), active])
         else: print("no site for", typ, t)
 W["industries"] = placed
 json.dump(W, open(wpath, "w"), ensure_ascii=False, separators=(",", ":"))
 from collections import Counter
-print(len(placed), Counter(i[0] for i in placed))
+print(len(placed), "sites,", sum(i[4] for i in placed), "active", Counter(i[0] for i in placed if i[4]))

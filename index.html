@@ -56,10 +56,6 @@
   /* ---- toolbar */
   #tools { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; display: flex; background: var(--paper);
     border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom, 0px); }
-  #tools button { flex: 1; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); position: relative; }
-  #tools button svg { width: 24px; height: 24px; }
-  #tools button.on { color: var(--ink); }
-  #tools button.on::after { content: ""; position: absolute; left: 22%; right: 22%; top: 0; height: 3px; background: var(--ink); border-radius: 0 0 2px 2px; }
 
   /* ---- sheet: only there when it has something to say */
   #sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: calc(61px + env(safe-area-inset-bottom, 0px)); max-height: 46dvh; overflow-y: auto;
@@ -141,8 +137,44 @@
   .credit a { color: inherit; }
   .lbl { font: 600 11px/1.1 var(--font); color: var(--ink); text-shadow: 0 0 3px var(--ground), 0 0 3px var(--ground); white-space: nowrap; transform: translateY(14px); pointer-events: none; }
 
+
+  /* ---- toolbar: mode switch + tools for that mode */
+  #b-mode { flex: 0 0 76px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: var(--plate); color: var(--plate-ink); font-size: 12.5px; font-weight: 800; }
+  #b-mode svg { width: 22px; height: 22px; }
+  #toolset { flex: 1; display: flex; min-width: 0; }
+  #toolset button { flex: 1; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); position: relative; }
+  #toolset button svg { width: 24px; height: 24px; }
+  #toolset button.on { color: var(--ink); }
+  #toolset button.on::after { content: ""; position: absolute; left: 22%; right: 22%; top: 0; height: 3px; background: var(--ink); border-radius: 0 0 2px 2px; }
+  #toolset.swap { animation: toolsIn .24s cubic-bezier(.2, .8, .2, 1); }
+  #toolset.swap-back { animation: toolsBack .24s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes toolsIn { from { transform: translateX(18px); opacity: 0; } }
+  @keyframes toolsBack { from { transform: translateX(-18px); opacity: 0; } }
+  #readout { border: 0; text-align: left; cursor: pointer; font: inherit; }
+  #delta { position: absolute; z-index: 5; left: 12px; top: calc(62px + env(safe-area-inset-top, 0px)); font-weight: 800; font-size: 13px; padding: 3px 8px 1px; border-radius: 4px; opacity: 0; pointer-events: none; }
+  #delta.up { background: #2e7d4f; color: #fff; } #delta.down { background: var(--bad); color: #fff; }
+  #delta.show { animation: chip 1.6s ease-out forwards; }
+  @keyframes chip { 0% { opacity: 0; transform: translateY(-6px); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(4px); } }
+  #sheet.enter { animation: sheetIn .24s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes sheetIn { from { transform: translateY(22px); opacity: 0; } }
+  #toast.pop { animation: toastIn .22s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes toastIn { from { transform: translate(-50%, 10px); opacity: 0; } }
+  .meter { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; font-size: 13.5px; }
+  .meter span { flex: 0 0 auto; color: var(--ink-2); }
+  .meter .track { flex: 1; height: 7px; border-radius: 4px; background: var(--rule); overflow: hidden; }
+  .meter .track i { display: block; height: 100%; width: 0; background: #2e9e5b; border-radius: 4px; transition: width .5s cubic-bezier(.2, .8, .2, 1), background-color .3s; }
+  .meter .track i.mid { background: #d9a22b; } .meter .track i.low { background: var(--bad); }
+  .meter .track.rep i { background: linear-gradient(90deg, #b3261e, #d9822b 40%, #e3c454 60%, #2e9e5b); background-size: 100vw 100%; }
+  .meter b { flex: 0 0 auto; font-weight: 800; min-width: 44px; text-align: right; }
+  .dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; margin-left: 2px; }
+  .row.sel { background: var(--press); border-radius: 6px; padding-left: 6px; padding-right: 6px; }
+  table.book.why td { font-weight: 700; }
+  @media (prefers-reduced-motion: reduce) { #toolset.swap, #toolset.swap-back, #sheet.enter, #toast.pop, #delta.show { animation: none; } .meter .track i { transition: none; } #delta.show { opacity: 1; } }
   @media (min-width: 860px) and (min-height: 520px) {
-    #tools { left: 50%; right: auto; transform: translateX(-50%); bottom: 14px; width: 500px; border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 2px 8px rgba(20,30,40,.12); padding: 0; }
+    #sheet.enter { animation-name: sheetInSide; }
+    @keyframes sheetInSide { from { transform: translateX(-16px); opacity: 0; } }
+    #delta { top: 66px; }
+    #tools { left: 50%; right: auto; transform: translateX(-50%); bottom: 14px; width: 520px; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 2px 8px rgba(20,30,40,.12); padding: 0; }
     #sheet { left: 8px; right: auto; top: 78px; bottom: 14px; width: 340px; max-height: none; border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 2px 8px rgba(20,30,40,.12); }
     #toast, #sheet:not([hidden]) ~ #toast { bottom: 90px; }
     #map .maplibregl-ctrl-bottom-left { bottom: 0; }
@@ -154,7 +186,8 @@
 <body>
 <div id="map"></div>
 
-<div id="readout" class="top"><div id="cash">–</div><div id="when">–</div></div>
+<button id="readout" class="top" aria-label="Şirket"><div id="cash">–</div><div id="when">–</div></button>
+<div id="delta"></div>
 <div id="clock" class="top">
   <button id="b-play" aria-label="Duraklat"></button>
   <button id="b-speed" aria-label="Hız">1×</button>
@@ -164,13 +197,7 @@
 <section id="sheet" hidden></section>
 <div id="toast" hidden></div>
 
-<nav id="tools">
-  <button data-tool="stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 22V3"/><rect x="9" y="3" width="10" height="8" rx="1.5"/><path d="M6 22h6"/></svg><span data-t="tStop"></span></button>
-  <button data-tool="line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7.2 16.8C11 15 9.5 9 16.8 7.2"/></svg><span data-t="tLine"></span></button>
-  <button data-tool="road"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 22 9.5 2M18 22 14.5 2"/><path d="M12 4v3M12 11v3M12 18v3"/></svg><span data-t="tRoad"></span></button>
-  <button data-tool="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.5M4 12h.5M4 18h.5" stroke-width="3"/></svg><span data-t="tList"></span></button>
-  <button data-tool="company"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M6 17v-5M11 17V7M16 17v-8M20 17V4"/></svg><span data-t="tCompany"></span></button>
-</nav>
+<nav id="tools"><button id="b-mode" class="mode"></button><div id="toolset"></div></nav>
 
 <div id="s-title" class="screen show"><div class="inner">
   <h1 class="title"><span>Körfez</span><span>Tycoon</span></h1>
@@ -194,8 +221,9 @@
     <button class="setting" id="b-theme"></button>
     <button class="setting" id="b-real"></button>
     <button class="setting" id="b-free"></button>
-    <button class="setting danger" id="b-restart" data-t="newGame"></button>
   </div>
+  <div id="opts"></div>
+  <button class="setting danger" id="b-restart" data-t="newGame" style="margin-top:14px"></button>
   <p class="credit" data-html="credits"></p>
 </div></div>
 

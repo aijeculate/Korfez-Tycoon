@@ -1,5 +1,5 @@
 // Körfez Tycoon — map, build tools, interface and game loop. The rules live in sim.js.
-import { World, MODES, STOPS, CFG, INDUSTRY, BOOK, metres, decodePolyline } from "./sim.js";
+import { World, MODES, STOPS, CFG, INDUSTRY, BOOK, AIRPORT, CITIES, PLANE, ADS, DEFAULT_OPT, repBand, metres, decodePolyline } from "./sim.js";
 import { TEXT } from "./i18n.js";
 import { loadTerrain, DEM_TILES } from "./terrain.js";
 
@@ -8,11 +8,10 @@ const THEME = {
   light: { ground: "#eef0f1", ink: "#1d2733", paper: "#ffffff", net: "#7d8792", warn: "#c8540f" },
   dark:  { ground: "#151b22", ink: "#e9edf1", paper: "#1f2731", net: "#7d8792", warn: "#f08a4b" },
 };
-const HOME = "#d9822b", JOB = "#7a4fc0";
 // label colours: rail and ferry names take their operator colour so they read apart from street and district names
 const LABEL = {
-  light: { metro: "#2A52A3", pier: "#1D3C8F", road: "#1d2733", dist: "#7d8792", ind: "#6b5232", farm: "#55701a", factory: "#6b5b4b", port: "#1D3C8F" },
-  dark:  { metro: "#8fb0f0", pier: "#9fb4e6", road: "#e9edf1", dist: "#8a95a1", ind: "#d7bf9c", farm: "#a8c25a", factory: "#c2b19f", port: "#9fb4e6" },
+  light: { metro: "#2A52A3", pier: "#1D3C8F", airport: "#1d2733", want: "#c2410c", road: "#1d2733", dist: "#7d8792", ind: "#6b5232", farm: "#55701a", factory: "#6b5b4b", port: "#1D3C8F" },
+  dark:  { metro: "#8fb0f0", pier: "#9fb4e6", airport: "#e9edf1", want: "#f08a4b", road: "#e9edf1", dist: "#8a95a1", ind: "#d7bf9c", farm: "#a8c25a", factory: "#c2b19f", port: "#9fb4e6" },
 };
 const GAME_MIN_PER_SEC = 2, SPEEDS = [1, 2, 4];
 const ICON = {
@@ -31,7 +30,11 @@ let running = false, speedIdx = 0, started = false;
 let tool = null, sel = null, stopKind = "road", lineMode = "BUS", heat = "homes", openRoute = null;
 let draft = [], draftPlan = null, roadA = null, roadB = null, lastStop = null;
 let terrainFn = null, terrainState = "loading";
-let coTab = "fin", coAt = 0;
+let coAt = 0, mode = "build", peopleAt = 0, cashShown = null, cashSeen = null;
+let optPref = (() => { try { return { ...DEFAULT_OPT, ...JSON.parse(store.get("izh-opt") || "{}") }; } catch { return { ...DEFAULT_OPT }; } })();
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+const TOOLS = { build: ["stop", "line", "road", "list"], people: ["wants", "districts", "subs"] };
+const WANT = "#c2410c";   // demand lines and wishes share the colour of crowded stops: people waiting
 let showReal = false, sheetSig = "", demandAt = 0;
 
 const t = (k, v) => (TEXT[lang][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v?.[n] ?? "");
@@ -43,7 +46,8 @@ const wide = () => matchMedia("(min-width: 860px) and (min-height: 520px)").matc
 const err = (code) => toast(t("e" + code[0].toUpperCase() + code.slice(1)), true);
 const indName = (i) => `${i.town} ${t("in_" + i.type)}`;
 const cargoList = (cs) => cs.map((c) => t("c_" + c)).join(", ");
-const kindName = (k) => t(k === "road" ? "kRoad" : k === "metro" ? "kMetro" : "kPier");
+const kindName = (k) => t({ road: "kRoad", metro: "kMetro", pier: "kPier", airport: "kAirport" }[k]);
+const motion = () => !REDUCED.matches;
 
 // ------------------------------------------------------------------ texts and theme
 function applyTexts() {
@@ -69,7 +73,8 @@ function canvas(wd, ht) { const r = DPR(), c = document.createElement("canvas");
 const addImg = (id, c) => { if (mapReady && !map.hasImage(id)) map.addImage(id, c.getContext("2d").getImageData(0, 0, c.width, c.height), { pixelRatio: DPR() }); };
 function drawLabel(kind, text) {
   const col = LABEL[theme][kind] || LABEL[theme].road, bold = kind === "metro" || kind === "pier";
-  const font = `${bold ? 800 : kind === "dist" ? 400 : 600} ${bold ? 13 : kind === "dist" ? 12.5 : 12}px Overpass, "Segoe UI", sans-serif`;
+  const strong = bold || kind === "want" || kind === "airport";
+  const font = `${strong ? 800 : kind === "dist" ? 400 : 600} ${strong ? 13 : kind === "dist" ? 12.5 : 12}px Overpass, "Segoe UI", sans-serif`;
   const [, m] = canvas(1, 1); m.font = font; const tw = Math.ceil(m.measureText(text).width);
   const [c, x] = canvas(tw + 8, 19); x.font = font; x.textBaseline = "middle"; x.lineJoin = "round";
   x.strokeStyle = THEME[theme].ground; x.lineWidth = 3.5; x.strokeText(text, 4, 10); x.fillStyle = col; x.fillText(text, 4, 10);
@@ -84,6 +89,9 @@ function drawStop(kind, busy) {
   } else if (kind === "metro") { // metro: blue tile with an M
     rrect(x, mid - 9.5, mid - 9.5, 19, 19, 4.5); x.fillStyle = MODES.METRO.color; x.fill(); x.lineWidth = 1.5; x.strokeStyle = c0.paper; x.stroke();
     x.fillStyle = "#fff"; x.font = "800 13px Overpass, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("M", mid, mid + 1);
+  } else if (kind === "airport") { // airport: dark tile with a plane
+    rrect(x, mid - 10, mid - 10, 20, 20, 4.5); x.fillStyle = "#2b3340"; x.fill(); x.lineWidth = 1.5; x.strokeStyle = c0.paper; x.stroke();
+    x.save(); x.translate(mid, mid); planePath(x, 0.62); x.fillStyle = "#fff"; x.fill(); x.restore();
   } else { // pier: round mark with waves
     x.beginPath(); x.arc(mid, mid, 9.5, 0, 7); x.fillStyle = MODES.FERRY.color; x.fill(); x.lineWidth = 1.5; x.strokeStyle = c0.paper; x.stroke();
     x.strokeStyle = "#fff"; x.lineWidth = 1.8; x.lineCap = "round";
@@ -92,39 +100,23 @@ function drawStop(kind, busy) {
   return c;
 }
 
-// buildings: homes are warm, workplaces violet; four sizes each, from a cottage to a cluster of towers
-const BLD = { h: { fill: "#e2a45a", edge: "#8a5517", win: "#fff3df" }, j: { fill: "#8f80cf", edge: "#3f3570", win: "#efeaff" } };
-const HOME_TIERS = [500, 900, 1500, 2500], JOB_TIERS = [150, 400, 900, 1800];
-const tierOf = (v, tiers) => (v < tiers[0] ? 0 : v < tiers[1] ? 1 : v < tiers[2] ? 2 : v < tiers[3] ? 3 : 4);
-function box(x, col, a, b, wd, ht, windows) { // a block with a flat roof, base at y = b
-  x.fillStyle = col.fill; x.strokeStyle = col.edge; x.lineWidth = 1.3; x.beginPath(); x.rect(a, b - ht, wd, ht); x.fill(); x.stroke();
-  if (windows) { x.fillStyle = col.win; for (let yy = b - ht + 3; yy < b - 3; yy += 4) for (let xx = a + 2.5; xx < a + wd - 2.5; xx += 3.5) x.fillRect(xx, yy, 1.6, 1.8); }
+function planePath(x, k) { // a plane seen from above, nose up, centred on 0,0
+  x.beginPath(); x.moveTo(0, -12 * k); x.lineTo(1.6 * k, -9 * k); x.lineTo(1.6 * k, -3 * k); x.lineTo(11 * k, 2 * k); x.lineTo(11 * k, 4.5 * k); x.lineTo(1.6 * k, 1.5 * k);
+  x.lineTo(1.6 * k, 7 * k); x.lineTo(4.5 * k, 9.5 * k); x.lineTo(4.5 * k, 11 * k); x.lineTo(0, 10 * k); x.lineTo(-4.5 * k, 11 * k); x.lineTo(-4.5 * k, 9.5 * k); x.lineTo(-1.6 * k, 7 * k);
+  x.lineTo(-1.6 * k, 1.5 * k); x.lineTo(-11 * k, 4.5 * k); x.lineTo(-11 * k, 2 * k); x.lineTo(-1.6 * k, -3 * k); x.lineTo(-1.6 * k, -9 * k); x.closePath();
 }
-function house(x, col, a, b, wd, ht) { // a house with a pitched roof
-  x.fillStyle = col.fill; x.strokeStyle = col.edge; x.lineWidth = 1.3; x.lineJoin = "round";
-  x.beginPath(); x.moveTo(a, b); x.lineTo(a, b - ht * 0.58); x.lineTo(a + wd / 2, b - ht); x.lineTo(a + wd, b - ht * 0.58); x.lineTo(a + wd, b); x.closePath(); x.fill(); x.stroke();
-  x.fillStyle = col.edge; x.fillRect(a + wd / 2 - 1.3, b - ht * 0.34, 2.6, ht * 0.34);
+function drawPlane() { const [c, x] = canvas(30, 30); x.translate(15, 15); planePath(x, 1.15); x.fillStyle = "#2b3340"; x.fill(); x.lineWidth = 1.4; x.strokeStyle = THEME[theme].paper; x.stroke(); return c; }
+function drawWish() { // a speech bubble asking for a metro
+  const [c, x] = canvas(30, 32); x.fillStyle = THEME[theme].paper; x.strokeStyle = WANT; x.lineWidth = 2;
+  rrect(x, 2, 2, 26, 22, 6); x.fill(); x.stroke(); x.beginPath(); x.moveTo(10, 23); x.lineTo(9, 30); x.lineTo(17, 23); x.fill(); x.stroke();
+  rrect(x, 7.5, 5.5, 15, 15, 3.5); x.fillStyle = MODES.METRO.color; x.fill(); x.fillStyle = "#fff"; x.font = "800 11px Overpass, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("M", 15, 14);
+  return c;
 }
 function crop(c) { // trim transparent margins so MapLibre's overlap test matches the drawing
   const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
   for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (x1 < 0) return c;
   const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext("2d").drawImage(c, -x0, -y0); return o;
-}
-function drawBuilding(kind, tier) {
-  const col = BLD[kind], [c, x] = canvas(34, 34), g = 31; // g: ground line
-  if (kind === "h") {
-    if (tier === 1) house(x, col, 11, g, 12, 12);
-    else if (tier === 2) { house(x, col, 5, g, 11, 11); house(x, col, 17, g, 12, 13); }
-    else if (tier === 3) { box(x, col, 6, g, 13, 21, true); house(x, col, 20, g, 10, 11); }
-    else { box(x, col, 3, g, 12, 18, true); box(x, col, 16, g, 14, 27, true); }
-  } else {
-    if (tier === 1) { box(x, col, 8, g, 18, 10, false); x.fillStyle = col.edge; for (let i = 0; i < 6; i++) if (i % 2 === 0) x.fillRect(8 + i * 3, g - 10, 3, 3); }
-    else if (tier === 2) box(x, col, 10, g, 14, 20, true);
-    else if (tier === 3) { box(x, col, 5, g, 11, 16, true); box(x, col, 17, g, 12, 27, true); }
-    else { box(x, col, 2, g, 10, 19, true); box(x, col, 12, g, 11, 29, true); box(x, col, 23, g, 9, 22, true); }
-  }
-  return c;
 }
 function drawIndustry(type) {
   const [c, x] = canvas(36, 34), g = 31, edge = "#2b2f36";
@@ -185,7 +177,7 @@ const byZoom = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
 
 function addLayers() {
   const c = THEME[theme], round = { "line-cap": "round", "line-join": "round" };
-  for (const id of ["net", "built", "blocks", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "ind", "stops", "veh", "dist"]) map.addSource(id, { type: "geojson", data: emptyFC() });
+  for (const id of ["net", "built", "roofs", "dtint", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse"]) map.addSource(id, { type: "geojson", data: emptyFC() });
   map.addSource("dem", { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 13,
     attribution: "Yükseklik: Terrain Tiles (Mapzen, AWS)" });
   map.addLayer({ id: "relief", type: "hillshade", source: "dem", layout: { visibility: "none" }, paint: {
@@ -194,23 +186,36 @@ function addLayers() {
   map.addSource("xfer", { type: "geojson", data: emptyFC() });
   map.addLayer({ id: "net", type: "line", source: "net", layout: { ...round, visibility: "none" }, paint: { "line-color": c.net, "line-width": byZoom(10, 0.5, 15, 2), "line-opacity": 0.45 } });
   map.addLayer({ id: "built", type: "line", source: "built", layout: round, paint: { "line-color": c.ink, "line-width": byZoom(10, 1.5, 15, 4) } });
-  for (const k of ["h", "j"]) for (let tr = 1; tr <= 4; tr++) addImg(`B~${k}~${tr}`, crop(drawBuilding(k, tr)));
+  // the city: roofs seen from above, more and bigger where more people live or work; faded where no stop reaches yet
+  const dark = theme === "dark";
+  map.addLayer({ id: "dtint", type: "fill", source: "dtint", layout: { visibility: "none" }, paint: { "fill-color": ["interpolate", ["linear"], ["get", "rep"], -1000, "#b3261e", -200, "#d9822b", 200, "#e3c454", 600, "#7cbf6b", 1000, "#2e9e5b"], "fill-opacity": 0.32 } });
+  map.addLayer({ id: "roof-shadow", type: "fill", source: "roofs", minzoom: 12.5, filter: ["!", ["in", ["get", "k"], ["literal", ["sol", "ac", "hB"]]]],
+    paint: { "fill-color": dark ? "#000" : "#1d2733", "fill-opacity": dark ? 0.45 : 0.16, "fill-translate": [1.2, 1.6] } });
+  map.addLayer({ id: "roof", type: "fill", source: "roofs", filter: ["!", ["in", ["get", "k"], ["literal", ["sol", "ac"]]]], paint: {
+    "fill-color": ["match", ["get", "k"], "hA", "#c4643f", "hB", "#a94f2e", "apt", dark ? "#b7ab96" : "#eadfca", "job", dark ? "#6d7a8a" : "#9aa7b8", "#999"],
+    "fill-opacity": ["case", ["==", ["get", "s"], 1], 1, 0.65], "fill-outline-color": ["match", ["get", "k"], "apt", dark ? "#8f8470" : "#c9bba1", "job", dark ? "#55606e" : "#7d8a9b", "rgba(0,0,0,0)"] } });
+  map.addLayer({ id: "roof-detail", type: "fill", source: "roofs", minzoom: 14, filter: ["in", ["get", "k"], ["literal", ["sol", "ac"]]],
+    paint: { "fill-color": ["match", ["get", "k"], "sol", "#f7fbff", dark ? "#55606e" : "#7d8a9b"], "fill-opacity": ["case", ["==", ["get", "s"], 1], 1, 0.65] } });
   for (const ty of Object.keys(INDUSTRY)) addImg(`I~${ty}`, crop(drawIndustry(ty)));
-  map.addLayer({ id: "bld", type: "symbol", source: "blocks", layout: {
-    "icon-image": ["concat", "B~", ["get", "k"], "~", ["get", "tier"]], "icon-anchor": "bottom", "icon-padding": 0,
-    "icon-size": byZoom(9, 0.45, 12, 0.62, 14, 0.85, 16, 1.2), "symbol-sort-key": ["-", 0, ["get", "v"]] },
-    paint: { "icon-opacity": ["case", ["==", ["get", "served"], 1], 1, 0.42] } });
+  addImg("P~plane", drawPlane()); addImg("W~metro", drawWish());
   map.addLayer({ id: "real", type: "line", source: "real", layout: { visibility: "none" }, paint: { "line-color": ["get", "color"], "line-width": 2, "line-opacity": 0.5, "line-dasharray": [2, 2] } });
   map.addLayer({ id: "catch", type: "circle", source: "catch", paint: { "circle-radius": metreRadius("rad"), "circle-color": c.ink, "circle-opacity": 0.06, "circle-stroke-color": c.ink, "circle-stroke-opacity": 0.4, "circle-stroke-width": 1 } });
   map.addLayer({ id: "routes-case", type: "line", source: "routes", layout: round, paint: { "line-color": c.ground, "line-width": byZoom(10, 3.5, 15, 8), "line-opacity": 0.9 } });
   map.addLayer({ id: "routes", type: "line", source: "routes", layout: round, paint: { "line-color": ["get", "color"], "line-width": byZoom(10, 2, 15, 4.5), "line-opacity": ["case", ["==", ["get", "dim"], 1], 0.3, 1] } });
   map.addLayer({ id: "selroute", type: "line", source: "selroute", layout: round, paint: { "line-color": ["get", "color"], "line-width": byZoom(10, 5, 15, 9) } });
   map.addLayer({ id: "xfer", type: "line", source: "xfer", minzoom: 12, layout: { "line-cap": "round" }, paint: { "line-color": c.ink, "line-width": 2, "line-opacity": 0.55, "line-dasharray": [0.1, 2] } });
+  // people mode: what people want, drawn as flowing lines between the two places, with pulsing ends
+  map.addLayer({ id: "desire-case", type: "line", source: "desire", layout: { ...round, visibility: "none" }, paint: { "line-color": c.ground, "line-width": ["+", ["get", "w"], 3], "line-opacity": 0.85 } });
+  map.addLayer({ id: "desire", type: "line", source: "desire", layout: { ...round, visibility: "none" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "w"],
+    "line-opacity": ["case", ["==", ["get", "dim"], 1], 0.25, 0.95], "line-dasharray": [0, 4, 3] } });
+  map.addLayer({ id: "dpts-pulse", type: "circle", source: "dpts", layout: { visibility: "none" }, paint: { "circle-radius": 10, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2, "circle-stroke-opacity": 0.5 } });
+  map.addLayer({ id: "dpts", type: "circle", source: "dpts", layout: { visibility: "none" }, paint: { "circle-radius": 6, "circle-color": c.paper, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 3 } });
   map.addLayer({ id: "draft", type: "line", source: "draft", paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1.5, 1.2] } });
+  map.addLayer({ id: "apsite", type: "circle", source: "apsite", layout: { visibility: "none" }, paint: { "circle-radius": 14, "circle-color": c.paper, "circle-opacity": 0.7, "circle-stroke-color": "#2b3340", "circle-stroke-width": 2, "circle-stroke-opacity": 0.8 } });
   map.addLayer({ id: "piers", type: "circle", source: "piers", layout: { visibility: "none" }, paint: { "circle-radius": 9, "circle-color": c.paper, "circle-opacity": 0.7, "circle-stroke-color": MODES.FERRY.color, "circle-stroke-width": 2, "circle-stroke-opacity": 0.8 } });
   map.addLayer({ id: "ind", type: "symbol", source: "ind", layout: { "icon-image": ["concat", "I~", ["get", "type"]], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true,
     "icon-size": byZoom(9, 0.7, 13, 1, 16, 1.3) } });
-  for (const k of ["road", "metro", "pier"]) for (const busy of [0, 1]) addImg(`S~${k}~${busy}`, drawStop(k, busy));
+  for (const k of ["road", "metro", "pier", "airport"]) for (const busy of [0, 1]) addImg(`S~${k}~${busy}`, drawStop(k, busy));
   map.addLayer({ id: "stops-sel", type: "circle", source: "stops", filter: ["==", ["get", "sel"], 1], paint: { "circle-radius": byZoom(10, 10, 15, 16), "circle-color": c.ink, "circle-opacity": 0.16 } });
   map.addLayer({ id: "stops", type: "symbol", source: "stops", layout: {
     "icon-image": ["concat", "S~", ["get", "kind"], "~", ["get", "busy"]], "icon-allow-overlap": true, "icon-ignore-placement": true,
@@ -225,9 +230,13 @@ function addLayers() {
   label("lbl-ind", "ind", null, 11, 24, 0, 1);
   label("lbl-bus", "stops", ["==", ["get", "kind"], "road"], 14, 24, ["-", 0, ["get", "n"]]);
   label("lbl-rail", "stops", ["!=", ["get", "kind"], "road"], 10.5, 24, ["-", 0, ["get", "n"]], 11);
+  map.addLayer({ id: "wish", type: "symbol", source: "wish", layout: { visibility: "none", "icon-image": "W~metro", "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-size": byZoom(10, 0.8, 14, 1.1) } });
+  map.addLayer({ id: "lbl-want", type: "symbol", source: "dpts", layout: { visibility: "none", "icon-image": ["concat", "L~", ["get", "lk"], "~", ["get", "label"]], "icon-anchor": "top", "icon-offset": [0, 10], "icon-padding": 2 } });
+  map.addLayer({ id: "pulse", type: "circle", source: "pulse", paint: { "circle-radius": ["get", "r"], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2.5, "circle-stroke-opacity": ["get", "o"] } });
   map.addLayer({ id: "veh", type: "circle", source: "veh", paint: {
     "circle-radius": byZoom(10, ["*", ["get", "r"], 0.6], 15, ["*", ["get", "r"], 1.3]), "circle-color": ["get", "color"], "circle-stroke-color": c.paper, "circle-stroke-width": 1.4 } });
-  refreshStatic(); refreshBuilt(); refreshBlocks(); refreshRoutes(); refreshStops(); refreshXfer(); refreshDraft(); applyLayers();
+  map.addLayer({ id: "planes", type: "symbol", source: "planes", layout: { "icon-image": "P~plane", "icon-rotate": ["get", "h"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": byZoom(9, 0.7, 13, 1.1) } });
+  refreshStatic(); refreshBuilt(); refreshBlocks(); refreshRoutes(); refreshStops(); refreshXfer(); refreshDraft(); refreshPeople(true); applyLayers();
 }
 const src = (id) => (mapReady && map.getSource(id)) || null;
 const setLayer = (id, prop, val, isLayout) => { if (mapReady && map.getLayer(id)) (isLayout ? map.setLayoutProperty(id, prop, val) : map.setPaintProperty(id, prop, val)); };
@@ -235,7 +244,12 @@ const vis = (id, on) => setLayer(id, "visibility", on ? "visible" : "none", true
 
 // which map layers each tool needs; everything else stays off so the map stays calm
 function applyLayers() {
-  vis("relief", !!tool && tool !== "list");
+  const people = mode === "people";
+  vis("relief", mode === "build" && !!tool && tool !== "list");
+  for (const id of ["desire-case", "desire", "dpts", "dpts-pulse", "lbl-want"]) vis(id, people && (tool === "wants" || tool === "subs"));
+  vis("wish", people && tool === "wants" && w.opt.metroWish);
+  vis("dtint", people && tool === "districts");
+  vis("apsite", tool === "stop" && stopKind === "airport");
   vis("net", fallback || tool === "stop" || tool === "road" || (tool === "line" && MODES[lineMode].stop === "road"));
   vis("piers", (tool === "stop" && stopKind === "pier") || (tool === "line" && lineMode === "FERRY"));
   vis("real", showReal);
@@ -246,19 +260,36 @@ function applyLayers() {
 function refreshStatic() {
   src("net")?.setData(feat({ type: "MultiLineString", coordinates: w.ge.filter((e) => !e.built && !e.dead).map((e) => e.pts) }));
   src("piers")?.setData(fc(w.piers.map((p) => point(p.lon, p.lat))));
-  src("ind")?.setData(fc(w.industries.map((i) => point(i.lon, i.lat, { type: i.type, label: indName(i), lk: "ind" }))));
+  src("apsite")?.setData(point(AIRPORT.lon, AIRPORT.lat));
+  src("ind")?.setData(fc(w.industries.filter((i) => i.active).map((i) => point(i.lon, i.lat, { type: i.type, label: indName(i), lk: "ind" }))));
   src("dist")?.setData(fc(w.districts.map((d) => point(d.lon, d.lat, { label: d.name, lk: "dist", w: d.pop + d.jobs * 3 }))));
   src("real")?.setData(fc(w.real.map(([mode, , poly]) => feat({ type: "LineString", coordinates: decodePolyline(poly) }, { color: MODES[mode]?.color || "#0B5BA8" }))));
 }
 function refreshBuilt() { src("built")?.setData(feat({ type: "MultiLineString", coordinates: w.ge.filter((e) => e.built && !e.dead).map((e) => e.pts) })); }
-function refreshBlocks() {
-  const f = [], dx = 120 / (Math.cos(38.4 * Math.PI / 180) * 111320);
+const MX = Math.cos(38.4 * Math.PI / 180) * 111320, MY = 110540;
+function seeded(n) { let v = (n * 2654435761) >>> 0; return () => (v = (v * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function refreshBlocks() { // every neighbourhood block becomes roofs: count and size follow how many people live and work there
+  const f = [];
   for (const b of w.blocks) {
-    const ht = tierOf(b.pop, HOME_TIERS), jt = tierOf(b.jobs, JOB_TIERS), both = ht && jt, served = b.stop >= 0 ? 1 : 0;
-    if (ht) f.push(point(b.lon - (both ? dx : 0), b.lat, { k: "h", tier: ht, v: b.pop, served }));
-    if (jt) f.push(point(b.lon + (both ? dx : 0), b.lat, { k: "j", tier: jt, v: b.jobs * 2.2, served }));
+    const r = seeded(b.id + 1), s = b.stop >= 0 ? 1 : 0;
+    const nH = Math.min(24, Math.round(b.pop / 190)), nJ = Math.min(14, Math.round(b.jobs / 150)), n = nH + nJ; if (!n) continue;
+    const apt = Math.max(0, Math.min(0.93, (b.pop - 450) / 2100)), dens = Math.min(1, b.pop / 4200), work = Math.min(1, b.jobs / 1600);
+    const side = Math.ceil(Math.sqrt(n)), cell = 470 / side, order = [...Array(n).keys()].sort(() => r() - 0.5);
+    const poly = (k, cx, cy, wd, ht, rot) => { const c = Math.cos(rot), sn = Math.sin(rot);
+      const pts = [[-wd / 2, -ht / 2], [wd / 2, -ht / 2], [wd / 2, ht / 2], [-wd / 2, ht / 2]].map(([x, y]) => [b.lon + (cx + x * c - y * sn) / MX, b.lat + (cy + x * sn + y * c) / MY]);
+      f.push(feat({ type: "Polygon", coordinates: [[...pts, pts[0]]] }, { k, s })); };
+    for (let i = 0; i < n; i++) {
+      const g = order[i], cx = -235 + ((g % side) + 0.5 + (r() - 0.5) * 0.5) * cell, cy = -235 + (Math.floor(g / side) + 0.5 + (r() - 0.5) * 0.5) * cell, rot = (r() - 0.5) * 0.5;
+      if (i >= nH) { const sz = (38 + 70 * work + r() * 18) * 2; poly("job", cx, cy, sz, sz * (0.65 + r() * 0.3), rot); if (sz > 110) poly("ac", cx - sz * 0.15, cy + sz * 0.1, sz * 0.18, sz * 0.14, rot); }
+      else if (r() < apt) { // a block of flats: bigger where the neighbourhood is denser, with solar water heaters on the roof
+        const sz = (34 + 62 * dens + r() * 14) * 2.1, h = sz * (0.5 + r() * 0.25); poly("apt", cx, cy, sz, h, rot);
+        if (sz > 95) for (let k = 0; k < (sz > 140 ? 3 : 2); k++) poly("sol", cx - sz * 0.3 + k * sz * 0.26, cy - h * 0.12, sz * 0.16, h * 0.22, rot);
+      } else { // a house with a tiled roof: two halves either side of the ridge
+        const wd = (20 + r() * 9) * 2.1, ht = wd * 0.72; poly("hA", cx, cy - ht / 4, wd, ht / 2, rot); poly("hB", cx, cy + ht / 4, wd, ht / 2, rot);
+      }
+    }
   }
-  src("blocks")?.setData(fc(f));
+  src("roofs")?.setData(fc(f));
 }
 function refreshCatch() {
   const s = sel?.t === "stop" && !w.stops[sel.id].dead ? w.stops[sel.id] : null;
@@ -280,6 +311,48 @@ function refreshXfer() { // dotted links between stops of different kinds that p
     if (o.kind !== s.kind && s.id < o.id) seen.push(feat({ type: "LineString", coordinates: [[s.lon, s.lat], [o.lon, o.lat]] })); }
   src("xfer")?.setData(fc(seen));
 }
+function arc(a, b, bend = 0.18) { // a gentle curve between two places, so lines that share an end don't overlap
+  const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, mx = (a[0] + b[0]) / 2 - dy * bend / MX, my = (a[1] + b[1]) / 2 + dx * bend / MY, out = [];
+  for (let i = 0; i <= 28; i++) { const u = i / 28, v = 1 - u; out.push([v * v * a[0] + 2 * u * v * mx + u * u * b[0], v * v * a[1] + 2 * u * v * my + u * u * b[1]]); }
+  return out;
+}
+let wantSel = null;
+function wantList() { return w.needs(10).map((n, i) => ({ id: "n" + n.a.id + "-" + n.b.id, a: n.a, b: n.b, n: n.perHour })); }
+function refreshPeople(force) {
+  if (!mapReady || (mode !== "people" && !force)) return;
+  const lines = [], pts = [], put = (o, color) => pts.push(point(o.lon, o.lat, { color, label: o.label, lk: "want" }));
+  if (tool === "wants") {
+    for (const x of wantList()) {
+      const on = !wantSel || wantSel === x.id;
+      lines.push(feat({ type: "LineString", coordinates: arc([x.a.lon, x.a.lat], [x.b.lon, x.b.lat]) }, { w: Math.max(2.5, Math.min(10, 2 + x.n / 12)), color: WANT, dim: on ? 0 : 1, id: x.id }));
+      if (on && (wantSel || x.n > 15)) { put({ ...x.a, label: x.a.name }, WANT); put({ ...x.b, label: x.b.name }, WANT); }
+    }
+  } else if (tool === "subs") {
+    for (const x of w.subs) { const [a, b] = subEnds(x), col = x.won ? "#2e7d4f" : "#b8860b";
+      lines.push(feat({ type: "LineString", coordinates: arc(a, b, 0.22) }, { w: 4, color: col, dim: 0, id: "s" + x.id })); pts.push(point(a[0], a[1], { color: col, label: "", lk: "want" }), point(b[0], b[1], { color: col, label: "", lk: "want" })); }
+  }
+  src("desire")?.setData(fc(lines)); src("dpts")?.setData(fc(pts.map((q) => (q.properties.label ? q : { ...q, properties: { ...q.properties, label: " " } }))));
+  src("wish")?.setData(fc(w.districts.filter((d) => d.wants && !w.metroOK(d)).map((d) => point(d.lon, d.lat, { id: d.id }))));
+  if (tool === "districts") {
+    const hw = 250 / MX, hh = 250 / MY;
+    src("dtint")?.setData(fc(w.blocks.map((b) => feat({ type: "Polygon", coordinates: [[[b.lon - hw, b.lat - hh], [b.lon + hw, b.lat - hh], [b.lon + hw, b.lat + hh], [b.lon - hw, b.lat + hh], [b.lon - hw, b.lat - hh]]] }, { rep: w.districts[b.d].rep }))));
+  }
+}
+// small animations on the map: flowing demand lines, pulsing ends, rings where the city grows
+const DASH = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0], [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]];
+let dashStep = -1, rings = [];
+function animateMap(now) {
+  if (!mapReady) return;
+  if (mode === "people" && (tool === "wants" || tool === "subs") && motion()) {
+    const st = Math.floor(now / 55) % DASH.length; if (st !== dashStep) { dashStep = st; setLayer("desire", "line-dasharray", DASH[st]); }
+    const ph = (now % 1500) / 1500; setLayer("dpts-pulse", "circle-radius", 7 + 14 * ph); setLayer("dpts-pulse", "circle-stroke-opacity", 0.6 * (1 - ph));
+  }
+  if (rings.length) {
+    rings = rings.filter((g) => now - g.t0 < 1600);
+    src("pulse")?.setData(fc(rings.map((g) => { const u = (now - g.t0) / 1600; return point(g.lon, g.lat, { r: 6 + 46 * Math.sqrt(u), o: 0.8 * (1 - u), color: g.color }); })));
+  }
+}
+function ring(lon, lat, color) { if (motion()) rings.push({ lon, lat, color, t0: performance.now() }); }
 function refreshDraft() {
   let line = emptyFC(), pts = [];
   if (tool === "line") { const color = MODES[lineMode].color;
@@ -297,6 +370,7 @@ function refreshVehicles(now) {
   for (const r of w.routes.values()) { const rad = r.mode === "BUS" || r.mode === "TRUCK" ? 4 : 6;
     for (const v of r.vehicles) { const p = w.pointAt(r, v.pos); feats.push(point(p[0], p[1], { color: r.m.color, r: rad })); } }
   s.setData(fc(feats));
+  src("planes")?.setData(fc(w.planes.map((p) => w.planeAt(p)).filter(Boolean).map(([lon, lat, h]) => point(lon, lat, { h }))));
 }
 function padding() {
   const sh = $("sheet"), open = !sh.hidden;
@@ -334,8 +408,15 @@ function onMapClick(e) {
     let s = stop && stop.kind === m.stop ? stop : nearest(w.liveStops.filter((x) => x.kind === m.stop), e.point, 22);
     if (!s) return err(m.stop === "metro" ? "metroTap" : m.stop === "pier" ? "pierTap" : "busTap");
     addToDraft(s.id);
+  } else if (mode === "people" && tool === "districts") {
+    const d = w.districtAt(at[0], at[1]); sel = { t: "district", id: d.id }; ring(d.lon, d.lat, THEME[theme].ink); return redraw();
+  } else if (mode === "people" && tool === "wants") {
+    const hit = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ["desire"] });
+    if (hit.length) { wantSel = hit[0].properties.id; refreshPeople(); return renderSheet(); }
+    const d = nearest(w.districts.filter((x) => x.wants && !w.metroOK(x)), e.point, 24); if (d) { sel = { t: "district", id: d.id }; tool = "districts"; return redraw(); }
+    if (wantSel) { wantSel = null; refreshPeople(); renderSheet(); }
   } else {
-    if (stop) { sel = { t: "stop", id: stop.id }; tool = null; return redraw(); }
+    if (stop) { sel = { t: "stop", id: stop.id }; if (mode === "build") tool = null; return redraw(); }
     const ind = nearest(w.industries, e.point, 20); if (ind) { sel = { t: "ind", id: ind.id }; return redraw(); }
     const hit = map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ["routes"] });
     if (hit.length) { tool = "list"; sel = { t: "route", id: hit[0].properties.id }; openRoute = sel.id; return redraw(); }
@@ -349,15 +430,42 @@ function addToDraft(id) {
   refreshDraft(); renderSheet();
 }
 function resetDraft() { draft = []; draftPlan = null; roadA = roadB = null; refreshDraft(); }
+const TOOL_ICON = {
+  stop: '<path d="M9 22V3"/><rect x="9" y="3" width="10" height="8" rx="1.5"/><path d="M6 22h6"/>',
+  line: '<circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7.2 16.8C11 15 9.5 9 16.8 7.2"/>',
+  road: '<path d="M6 22 9.5 2M18 22 14.5 2"/><path d="M12 4v3M12 11v3M12 18v3"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.5M4 12h.5M4 18h.5" stroke-width="3"/>',
+  wants: '<circle cx="5" cy="17" r="2.4"/><circle cx="19" cy="7" r="2.4"/><path d="M7 15.5c3-6 7-8 10-7.5" stroke-dasharray="2.2 2.6"/>',
+  districts: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  subs: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.5 10a2.5 2 0 0 1 2.5-2h.6a2.2 2 0 0 1 0 4h-1.2a2.2 2 0 0 0 0 4h.6a2.5 2 0 0 0 2.5-2"/>',
+};
+const MODE_ICON = {
+  build: '<path d="M14 4l6 6-3 3-6-6z"/><path d="M11 7l-8 8a2 2 0 0 0 3 3l8-8"/>',
+  people: '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.6-4 3-6 5.5-6s4.9 2 5.5 6M14 20c.4-3 1.6-4.6 3-4.6s3.1 1.6 3.5 4.6"/>',
+};
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+function renderTools(animate) {
+  $("b-mode").innerHTML = `${svg(MODE_ICON[mode])}<span>${t(mode === "build" ? "modeBuild" : "modePeople")}</span>`;
+  $("b-mode").setAttribute("aria-label", t(mode === "build" ? "toPeople" : "toBuild"));
+  const ts = $("toolset"); ts.innerHTML = TOOLS[mode].map((k) => `<button data-tool="${k}" class="${tool === k ? "on" : ""}">${svg(TOOL_ICON[k])}<span>${t("t_" + k)}</span></button>`).join("");
+  if (animate && motion()) { ts.classList.remove("swap", "swap-back"); void ts.offsetWidth; ts.classList.add(mode === "people" ? "swap" : "swap-back"); }
+}
+function setMode(m) {
+  mode = m; sel = null; openRoute = null; wantSel = null; resetDraft(); lastStop = null;
+  tool = m === "people" ? "wants" : null; renderTools(true); refreshPeople(true); redraw();
+}
+$("b-mode").onclick = () => setMode(mode === "build" ? "people" : "build");
+$("toolset").addEventListener("click", (e) => { const b = e.target.closest("[data-tool]"); if (b) setTool(b.dataset.tool); });
+$("readout").onclick = () => { if (!started) return; tool = tool === "company" ? null : "company"; sel = null; coAt = 0; redraw(); };
 function setTool(next) {
-  tool = tool === next ? null : next; resetDraft(); lastStop = null;
+  tool = tool === next ? null : next; resetDraft(); lastStop = null; wantSel = null; if (tool === "districts" || tool === "wants" || tool === "subs") refreshPeople(true);
   if (tool !== "list") openRoute = null;
-  if (tool === "line" || tool === "road") sel = null;
+  if (tool === "line" || tool === "road" || tool === "wants" || tool === "subs" || tool === "districts") sel = null;
   if (tool === "list" && sel?.t !== "route") sel = null;
   redraw(); $("sheet").scrollTop = 0;
 }
 function redraw() {
-  document.querySelectorAll("#tools button").forEach((b) => b.classList.toggle("on", b.dataset.tool === tool));
+  document.querySelectorAll("#toolset button").forEach((b) => b.classList.toggle("on", b.dataset.tool === tool));
   applyLayers(); refreshRoutes(); refreshStops(); refreshDraft(); renderSheet();
 }
 function changed(stopsChanged) { // something was built or removed
@@ -372,16 +480,16 @@ const head = (title, sub) => `<div class="head"><h2>${title}${sub ? `<small>${su
 const canPay = (c) => w.free || w.money >= c;
 
 function signature() {
-  return [lang, terrainState, coTab, tool, sel?.t, sel?.id, openRoute, stopKind, lineMode, heat, draft.join("."), roadA, roadB, lastStop, w.routes.size, w.liveStops.length, w.free,
+  return [lang, terrainState, mode, wantSel, tool, sel?.t, sel?.id, openRoute, stopKind, lineMode, heat, draft.join("."), roadA, roadB, lastStop, w.routes.size, w.liveStops.length, w.free,
     sel?.t === "stop" ? [...(w.stops[sel.id]?.routes || [])].join(".") : ""].join("|");
 }
 function renderSheet() {
   sheetSig = signature(); const sh = $("sheet"); let h = "";
   if (tool === "stop") {
-    const kinds = [["road", "kRoad"], ["metro", "kMetro"], ["pier", "kPier"]];
+    const kinds = [["road", "kRoad"], ["metro", "kMetro"], ["pier", "kPier"], ["airport", "kAirport"]];
     h = `<div class="seg">${kinds.map(([k, key]) => `<button data-kind="${k}" class="${k === stopKind ? "on" : ""}">${t(key)}<small>${lira(STOPS[k].cost)}</small></button>`).join("")}</div>`;
     const s = lastStop != null && !w.stops[lastStop].dead ? w.stops[lastStop] : null;
-    h += s ? `<p class="big">${esc(t("lastStop", { name: s.name, p: num(s.pop), j: num(s.jobs) }))}</p>` : `<p class="quiet">${t(stopKind === "road" ? "hRoad" : stopKind === "metro" ? "hMetro" : "hPier")}</p>`;
+    h += s ? `<p class="big">${esc(t("lastStop", { name: s.name, p: num(s.pop), j: num(s.jobs) }))}</p>` : `<p class="quiet">${t({ road: "hRoad", metro: "hMetro", pier: "hPier", airport: "hAirport" }[stopKind])}</p>`;
   } else if (tool === "line") {
     h = `<div class="seg modes">${Object.keys(MODES).map((m) => `<button data-mode="${m}" class="${m === lineMode ? "on" : ""}" style="--mc:${MODES[m].color}">${t(m)}</button>`).join("")}</div>`;
     const m = MODES[lineMode];
@@ -401,14 +509,23 @@ function renderSheet() {
     else { const p = w.roadPlan(roadA, roadB);
       h = `<p class="big">${t("roadLen", { km: km(p.len) })}${p.sea > 50 ? `, ${t("bridge", { km: km(p.sea) })}` : ""}</p><div class="acts"><button class="primary" data-act="road-ok"${canPay(p.cost) ? "" : " disabled"}>${t("buildRoad", { c: lira(p.cost) })}</button><button class="plain" data-act="cancel">${t("cancel")}</button></div>`; }
   } else if (tool === "company") {
-    h = `<div class="seg">${["fin", "subs"].map((k) => `<button data-co="${k}" class="${k === coTab ? "on" : ""}">${t(k)}</button>`).join("")}</div><div id="co"></div>`;
+    h = head(t("tCompany")) + `<div id="co"></div>`;
+  } else if (tool === "wants" && !sel) {
+    h = wantsHtml();
+  } else if (tool === "subs" && !sel) {
+    h = head(t("t_subs")) + `<div id="co"></div>`;
+  } else if (sel?.t === "district") {
+    h = districtHtml(w.districts[sel.id]);
+  } else if (tool === "districts") {
+    h = `<p class="big">${t("districtsHint")}</p>` + (w.opt.reputation ? "" : `<p class="quiet">${t("repOff")}</p>`);
   } else if (tool === "list") {
     h = head(t("myLines")) + `<p class="quiet" id="summary"></p>`;
     h += w.routes.size ? [...w.routes.values()].map(routeRow).join("") : `<p class="quiet">${t("noLines")}</p>`;
-    h += `<h3>${t("demand")}</h3><div id="demand"></div>`;
   } else if (sel?.t === "stop" && !w.stops[sel.id].dead) {
     const s = w.stops[sel.id], routes = [...s.routes].map((id) => w.routes.get(id));
-    h = head(esc(s.name), kindName(s.kind)) + `<p class="big" id="s-wait"></p><p class="quiet">${t("catch", { p: num(s.pop), j: num(s.jobs) })}</p><p class="quiet" id="s-cargo"></p>`;
+    h = head(esc(s.name), kindName(s.kind)) + `<p class="big" id="s-wait"></p>` + (w.opt.ratings ? `<div class="meter"><span>${t("rating")}</span><div class="track"><i id="s-rate"></i></div><b id="s-ratev"></b></div><p class="quiet" id="s-ratewhy"></p>` : "")
+      + `<p class="quiet">${t("catch", { p: num(s.pop), j: num(s.jobs) })}</p><p class="quiet" id="s-cargo"></p>`;
+    if (s.kind === "airport") h += airportHtml();
     h += routes.length ? `<div class="lines" style="margin:10px 0 4px">${routes.map((r) => `<button data-goto="${r.id}">${plate(r)}</button>`).join("")}</div>` : `<p class="quiet">${t("noLine")}</p>`;
     const xs = s.walk.map((v) => ({ o: w.stops[v.to], min: Math.round(v.cost) })).sort((a, b) => (a.o.kind === s.kind) - (b.o.kind === s.kind) || a.min - b.min).slice(0, 5);
     h += `<h3>${t("xfer")}</h3>` + (xs.length ? xs.map(({ o, min }) => `<div class="row" data-stop="${o.id}"><div class="what"><b>${esc(o.name)}</b><span>${kindName(o.kind)}, ${t("walkMin", { n: min })}</span></div></div>`).join("") : `<p class="quiet">${t("noXfer")}</p>`);
@@ -421,10 +538,45 @@ function renderSheet() {
       + (sp.guests ? `<p class="quiet">${t("iHotel")}</p>` : "")
       + `<p class="quiet">${i.stop >= 0 ? t("iStop", { s: esc(w.stops[i.stop].name) }) : t("iNoStop")}</p><p class="quiet" id="i-stock"></p>`;
   }
-  sh.hidden = !h; sh.innerHTML = h; demandAt = 0;
+  const wasHidden = sh.hidden; sh.hidden = !h; sh.innerHTML = h; demandAt = 0;
+  if (h && wasHidden && motion()) { sh.classList.remove("enter"); void sh.offsetWidth; sh.classList.add("enter"); }
   document.documentElement.style.setProperty("--sheet-h", sh.hidden ? "0px" : sh.offsetHeight + "px");
   $("map").style.setProperty("--map-bottom", wide() ? "0px" : (61 + (sh.hidden ? 0 : sh.offsetHeight)) + "px");
   refreshSheetStats(performance.now());
+}
+function bar(v, lo, hi) { return Math.max(2, Math.min(100, ((v - lo) / (hi - lo)) * 100)); }
+function wantsHtml() {
+  const list = wantList(); let h = head(t("wantsH")) + `<p class="quiet">${t("wantsHelp")}</p>`;
+  if (!list.length) h += `<p class="quiet">${t("noWants")}</p>`;
+  h += list.map((x) => `<div class="row wrap${wantSel === x.id ? " sel" : ""}" data-want="${x.id}"><i class="dot" style="background:${WANT}"></i><div class="what"><b>${esc(x.a.name)} – ${esc(x.b.name)}</b><span>${t("demandRow", { n: num(x.n) })}</span></div></div>
+    ${wantSel === x.id ? `<div class="acts more"><button class="primary" data-act="connect" data-a="${x.a.id}" data-b="${x.b.id}">${t("connect")}</button></div>` : ""}`).join("");
+  const wish = w.districts.filter((d) => d.wants && !w.metroOK(d));
+  if (w.opt.metroWish && wish.length) h += `<h3>${t("metroWantsH")}</h3><p class="quiet">${t("metroWantsHelp")}</p>` + wish.map((d) => `<div class="row" data-dist="${d.id}"><i class="dot" style="background:${MODES.METRO.color}"></i><div class="what"><b>${esc(d.name)}</b><span>${t("rep_" + repBand(d.rep))}</span></div></div>`).join("");
+  return h;
+}
+function districtHtml(d) {
+  const cov = d.blocks.filter((b) => b.stop >= 0).reduce((a, b) => a + b.pop, 0) / (d.pop || 1), band = repBand(d.rep);
+  let h = head(esc(d.name), t("district"));
+  h += `<div class="meter"><span>${t("repH")}</span><div class="track rep"><i style="width:${bar(d.rep, -1000, 1000)}%"></i></div><b>${t("rep_" + band)}</b></div>`;
+  if (!w.opt.reputation) h += `<p class="quiet">${t("repOff")}</p>`;
+  h += `<p>${t("dPop", { p: num(d.pop), j: num(d.jobs) })} ${t("dCover", { c: Math.round(cov * 100) })}</p>`;
+  if (d.grew > 1) h += `<p class="pos">${t("dGrew", { n: num(d.grew) })}</p>`;
+  if (d.wants && w.opt.metroWish) h += `<p class="${w.metroOK(d) ? "pos" : "neg"}">${t(w.metroOK(d) ? "dHasMetro" : "dWantsMetro")}</p>`;
+  const why = Object.entries(d.why).filter(([, v]) => Math.abs(v) >= 1).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  if (w.opt.reputation) h += `<h3>${t("whyH")}</h3>` + (why.length ? `<table class="book why"><tbody>${why.map(([k, v]) => `<tr><th>${t("why_" + k)}</th><td class="${v < 0 ? "neg" : "pos"}">${v > 0 ? "+" : "−"}${num(Math.abs(v))}</td></tr>`).join("")}</tbody></table>` : `<p class="quiet">${t("whyNone")}</p>`);
+  if (w.opt.reputation) {
+    h += `<h3>${t("adsH")}</h3><p class="quiet">${t("adsHelp")}</p><div class="seg">${Object.entries(ADS).map(([k, a]) => `<button data-ad="${k}"${canPay(a.cost) ? "" : " disabled"}>${t("ad_" + k)}<small>${lira(a.cost)}</small></button>`).join("")}</div>`;
+    if (d.rep < CFG.repBuild + 300) h += `<p class="quiet">${t("repLowNote", { b: t("rep_" + repBand(CFG.repBuild)) })}</p>`;
+  }
+  if (d.wants && w.opt.metroWish && !w.metroOK(d)) h += `<div class="acts"><button class="primary" data-act="build-metro" data-d="${d.id}">${t("buildMetro")}</button></div>`;
+  return h;
+}
+function airportHtml() {
+  let h = `<h3>${t("flightsH")}</h3><p class="quiet">${t("flightsHelp")}</p><p id="ap-lounge" class="big"></p>`;
+  return h + CITIES.map((c) => { const n = w.planes.filter((p) => p.city === c.id).length, last = w.airLast[c.id];
+    return `<div class="row" data-city="${c.id}"><div class="what"><b>${t("city_" + c.id)}</b><span>${num(c.km)} km${last ? ", " + t("lastFlight", { o: num(last.out || 0), i: num(last.in || 0) }) : ""}</span></div>
+      <div class="count"><button data-act="plane-rem" aria-label="−"${n ? "" : " disabled"}>−</button><b>${n}</b><button data-act="plane-add" aria-label="+"${canPay(PLANE.price) ? "" : " disabled"}>+</button></div></div>`; }).join("")
+    + `<p class="quiet">${t("planeCost", { c: lira(PLANE.price) })}</p>`;
 }
 function profitText(r) {
   const p = w.lineProfit(r), cls = p.net < 0 ? "neg" : "pos";
@@ -478,6 +630,10 @@ function refreshSheetStats(now) {
   if ($("summary")) $("summary").textContent = t("summary", { p: num(w.delivered), c: (w.covered * 100).toFixed(w.covered < 0.1 ? 1 : 0) });
   if ($("s-wait")) {
     const s = w.stops[sel.id]; $("s-wait").textContent = s.waitN ? t("waiting", { n: num(s.waitN) }) : t("nobody");
+    if ($("s-rate")) { const pc = Math.round(s.rating * 100); $("s-rate").style.width = Math.max(2, pc) + "%"; $("s-rate").className = pc < 40 ? "low" : pc < 65 ? "mid" : "";
+      $("s-ratev").textContent = "%" + pc; const since = w.t - s.lastVisit;
+      $("s-ratewhy").textContent = (since > 1e8 ? t("ratingNever") : t("ratingWhy", { m: num(since) })) + (pc < 50 ? " " + t("ratingLow") : ""); }
+    if ($("ap-lounge")) $("ap-lounge").textContent = t("lounge", { n: num(w.lounge) });
     const have = Object.entries(s.cargo).filter(([, n]) => n >= 1).map(([c, n]) => `${num(n)} ${t("c_" + c)}`);
     $("s-cargo").textContent = [have.length ? t("store", { x: have.join(", ") }) : "", s.accepts.size ? t("accepts", { x: cargoList([...s.accepts]) }) : ""].filter(Boolean).join(" ");
     const c = new Map(); for (const g of s.wait) c.set(g.dest, (c.get(g.dest) || 0) + 1);
@@ -487,11 +643,7 @@ function refreshSheetStats(now) {
   if ($("i-stock")) { const i = w.industries[sel.id], sp = INDUSTRY[i.type];
     $("i-stock").textContent = [sp.out && i.lastMade ? t("iLastDay", { n: num(i.lastMade), p: Math.round(100 * Math.min(1, i.lastTaken / i.lastMade)) }) : "",
       sp.in && sp.out ? t("iStock", { n: num(i.stock) }) : ""].filter(Boolean).join(" "); }
-  if ($("co") && now - coAt > 900) { coAt = now; $("co").innerHTML = coTab === "fin" ? financeHtml() : subsHtml(); }
-  if ($("demand") && now - demandAt > 3000) {
-    demandAt = now; const list = w.needs(6);
-    $("demand").innerHTML = list.length ? list.map((n) => `<div class="row" data-need="${n.a.id},${n.b.id}"><div class="what"><b>${esc(n.a.name)} – ${esc(n.b.name)}</b><span>${t("demandRow", { n: num(n.perHour) })}</span></div></div>`).join("") : `<p class="quiet">${t("noDemand")}</p>`;
-  }
+  if ($("co") && now - coAt > 900) { coAt = now; $("co").innerHTML = tool === "subs" ? subsHtml() : financeHtml(); }
 }
 $("sheet").addEventListener("click", (e) => {
   const q = (s) => e.target.closest(s), act = q("[data-act]")?.dataset.act;
@@ -501,12 +653,22 @@ $("sheet").addEventListener("click", (e) => {
   if (q("[data-goto]")) { tool = "list"; sel = { t: "route", id: +q("[data-goto]").dataset.goto }; openRoute = sel.id; redraw(); return fit(w.routes.get(sel.id).coords); }
   if (q("[data-need]")) { const [a, b] = q("[data-need]").dataset.need.split(",").map((i) => w.districts[+i]); return fit([[a.lon, a.lat], [b.lon, b.lat]], 13.5); }
   if (q("[data-ind]")) { sel = { t: "ind", id: +q("[data-ind]").dataset.ind }; return redraw(); }
-  if (q("[data-co]")) { coTab = q("[data-co]").dataset.co; coAt = 0; return renderSheet(); }
+  if (q("[data-want]")) { const id = q("[data-want]").dataset.want, x = wantList().find((o) => o.id === id); wantSel = wantSel === id ? null : id; refreshPeople(); renderSheet();
+    if (x && wantSel) { fit([[x.a.lon, x.a.lat], [x.b.lon, x.b.lat]], 13.5); ring(x.a.lon, x.a.lat, WANT); ring(x.b.lon, x.b.lat, WANT); } return; }
+  if (act === "connect") { const a = w.districts[+q("[data-act]").dataset.a], b = w.districts[+q("[data-act]").dataset.b];
+    setMode("build"); tool = "line"; renderTools(false); redraw(); fit([[a.lon, a.lat], [b.lon, b.lat]], 14); ring(a.lon, a.lat, WANT); ring(b.lon, b.lat, WANT); return toast(t("connectHint")); }
+  if (q("[data-dist]")) { const d = w.districts[+q("[data-dist]").dataset.dist]; sel = { t: "district", id: d.id }; redraw(); return mapReady && map.easeTo({ center: [d.lon, d.lat], zoom: Math.max(map.getZoom(), 13), duration: 500 }); }
+  if (q("[data-ad]")) { const d = w.districts[sel.id]; if (!w.advertise(d.id, q("[data-ad]").dataset.ad)) return err("money"); ring(d.lon, d.lat, "#2e9e5b"); refreshPeople(); renderSheet(); return save(); }
+  if (act === "build-metro") { const d = w.districts[+q("[data-act]").dataset.d]; setMode("build"); tool = "stop"; stopKind = "metro"; renderTools(false); redraw();
+    return mapReady && map.easeTo({ center: [d.lon, d.lat], zoom: 14, duration: 500 }); }
+  if (act === "plane-add" || act === "plane-rem") { const c = q("[data-city]").dataset.city; if (act === "plane-add" ? !w.addPlane(c) : !w.removePlane(c)) return err(act === "plane-add" ? "money" : "planeBusy"); renderSheet(); return save(); }
   if (act === "borrow") { w.borrow(); coAt = 0; refreshHud(); save(); return refreshSheetStats(performance.now()); }
   if (act === "repay") { w.repay(); coAt = 0; refreshHud(); save(); return refreshSheetStats(performance.now()); }
   if (q("[data-sub]")) { const x = w.subs.find((o) => o.id === +q("[data-sub]").dataset.sub); return x && fit(subEnds(x), 13); }
   if (q("[data-golist]")) { const id = +q("[data-golist]").dataset.golist; tool = "list"; sel = { t: "route", id }; openRoute = id; redraw(); return fit(w.routes.get(id).coords); }
-  if (act === "shut") { if (tool === "list") tool = null; sel = null; openRoute = null; return redraw(); }
+  if (act === "shut") { // close a selection first; otherwise close the tool's panel
+    if (sel) sel = null; else tool = null;
+    openRoute = null; wantSel = null; refreshPeople(); return redraw(); }
   if (act === "cancel") { resetDraft(); return renderSheet(); }
   if (act === "undo") { draft.pop(); draftPlan = draft.length > 1 ? w.routePlan(lineMode, draft) : null; refreshDraft(); return renderSheet(); }
   if (act === "road-ok") { const r = w.buildRoad(roadA, roadB); if (r.err) return err(r.err); toast(t("tRoadOk")); resetDraft(); return changed(false); }
@@ -525,20 +687,31 @@ $("sheet").addEventListener("click", (e) => {
   if (openRoute === id) { openRoute = null; sel = null; return redraw(); }
   openRoute = id; sel = { t: "route", id }; redraw(); fit(w.routes.get(id).coords);
 });
-document.querySelectorAll("#tools button").forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
 
 // ------------------------------------------------------------------ top bar, toast, screens
 function refreshHud() {
-  $("cash").textContent = w.free ? "∞" : lira(w.money); $("cash").classList.toggle("neg", !w.free && w.money < 0);
+  if (cashShown === null || !motion()) cashShown = w.money;
+  $("cash").textContent = w.free ? "∞" : lira(cashShown); $("cash").classList.toggle("neg", !w.free && w.money < 0);
   const [h, m] = w.clock; $("when").textContent = t("day", { d: w.day, h: String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") });
 }
 function refreshClock() {
   $("b-play").innerHTML = running ? ICON.pause : ICON.play; $("b-play").setAttribute("aria-label", t(running ? "pause" : "play"));
   $("b-speed").textContent = SPEEDS[speedIdx] + "×";
 }
+function tickCash() { // the cash figure rolls towards the real amount, and big changes flash a small chip under it
+  if (!w || w.free) return;
+  if (cashShown === null) cashShown = w.money;
+  const d = w.money - cashShown; if (Math.abs(d) < 1) return;
+  cashShown = motion() ? cashShown + d * 0.18 : w.money; $("cash").textContent = lira(cashShown);
+}
+function cashDelta() {
+  if (cashSeen === null) { cashSeen = w.money; return; }
+  const d = w.money - cashSeen; cashSeen = w.money; if (Math.abs(d) < 20000 || w.free) return;
+  const el = $("delta"); el.textContent = (d > 0 ? "+" : "−") + lira(Math.abs(d)).slice(0); el.className = d > 0 ? "up" : "down"; void el.offsetWidth; el.classList.add("show");
+}
 let toastTimer = 0;
 function toast(text, warn = false) {
-  const el = $("toast"); el.textContent = text; el.classList.toggle("warn", warn); el.hidden = false;
+  const el = $("toast"); el.textContent = text; el.classList.toggle("warn", warn); el.hidden = false; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), warn ? 3500 : 2200);
 }
 $("b-play").onclick = () => { running = !running; refreshClock(); };
@@ -552,11 +725,20 @@ function begin(saved) {
 }
 $("b-new").onclick = () => { store.del("izh-save"); begin(null); };
 $("b-cont").onclick = () => begin(readSave());
-$("b-menu").onclick = () => { running = false; refreshClock(); screen("s-menu", true); };
+$("b-menu").onclick = () => { running = false; refreshClock(); renderOpts(); screen("s-menu", true); };
 $("b-menu-x").onclick = () => { screen("s-menu", false); running = true; refreshClock(); };
 $("b-restart").onclick = () => { store.del("izh-save"); begin(null); };
 $("b-free").onclick = () => { w.free = !w.free; applyTexts(); save(); };
 $("b-real").onclick = () => { showReal = !showReal; applyLayers(); applyTexts(); };
+const OPTS = ["economy", "ratings", "reputation", "metroWish", "growth", "industryChange", "subsidies", "terrain", "upkeep"];
+function renderOpts() {
+  $("opts").innerHTML = `<h3>${t("settingsH")}</h3>` + OPTS.map((k) => `<button class="setting" data-opt="${k}">${t("opt_" + k)}<span>${k === "economy" ? t("eco_" + w.opt.economy) : t(w.opt[k] ? "on" : "off")}</span></button>`).join("") + `<p class="quiet" style="margin-top:8px">${t("optNote")}</p>`;
+}
+$("opts").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-opt]"); if (!b) return; const k = b.dataset.opt;
+  if (k === "economy") { const L = ["easy", "normal", "hard"]; w.opt.economy = L[(L.indexOf(w.opt.economy) + 1) % 3]; } else w.opt[k] = !w.opt[k];
+  optPref = { ...w.opt }; store.set("izh-opt", JSON.stringify(optPref)); w.dirty = true; renderOpts(); applyLayers(); save();
+});
 document.querySelectorAll(".b-lang").forEach((b) => (b.onclick = () => { lang = lang === "tr" ? "en" : "tr"; store.set("izh-lang", lang); applyTexts(); }));
 $("b-theme").onclick = () => {
   theme = theme === "light" ? "dark" : "light"; store.set("izh-theme", theme); applyTheme(); applyTexts();
@@ -573,9 +755,9 @@ addEventListener("resize", () => { if (w) renderSheet(); });
 
 // ------------------------------------------------------------------ game loop
 function newWorld(saved) {
-  w = new World(data); if (saved) { w.restore(saved); w.free = !!saved.free; }
+  w = new World(data); w.opt = { ...optPref }; if (saved) { w.restore(saved); w.free = !!saved.free; }
   if (terrainFn) w.setTerrain(terrainFn);
-  sel = null; tool = null; openRoute = null; lastStop = null; resetDraft();
+  sel = null; tool = null; openRoute = null; lastStop = null; mode = "build"; wantSel = null; cashShown = null; cashSeen = null; resetDraft(); renderTools(false);
   w.step(0.001);
   if (mapReady) { refreshBuilt(); refreshBlocks(); refreshRoutes(); refreshStops(); refreshXfer(); }
   redraw(); applyTexts();
@@ -584,13 +766,20 @@ let prev = 0, slow = 0, saveAt = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - prev) / 1000 || 0); prev = now;
   if (running && started && !document.hidden) w.step(dt * SPEEDS[speedIdx] * GAME_MIN_PER_SEC);
-  refreshVehicles(now);
+  refreshVehicles(now); animateMap(now); tickCash();
   if (now - slow > 500) {
-    slow = now; refreshHud(); refreshStops();
+    slow = now; refreshHud(); refreshStops(); cashDelta();
+    if (mode === "people" && now - peopleAt > 2500) { peopleAt = now; refreshPeople(); }
+    let blocks = false, inds = false;
     for (const e of w.events.splice(0)) {
-      if (e.type === "subOffer") toast(t("tSubOffer", { x: subName(e.sub).replace(/&amp;/g, "&") }));
-      else if (e.type === "subWon") toast(t("tSubWon", { x: subName(e.sub).replace(/&amp;/g, "&") }));
+      const plain = (x) => x.replace(/&amp;/g, "&");
+      if (e.type === "subOffer") toast(t("tSubOffer", { x: plain(subName(e.sub)) }));
+      else if (e.type === "subWon") toast(t("tSubWon", { x: plain(subName(e.sub)) }));
+      else if (e.type === "grow") { toast(t("tGrow", { d: e.d.name, n: num(e.n) })); ring(e.d.lon, e.d.lat, "#2e9e5b"); blocks = true; }
+      else if (e.type === "ad") toast(t("tAd", { d: e.d.name }));
+      else if (e.type.startsWith("ind")) { toast(t("t" + e.type[0].toUpperCase() + e.type.slice(1), { x: indName(e.i) }), e.type === "indClose"); ring(e.i.lon, e.i.lat, e.type === "indClose" || e.type === "indDown" ? "#b3261e" : "#2e9e5b"); inds = true; }
     }
+    if (blocks) refreshBlocks(); if (inds) { refreshStatic(); }
     if (signature() !== sheetSig) renderSheet(); else refreshSheetStats(now);
     if (now - saveAt > 15000) { saveAt = now; save(); }
   }
@@ -604,4 +793,4 @@ loadTerrain(data.bbox).then((fn) => { terrainFn = fn; terrainState = fn ? "on" :
 $("b-cont").hidden = !readSave(); $("b-new").disabled = false;
 applyTexts(); refreshClock(); redraw(); initMap();
 requestAnimationFrame(frame);
-window.__game = { get world() { return w; }, CFG, MODES, metres, drawStop, drawLabel, drawBuilding, drawIndustry };
+window.__game = { get world() { return w; }, CFG, MODES, metres, drawStop, drawLabel, drawIndustry, drawPlane, drawWish, setMode, get mode() { return mode; } };

@@ -22,12 +22,23 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 
 ## What you can do
 
-- Build bus stops, metro stations and piers; draw bus, tram, metro, ferry and truck lines on İzmir's real street network.
+**Build mode (İnşa)**
+- Build bus stops, metro stations, piers and the airport at Adnan Menderes; draw bus, tram, metro, ferry and truck lines on İzmir's real street network.
 - Build roads and bridges; metro tunnels cost more under the sea and can't run too deep under mountains.
-- Carry people from 2,000 neighbourhood blocks between home and work.
-- Run 16 kinds of industry in OpenTTD-style chains: farms, olive groves, vineyards, forests, quarries, coal and iron mines, power stations, sawmills, a steel mill, factories, food plants, a toy factory, cement works, the port and hotels.
-- Company screen: income and costs by category for today, yesterday and the week; profit or loss for every line; a bank loan.
-- Subsidies: the city offers 3× pay for links nobody serves yet, like OpenTTD.
+- Fly planes to Istanbul, Ankara, Antalya, Trabzon, Diyarbakır and Berlin; they bring travellers in and take those your lines bring to the airport.
+
+**People mode (Halk)**
+- Wants: animated lines between the places people want to travel between, with a button to start connecting them; crowded districts that ask for a metro.
+- Districts: each district's opinion of you (after OpenTTD's local authority ratings), what changed it today, and advertising campaigns. Districts that dislike you refuse new stops and roads.
+- Subsidies: the city offers 3× pay for links nobody serves yet.
+
+**Simulation**
+- People in 2,000 neighbourhood blocks travel between home and work; the city is drawn as rooftops from above, denser where more people live and work.
+- Stop ratings (after OpenTTD): frequent, fast service with little waiting rates high; poorly rated stops get fewer riders and lose cargo.
+- Districts grow when well served; industries raise or cut output, close, and new ones open.
+- 16 kinds of industry in OpenTTD-style chains.
+- Company accounts: income and costs by category, profit or loss for every line, a bank loan. Tap the cash to open them.
+- Settings: switch off ratings, district opinion, metro wishes, growth, industry changes, subsidies, terrain or upkeep, and pick Easy, Normal or Hard money.
 
 ## Files
 
