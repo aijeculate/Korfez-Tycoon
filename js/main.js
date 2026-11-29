@@ -45,6 +45,8 @@ const lira = (x) => (x < 0 ? "−" : "") + "₺" + num(Math.abs(x));
 const km = (m) => (m / 1000).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const wide = () => matchMedia("(min-width: 860px) and (min-height: 520px)").matches;
+let hapticOn = store.get("izh-haptic") !== "0";
+const haptic = (ms = 8) => { if (hapticOn && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
 const err = (code) => toast(t("e" + code[0].toUpperCase() + code.slice(1)), true);
 const indName = (i) => `${i.town} ${t("in_" + i.type)}`;
 const cargoList = (cs) => cs.map((c) => t("c_" + c)).join(", ");
@@ -59,7 +61,7 @@ function applyTexts() {
   document.querySelectorAll("[data-html]").forEach((e) => (e.innerHTML = t(e.dataset.html)));
   document.querySelectorAll(".b-lang").forEach((e) => (e.textContent = t("lang")));
   const setting = (id, label, val) => ($(id).innerHTML = `${t(label)}<span>${t(val)}</span>`);
-  setting("b-theme", "theme", theme); setting("b-look", "lookH", look === "zones" ? "lookZones" : "lookRoofs"); setting("b-real", "real", showReal ? "on" : "off"); setting("b-free", "free", w?.free ? "on" : "off");
+  setting("b-theme", "theme", theme); setting("b-look", "lookH", look === "zones" ? "lookZones" : "lookRoofs"); setting("b-real", "real", showReal ? "on" : "off"); setting("b-haptic", "haptic", hapticOn ? "on" : "off"); $("b-haptic").hidden = !navigator.vibrate; setting("b-free", "free", w?.free ? "on" : "off");
   $("keys").hidden = matchMedia("(pointer: coarse)").matches;
   if (typeof refreshInstall === "function") refreshInstall();
   if (w) { refreshHud(); refreshClock(); renderSheet(); refreshStops(); refreshStatic(); }
@@ -71,7 +73,8 @@ function applyTheme() {
 const fallbackStyle = () => ({ version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": THEME[theme].ground } }] });
 
 // ------------------------------------------------------------------ marks drawn on canvas (no glyph server needed)
-const fontsReady = Promise.race([Promise.all(["600 12px Overpass", "800 13px Overpass"].map((f) => document.fonts?.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+const fontsReady = Promise.race([Promise.all(["600 12px Overpass", "800 13px Overpass", "900 25px Doto"].map((f) => document.fonts?.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+fontsReady.then(() => document.documentElement.classList.add("fonts-ok"));   // the dot digits never flash in a stand-in font
 const DPR = () => Math.min(2, Math.max(1, devicePixelRatio || 1));
 function canvas(wd, ht) { const r = DPR(), c = document.createElement("canvas"); c.width = Math.ceil(wd * r); c.height = Math.ceil(ht * r); const x = c.getContext("2d"); x.scale(r, r); return [c, x]; }
 const addImg = (id, c) => { if (mapReady && !map.hasImage(id)) map.addImage(id, c.getContext("2d").getImageData(0, 0, c.width, c.height), { pixelRatio: DPR() }); };
@@ -234,7 +237,7 @@ function initMap() {
   const b = data.bbox;
   map = new maplibregl.Map({ container: "map", style: STYLES[theme], center: [27.135, 38.425], zoom: 13, minZoom: 9, maxZoom: 17,
     maxBounds: [[b[0] - 0.3, b[1] - 0.2], [b[2] + 0.3, b[3] + 0.2]],
-    attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 0 });
+    attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 160 });
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation?.();
   map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: TEXT.tr.attrib }), "bottom-left");
   const toFallback = () => { if (mapReady || fallback) return; fallback = true; map.setStyle(fallbackStyle()); toast(t("tFallback")); };
@@ -255,7 +258,7 @@ const byZoom = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
 
 function addLayers() {
   const c = THEME[theme], round = { "line-cap": "round", "line-join": "round" };
-  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse", "evs"]) map.addSource(id, { type: "geojson", data: emptyFC() });
+  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse", "evs", "grow"]) map.addSource(id, { type: "geojson", data: emptyFC() });
   map.addSource("dem", { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 13,
     attribution: "Yükseklik: Terrain Tiles (Mapzen, AWS)" });
   map.addLayer({ id: "relief", type: "hillshade", source: "dem", layout: { visibility: "none" }, paint: {
@@ -286,6 +289,7 @@ function addLayers() {
   map.addLayer({ id: "routes-case", type: "line", source: "routes", layout: round, paint: { "line-color": c.ground, "line-width": byZoom(10, 3.5, 15, 8), "line-opacity": 0.9 } });
   map.addLayer({ id: "routes", type: "line", source: "routes", layout: round, paint: { "line-color": ["get", "color"], "line-width": byZoom(10, 2, 15, 4.5), "line-opacity": ["case", ["==", ["get", "dim"], 1], 0.3, 1] } });
   map.addLayer({ id: "selroute", type: "line", source: "selroute", layout: round, paint: { "line-color": ["get", "color"], "line-width": byZoom(10, 5, 15, 9) } });
+  map.addLayer({ id: "grow", type: "line", source: "grow", layout: round, paint: { "line-color": ["get", "color"], "line-width": byZoom(10, 2.5, 15, 5.5) } });
   map.addLayer({ id: "xfer", type: "line", source: "xfer", minzoom: 12, layout: { "line-cap": "round" }, paint: { "line-color": c.ink, "line-width": 2, "line-opacity": 0.55, "line-dasharray": [0.1, 2] } });
   // people mode: what people want, drawn as flowing lines between the two places, with pulsing ends
   map.addLayer({ id: "desire-case", type: "line", source: "desire", layout: { ...round, visibility: "none" }, paint: { "line-color": c.ground, "line-width": ["+", ["get", "w"], 3], "line-opacity": 0.85 } });
@@ -302,7 +306,7 @@ function addLayers() {
   map.addLayer({ id: "stops-sel", type: "circle", source: "stops", filter: ["==", ["get", "sel"], 1], paint: { "circle-radius": byZoom(10, 10, 15, 16), "circle-color": c.ink, "circle-opacity": 0.16 } });
   map.addLayer({ id: "stops", type: "symbol", source: "stops", layout: {
     "icon-image": ["concat", "S~", ["get", "kind"], "~", ["get", "busy"]], "icon-allow-overlap": true, "icon-ignore-placement": true,
-    "icon-size": byZoom(9, ["match", ["get", "kind"], ["road", "truck"], 0.38, 0.62], 12, ["match", ["get", "kind"], ["road", "truck"], 0.62, 0.85], 15, ["match", ["get", "kind"], ["road", "truck"], 0.95, 1.1]),
+    "icon-size": byZoom(9, ["*", ["match", ["get", "kind"], ["road", "truck"], 0.38, 0.62], ["coalesce", ["get", "s"], 1]], 12, ["*", ["match", ["get", "kind"], ["road", "truck"], 0.62, 0.85], ["coalesce", ["get", "s"], 1]], 15, ["*", ["match", ["get", "kind"], ["road", "truck"], 0.95, 1.1], ["coalesce", ["get", "s"], 1]]),
     "symbol-sort-key": ["match", ["get", "kind"], ["road", "truck"], 0, 1] } });
   map.addLayer({ id: "draftpts", type: "circle", source: "draftpts", paint: { "circle-radius": ["case", ["==", ["get", "wp"], 1], 4.5, 6.5], "circle-color": ["case", ["==", ["get", "wp"], 1], c.paper, ["get", "color"]],
     "circle-stroke-color": ["case", ["==", ["get", "wp"], 1], ["get", "color"], c.paper], "circle-stroke-width": ["case", ["==", ["get", "wp"], 1], 2.5, 2] } });
@@ -397,13 +401,13 @@ function refreshEvents() {
 }
 function refreshRoutes() {
   const focus = sel?.t === "route" ? sel.id : null;
-  src("routes")?.setData(fc([...w.routes.values()].filter((r) => !hide[r.mode]).map((r) => feat({ type: "LineString", coordinates: r.coords }, { id: r.id, color: r.m.color, dim: focus && focus !== r.id ? 1 : 0 }))));
+  src("routes")?.setData(fc([...w.routes.values()].filter((r) => !hide[r.mode] && r.id !== grow?.id).map((r) => feat({ type: "LineString", coordinates: r.coords }, { id: r.id, color: r.m.color, dim: focus && focus !== r.id ? 1 : 0 }))));
   const r = focus && w.routes.get(focus);
   src("selroute")?.setData(r ? feat({ type: "LineString", coordinates: r.coords }, { color: r.m.color }) : emptyFC());
 }
 function refreshStops() {
   const live = w.liveStops, selId = sel?.t === "stop" ? sel.id : -1;
-  src("stops")?.setData(fc(live.filter(stopShown).map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (onRoad(s.kind) ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: s.waitN >= 300 ? 1 : 0, label: s.name.replace(/~/g, "-") }))));
+  src("stops")?.setData(fc(live.filter(stopShown).map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (onRoad(s.kind) ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: s.waitN >= 300 ? 1 : 0, label: s.name.replace(/~/g, "-"), s: pop && pop.id === s.id ? pop.s : 1 }))));
 }
 function refreshXfer() { // dotted links between stops of different kinds that people can walk between
   const seen = [], live = w.liveStops;
@@ -485,11 +489,23 @@ function animateMap(now) {
     const st = Math.floor(now / 55) % DASH.length; if (st !== dashStep) { dashStep = st; setLayer("desire", "line-dasharray", DASH[st]); }
     const ph = (now % 1500) / 1500; setLayer("dpts-pulse", "circle-radius", 7 + 14 * ph); setLayer("dpts-pulse", "circle-stroke-opacity", 0.6 * (1 - ph));
   }
+  if (grow) {
+    const u = Math.min(1, (now - grow.t0) / 650), k = 1 - Math.pow(1 - u, 3), r = grow.r, end = r.len * k, pts = [r.coords[0]];
+    for (let i = 1; i < r.coords.length && r.cum[i] <= end; i++) pts.push(r.coords[i]);
+    if (k < 1) pts.push(w.pointAt(r, end));
+    src("grow")?.setData(pts.length > 1 ? feat({ type: "LineString", coordinates: pts }, { color: r.m.color }) : emptyFC());
+    if (u >= 1) { grow = null; src("grow")?.setData(emptyFC()); refreshRoutes(); }
+  }
+  if (pop) { const u = Math.min(1, (now - pop.t0) / 280), c = 1.7; pop.s = 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); refreshStops(); if (u >= 1) { pop = null; refreshStops(); } }
+  if (sel?.t === "route") setLayer("selroute", "line-opacity", 0.55 + 0.25 * Math.sin(now / 420));   // the chosen line breathes
   if (rings.length) {
     rings = rings.filter((g) => now - g.t0 < 1600);
     src("pulse")?.setData(fc(rings.map((g) => { const u = (now - g.t0) / 1600; return point(g.lon, g.lat, { r: 6 + 46 * Math.sqrt(u), o: 0.8 * (1 - u), color: g.color }); })));
   }
 }
+function growLine(r) { // a new line draws itself along its route
+  if (!motion() || !mapReady) return; grow = { id: r.id, t0: performance.now(), r }; refreshRoutes(); }
+function popStop(id) { if (motion() && mapReady) pop = { id, t0: performance.now(), s: 0.3 }; }
 function ring(lon, lat, color) { if (motion()) rings.push({ lon, lat, color, t0: performance.now() }); }
 function refreshDraft() {
   let line = emptyFC(), pts = [];
@@ -501,13 +517,13 @@ function refreshDraft() {
     if (roadB) { pts.push(point(roadB[0], roadB[1], { color: ink })); line = feat({ type: "LineString", coordinates: [roadA, roadB] }, { color: ink }); } }
   src("draft")?.setData(line); src("draftpts")?.setData(fc(pts));
 }
-let lastVeh = 0;
+let lastVeh = 0, vehN = 0, grow = null, pop = null;
 function refreshVehicles(now) {
-  if (now - lastVeh < 33) return; lastVeh = now;
+  if (now - lastVeh < (vehN > 400 ? 33 : 0)) return; lastVeh = now;   // every frame, so vehicles glide with the map
   const s = src("veh"); if (!s) return; const feats = [];
   for (const r of w.routes.values()) { if (hide[r.mode]) continue; const rad = r.mode === "BUS" || r.mode === "TRUCK" ? 4 : 6;
     for (const v of r.vehicles) { const p = w.pointAt(r, v.pos); feats.push(point(p[0], p[1], { color: r.m.color, r: rad })); } }
-  s.setData(fc(feats));
+  vehN = feats.length; s.setData(fc(feats));
   src("planes")?.setData(fc(w.planes.map((p) => w.planeAt(p)).filter(Boolean).map(([lon, lat, h]) => point(lon, lat, { h }))));
 }
 function padding() {
@@ -536,7 +552,7 @@ function onMapClick(e) {
     const base = stop ? [stop.lon, stop.lat] : at;
     let r = w.placeStop(stopKind, base[0], base[1]); if (r.err && stop) r = w.placeStop(stopKind, at[0], at[1]);
     if (r.err) return err(r.err);
-    lastStop = r.stop.id; sel = { t: "stop", id: r.stop.id }; changed(true);
+    lastStop = r.stop.id; sel = { t: "stop", id: r.stop.id }; popStop(r.stop.id); haptic(); changed(true);
     const x = r.stop.walk.map((v) => w.stops[v.to]).find((o) => o.kind !== r.stop.kind);
     toast(x ? t("tXfer", { name: r.stop.name, other: x.name, kind: kindName(x.kind).toLowerCase() }) : t("tStopOk", { name: r.stop.name }));
   } else if (tool === "road") {
@@ -675,14 +691,14 @@ function renderSheet() {
     h = `<p class="big">${t("districtsHint")}</p>` + (w.opt.reputation ? "" : `<p class="quiet">${t("repOff")}</p>`);
   } else if (tool === "list") {
     h = head(t("myLines")) + `<p class="quiet" id="summary"></p>`;
-    h += w.routes.size ? [...w.routes.values()].map(routeRow).join("") : `<p class="quiet">${t("noLines")}</p>`;
+    h += w.routes.size ? `<div class="board"><div class="brow bhead"><span>${t("colLine")}</span><span>${t("colRoute")}</span><span class="r">${t("colFull")}</span><span class="r">${t("colProfit")}</span></div>${[...w.routes.values()].map(routeRow).join("")}</div>` : `<p class="quiet">${t("noLines")}</p>`;
   } else if (sel?.t === "stop" && !w.stops[sel.id].dead) {
     const s = w.stops[sel.id], routes = [...s.routes].map((id) => w.routes.get(id));
     const truck = s.kind === "truck";
     h = head(esc(s.name), kindName(s.kind)) + `<p class="big" id="s-wait"${truck ? " hidden" : ""}></p>` + (w.opt.ratings ? `<div class="meter"><span>${t("rating")}</span><div class="track"><i id="s-rate"></i></div><b id="s-ratev"></b></div><p class="quiet" id="s-ratewhy"></p>` : "")
       + `<p class="quiet">${truck ? t("catchTruck", { j: num(s.jobs) }) : t("catch", { p: num(s.pop), j: num(s.jobs) })}</p><p class="quiet" id="s-cargo"></p>`;
     if (s.kind === "airport") h += airportHtml();
-    h += routes.length ? `<div class="lines" style="margin:10px 0 4px">${routes.map((r) => `<button data-goto="${r.id}">${plate(r)}</button>`).join("")}</div>` : `<p class="quiet">${t("noLine")}</p>`;
+    h += routes.length ? `<div class="board deps" id="s-deps" data-live>${departures(s)}</div>` : `<p class="quiet">${t("noLine")}</p>`;
     const xs = s.walk.map((v) => ({ o: w.stops[v.to], min: Math.round(v.cost) })).sort((a, b) => (a.o.kind === s.kind) - (b.o.kind === s.kind) || a.min - b.min).slice(0, 5);
     if (!truck) h += `<h3>${t("xfer")}</h3>` + (xs.length ? xs.map(({ o, min }) => `<div class="row" data-stop="${o.id}"><div class="what"><b>${esc(o.name)}</b><span>${kindName(o.kind)}, ${t("walkMin", { n: min })}</span></div></div>`).join("") : `<p class="quiet">${t("noXfer")}</p>`);
     if (s.wk?.length) h += `<h3>${t("workInd")}</h3>` + s.wk.map((i) => `<div class="row" data-ind="${i.id}"><div class="what"><b>${esc(indName(i))}</b><span>${t("iWorkers", { n: num(i.jobs) })}</span></div></div>`).join("");
@@ -696,11 +712,40 @@ function renderSheet() {
       + (w.opt.workers ? `<div class="meter"><span>${t("staff")}</span><div class="track"><i id="i-staff"></i></div><b id="i-staffv"></b></div><p class="quiet" id="i-work"></p>` : "")
       + `<p class="quiet">${i.stop >= 0 ? t("iStop", { s: esc(w.stops[i.stop].name) }) : t("iNoStop")}</p><p class="quiet" id="i-stock"></p>`;
   }
-  const ctx = [mode, tool, sel?.t, sel?.id].join("|"); if (ctx !== sheetCtx) { sheetCtx = ctx; peek = false; }   // something new to show: open it fully
-  if (h) h = `<button class="grab" data-act="grab" aria-label="${t(peek ? "sheetOpen" : "sheetPeek")}"></button>` + h;
-  const wasHidden = sh.hidden; sh.hidden = !h; sh.innerHTML = h; demandAt = 0;
-  if (h && wasHidden && motion()) { sh.classList.remove("enter"); void sh.offsetWidth; sh.classList.add("enter"); }
-  layoutSheet(); refreshSheetStats(performance.now());
+  const ctx = [mode, tool, sel?.t, sel?.id].join("|"), fresh = ctx !== sheetCtx;
+  if (fresh) { sheetCtx = ctx; peek = false; }   // something new to show: open it fully
+  demandAt = 0;
+  if (!h) { closeSheet(); return; }
+  h = `<button class="grab" data-act="grab" aria-label="${t(peek ? "sheetOpen" : "sheetPeek")}"></button>` + h;
+  const wasHidden = sh.hidden || sh.classList.contains("leaving");
+  sh.classList.remove("leaving"); sh.hidden = false;
+  if (wasHidden || fresh) { sh.innerHTML = h; sh.scrollTop = 0; } else morph(sh, h);   // same panel: change only what changed
+  if (motion() && (wasHidden || fresh)) { const c = wasHidden ? "enter" : "swap"; sh.classList.remove("enter", "swap"); void sh.offsetWidth; sh.classList.add(c); }
+  refreshSheetStats(performance.now()); layoutSheet();
+}
+function closeSheet() {
+  const sh = $("sheet"); if (sh.hidden || sh.classList.contains("leaving")) return;
+  const done = () => { if (!sh.classList.contains("leaving")) return; sh.classList.remove("leaving"); sh.hidden = true; sh.innerHTML = ""; layoutSheet(); };
+  if (!motion()) { sh.classList.add("leaving"); return done(); }
+  sh.classList.remove("enter", "swap"); sh.classList.add("leaving"); sh.addEventListener("animationend", done, { once: true }); setTimeout(done, 260);
+}
+/** Bring `el`'s children in line with `html` without rebuilding them: pressed buttons, running bars and counters stay put. */
+function morph(el, html) { const tp = document.createElement("template"); tp.innerHTML = html; patchKids(el, tp.content); }
+function patchKids(a, b) {
+  const an = [...a.childNodes], bn = [...b.childNodes];
+  for (let i = 0; i < bn.length; i++) {
+    const x = an[i], y = bn[i];
+    if (!x) { a.appendChild(y); continue; }
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { a.replaceChild(y, x); continue; }
+    if (x.nodeType === 3) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
+    if (x.nodeType !== 1) continue;
+    const d = x.dataset, live = !!(x.id || d.live != null || d.load || d.prof || d.sub || d.stat || d.head);   // filled in by refreshSheetStats: keep what it set
+    if (!live) for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+    for (const at of [...y.attributes]) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
+    if (live && !y.firstChild) continue;
+    patchKids(x, y);
+  }
+  for (let i = an.length - 1; i >= bn.length; i--) a.removeChild(an[i]);
 }
 // ---- on phones the panel can drop down to its title row, so the map is free to look around
 let peek = false, sheetCtx = "";
@@ -715,14 +760,33 @@ function setPeek(v) {
   if (peek === v || wide()) return; peek = v; const sh = $("sheet"); if (!v) sh.scrollTop = 0;
   sh.querySelector(".grab")?.setAttribute("aria-label", t(v ? "sheetOpen" : "sheetPeek")); layoutSheet();
 }
-{ // swipe the panel down to tuck it away, up to bring it back
-  const sh = $("sheet"); let y0 = null;
+{ // drag the panel: it follows the finger, a flick or a long pull tucks it away, and it settles back with a little give
+  const sh = $("sheet"); let y0 = null, dy = 0, drag = false, trail = [];
   sh.addEventListener("transitionend", (e) => { if (e.target === sh && e.propertyName === "max-height") layoutSheet(); });
+  sh.addEventListener("touchstart", (e) => { if (wide()) return; y0 = peek || sh.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; drag = false; trail = [[performance.now(), y0]]; }, { passive: true });
+  sh.addEventListener("touchmove", (e) => { if (y0 == null) return; const y = e.touches[0].clientY; dy = y - y0; trail.push([performance.now(), y]); if (trail.length > 6) trail.shift();
+    if (!drag && Math.abs(dy) > 6 && (dy > 0 ? !peek : peek)) { drag = true; sh.classList.add("dragging"); }
+    if (drag) sh.style.transform = `translateY(${peek ? Math.min(0, dy) * 0.3 : Math.max(0, dy)}px)`; }, { passive: true });
+  const end = () => { if (y0 == null) return; y0 = null; if (!drag) return; drag = false;
+    const [ta, ya] = trail[0], [tb, yb] = trail[trail.length - 1], v = (yb - ya) / Math.max(1, tb - ta);   // px per ms
+    sh.classList.remove("dragging"); sh.style.transform = "";
+    if (!peek && (dy > 90 || v > 0.45)) { setPeek(true); haptic(6); } else if (peek && (dy < -25 || v < -0.3)) setPeek(false); };
+  sh.addEventListener("touchend", end); sh.addEventListener("touchcancel", end);
   if (window.ResizeObserver) new ResizeObserver(() => layoutSheet()).observe(sh);   // content that fills in later moves the toast and map padding too
-  sh.addEventListener("touchstart", (e) => { y0 = peek || sh.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
-  sh.addEventListener("touchmove", (e) => { if (y0 == null) return; const dy = e.touches[0].clientY - y0;
-    if (!peek && dy > 45) { setPeek(true); y0 = null; } else if (peek && dy < -25) { setPeek(false); y0 = null; } }, { passive: true });
-  sh.addEventListener("touchend", () => { y0 = null; });
+}
+// ---- numbers that roll to their new value instead of jumping
+const tweens = new Set();
+function tweenNum(el, v, fmt, flash) {
+  if (!el) return; el._fmt = fmt;
+  if (el._cur === undefined || !motion()) { el._cur = el._to = v; el.textContent = fmt(v); return; }
+  if (el._to === v) return;
+  if (flash && Math.abs(v - el._to) >= Math.max(1, Math.abs(el._to) * 0.02)) { el.classList.remove("tick"); void el.offsetWidth; el.classList.add("tick"); }
+  el._from = el._cur; el._to = v; el._t0 = performance.now(); tweens.add(el);
+}
+function runTweens(now) {
+  for (const el of tweens) { if (!el.isConnected) { tweens.delete(el); continue; }
+    const u = Math.min(1, (now - el._t0) / 450), k = 1 - Math.pow(1 - u, 3);
+    el._cur = el._from + (el._to - el._from) * k; el.textContent = el._fmt(el._cur); if (u >= 1) tweens.delete(el); }
 }
 function bar(v, lo, hi) { return Math.max(2, Math.min(100, ((v - lo) / (hi - lo)) * 100)); }
 function wantsHtml() {
@@ -794,27 +858,53 @@ function subsHtml() {
 function subEnds(x) { const o = x.kind === "pax" ? (x.zone ? [w.zones[x.a], w.zones[x.b]] : [w.districts[x.a], w.districts[x.b]]) : [w.industries[x.a], w.industries[x.b]]; return o.map((q) => [q.lon, q.lat]); }
 function routeRow(r) {
   const open = openRoute === r.id;
-  return `<div class="row${open ? " open" : ""}" data-route="${r.id}">${plate(r)}<div class="what"><b>${ends(r)}</b><span data-stat="${r.id}"></span></div>
-    <div class="count"><button data-act="rem" aria-label="−">−</button><b data-veh="${r.id}">${r.vehicles.length}</b><button data-act="add" aria-label="+">+</button></div></div>
-    ${open ? `<div class="more">${t("lineInfo", { mode: t(r.mode), n: r.stops.length, km: km(r.len), c: lira(r.m.veh) })} <span data-head="${r.id}"></span>
-      <div class="acts"><button class="plain" data-act="reshape" data-id="${r.id}" style="padding-left:0">${t("reshape")}</button><button class="plain danger" data-act="del" data-id="${r.id}">${t("delLine")}</button></div></div>` : ""}`;
+  return `<button class="brow${open ? " open" : ""}" data-route="${r.id}" aria-expanded="${open}">${plate(r)}<span class="what"><b>${ends(r)}</b><small data-sub="${r.id}"></small></span><span class="n" data-load="${r.id}"></span><span class="p" data-prof="${r.id}"></span></button>
+    ${open ? `<div class="bmore" data-route-more="${r.id}"><p>${t("lineInfo", { mode: t(r.mode), n: r.stops.length, km: km(r.len), c: lira(r.m.veh) })} <span data-head="${r.id}"></span></p>
+      <div class="acts"><div class="count"><button data-act="rem" aria-label="−">−</button><b data-veh="${r.id}">${r.vehicles.length}</b><button data-act="add" aria-label="+">+</button></div>
+      <button class="plain" data-act="reshape" data-id="${r.id}">${t("reshape")}</button><button class="plain danger" data-act="del" data-id="${r.id}">${t("delLine")}</button></div></div>` : ""}`;
 }
+/** The next vehicle each way on every line through `s`, soonest first: a departure board that counts down. */
+function departures(s) {
+  const out = [];
+  for (const id of s.routes) { const r = w.routes.get(id); if (!r) continue;
+    const C = 2 * r.len, last = r.stops.length - 1;
+    r.stops.forEach((x, i) => { if (x.stop !== s.id) return;
+      for (const dir of [1, -1]) { if ((dir > 0 && i === last) || (dir < 0 && i === 0)) continue;
+        const target = dir > 0 ? x.s : C - x.s; let best = Infinity, held = 0;
+        for (const v of r.vehicles) { const ph = v.dir > 0 ? v.pos : C - v.pos; const d = ((target - ph) % C + C) % C; if (d < best) { best = d; held = v.dwell; } }
+        const stops = Math.round(best / Math.max(1, r.len / Math.max(1, last))) ;
+        const min = best / r.m.speed + Math.max(0, held) + stops * CFG.dwell;
+        out.push({ r, to: w.stops[r.stops[dir > 0 ? last : 0].stop].name, min, storm: r.mode === "FERRY" && w.storm });
+      } });
+  }
+  out.sort((a, b) => a.min - b.min);
+  return out.slice(0, 5).map((o) => `<button class="brow dep" data-goto="${o.r.id}">${plate(o.r)}<span class="to">${esc(o.to)}</span><span class="eta">${o.storm ? "—" : o.min < 0.6 ? t("depNow") : t("depMin", { n: Math.ceil(o.min) })}</span></button>`).join("") || `<p class="quiet" style="padding:10px 0">${t("noLine")}</p>`;
+}
+const liraShort = (v) => (v < 0 ? "−" : "+") + lira(Math.abs(v)).replace("−", "");
 function refreshSheetStats(now) {
   const q = (s) => document.querySelectorAll(s);
   for (const e of q("[data-stat]")) { const r = w.routes.get(+e.dataset.stat);
     if (r) e.innerHTML = `${t("lineStat", { p: Math.round(r.loadEma * 100), n: num(r.boardings) })}, ${profitText(r)}`; }
+  for (const e of q("[data-sub]")) { const r = w.routes.get(+e.dataset.sub); if (!r) continue;
+    const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell; e.textContent = t("subRow", { n: r.vehicles.length, m: Math.max(1, Math.round(loop / r.vehicles.length)) }); }
+  for (const e of q("[data-load]")) { const r = w.routes.get(+e.dataset.load); if (!r) continue; const pc = Math.round(r.loadEma * 100);
+    e.classList.toggle("hot", pc >= 95); tweenNum(e, pc, (n) => String(Math.round(n))); }
+  for (const e of q("[data-prof]")) { const r = w.routes.get(+e.dataset.prof); if (!r) continue; const p = w.lineProfit(r).net;
+    e.classList.toggle("neg", p < 0); e.classList.toggle("pos", p >= 0); tweenNum(e, p, (n) => liraShort(Math.round(n)), true); }
+  const dep = $("s-deps"); if (dep && sel?.t === "stop") morph(dep, departures(w.stops[sel.id]));
   for (const e of q("[data-head]")) { const r = w.routes.get(+e.dataset.head); if (!r) continue;
     const loop = 2 * r.len / r.m.speed + 2 * r.stops.length * CFG.dwell, hw = Math.max(1, Math.round(loop / r.vehicles.length));
     e.textContent = t(r.vehicles.length > 1 ? "headway" : "headway1", { m: hw, loop: Math.round(loop) }) + (w.opt.timetable && r.vehicles.some((v) => v.held) ? " " + t("holding") : ""); }
   for (const e of q("[data-veh]")) { const r = w.routes.get(+e.dataset.veh); if (r) e.textContent = r.vehicles.length; }
-  for (const e of q('[data-act="add"]')) { const r = w.routes.get(+e.closest(".row").dataset.route); e.disabled = !r || !canPay(r.m.veh); }
-  for (const e of q('[data-act="rem"]')) { const r = w.routes.get(+e.closest(".row").dataset.route); e.disabled = !r || r.vehicles.length <= 1; }
+  const rid = (e) => +(e.closest("[data-route-more]")?.dataset.routeMore ?? e.closest("[data-route]")?.dataset.route);
+  for (const e of q('[data-act="add"]')) { const r = w.routes.get(rid(e)); e.disabled = !r || !canPay(r.m.veh); }
+  for (const e of q('[data-act="rem"]')) { const r = w.routes.get(rid(e)); e.disabled = !r || r.vehicles.length <= 1; }
   const ok = document.querySelector('[data-act="line-ok"]'); if (ok && draftPlan && !draftPlan.open) ok.disabled = !canPay(draftPlan.cost);
   if ($("summary")) $("summary").textContent = t("summary", { p: num(w.delivered), c: (w.covered * 100).toFixed(w.covered < 0.1 ? 1 : 0) });
   if ($("s-wait")) {
-    const s = w.stops[sel.id]; $("s-wait").textContent = s.waitN ? t("waiting", { n: num(s.waitN) }) : t("nobody");
+    const s = w.stops[sel.id]; tweenNum($("s-wait"), s.waitN, (n) => (Math.round(n) ? t("waiting", { n: num(Math.round(n)) }) : t("nobody")));
     if ($("s-rate")) { const pc = Math.round(s.rating * 100); $("s-rate").style.width = Math.max(2, pc) + "%"; $("s-rate").className = pc < 40 ? "low" : pc < 65 ? "mid" : "";
-      $("s-ratev").textContent = lang === "tr" ? "%" + pc : pc + "%"; const since = w.t - s.lastVisit;
+      tweenNum($("s-ratev"), pc, (n) => (lang === "tr" ? "%" + Math.round(n) : Math.round(n) + "%")); const since = w.t - s.lastVisit;
       $("s-ratewhy").textContent = (since > 1e8 ? t("ratingNever") : t("ratingWhy", { m: num(since) })) + (pc < 50 ? " " + t("ratingLow") : ""); }
     if ($("ap-lounge")) $("ap-lounge").textContent = t("lounge", { n: num(w.lounge) });
     const have = Object.entries(s.cargo).filter(([, n]) => n >= 1).map(([c, n]) => `${num(n)} ${t("c_" + c)}`);
@@ -825,7 +915,7 @@ function refreshSheetStats(now) {
   }
   if ($("ev-came")) { const e = w.cityEv.find((x) => x.id === sel.id); $("ev-came").textContent = e && e.came ? t("evCame", { n: num(e.came) }) : ""; }
   if ($("i-staff")) { const i = w.industries[sel.id], pc = Math.round(Math.min(1, i.staff) * 100);
-    $("i-staff").style.width = Math.max(2, pc) + "%"; $("i-staff").className = pc < 40 ? "low" : pc < 80 ? "mid" : ""; $("i-staffv").textContent = lang === "tr" ? "%" + pc : pc + "%";
+    $("i-staff").style.width = Math.max(2, pc) + "%"; $("i-staff").className = pc < 40 ? "low" : pc < 80 ? "mid" : ""; tweenNum($("i-staffv"), pc, (n) => (lang === "tr" ? "%" + Math.round(n) : Math.round(n) + "%"));
     $("i-work").textContent = (i.pstop < 0 ? t("iNoWork") : t("iWork", { n: num(i.jobs), s: w.stops[i.pstop].name })) + " " + t("iOut", { x: w.workF(i).toFixed(2).replace(".", lang === "tr" ? "," : ".") }); }
   if ($("i-stock")) { const i = w.industries[sel.id], sp = INDUSTRY[i.type];
     $("i-stock").textContent = [sp.out && i.lastMade ? t("iLastDay", { n: num(i.lastMade), p: Math.round(100 * Math.min(1, i.lastTaken / i.lastMade)) }) : "",
@@ -866,6 +956,7 @@ $("sheet").addEventListener("click", (e) => {
   if (act === "road-ok") { const r = w.buildRoad(roadA, roadB); if (r.err) return err(r.err); toast(t("tRoadOk")); resetDraft(); return changed(false); }
   if (act === "line-ok") {
     const ed = editing, r = ed ? w.reshapeRoute(ed, draft) : w.createRoute(lineMode, draft); if (r.err) return err(r.err);
+    haptic(12); growLine(r.route);
     r.route.items = draft.slice(); toast(t(ed ? "tShapeOk" : "tLineOk", { name: r.route.name })); resetDraft(); tool = "list"; sel = { t: "route", id: r.route.id }; openRoute = r.route.id; redraw(); return changed(false);
   }
   if (act === "line-here") { const s = w.stops[sel.id];
@@ -873,9 +964,10 @@ $("sheet").addEventListener("click", (e) => {
     tool = "line"; sel = null; resetDraft(); draft = [s.id]; return redraw(); }
   if (act === "rm-stop") { if (!w.removeStop(sel.id)) return err("inUse"); sel = null; return changed(true); }
   if (act === "del") { w.deleteRoute(+q("[data-act]").dataset.id); sel = null; openRoute = null; return changed(false); }
-  const row = q("[data-route]"); if (!row) return; const id = +row.dataset.route;
-  if (act === "add") { if (!w.addVehicle(id)) err("money"); return changed(false); }
-  if (act === "rem") { w.removeVehicle(id); return changed(false); }
+  const more = q("[data-route-more]"), row = q("[data-route]"); if (!row && !more) return; const id = +(more ? more.dataset.routeMore : row.dataset.route);
+  if (act === "add") { if (!w.addVehicle(id)) err("money"); else haptic(); return changed(false); }
+  if (act === "rem") { w.removeVehicle(id); haptic(); return changed(false); }
+  if (more) return;
   if (openRoute === id) { openRoute = null; sel = null; return redraw(); }
   openRoute = id; sel = { t: "route", id }; redraw(); fit(w.routes.get(id).coords);
 });
@@ -903,8 +995,18 @@ function cashDelta() {
 }
 let toastTimer = 0;
 function toast(text, warn = false) {
-  const el = $("toast"); el.textContent = text; el.classList.toggle("warn", warn); el.hidden = false; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), warn ? 3500 : 2200);
+  const box = $("toast"); box.hidden = false;
+  const el = document.createElement("div"); el.className = "t" + (warn ? " warn" : ""); el.textContent = text; box.appendChild(el);
+  if (warn) haptic([10, 40, 10]);
+  const live = [...box.children].filter((x) => !x.classList.contains("out"));
+  if (live.length > 3) dropToast(live[0]);
+  setTimeout(() => dropToast(el), warn ? 3800 : 2600);
+}
+function dropToast(el) {
+  if (!el.isConnected || el.classList.contains("out")) return;
+  const gone = () => { el.remove(); if (!$("toast").children.length) $("toast").hidden = true; };
+  if (!motion()) return gone();
+  el.classList.add("out"); el.addEventListener("transitionend", gone, { once: true }); setTimeout(gone, 300);
 }
 $("b-play").onclick = () => { running = !running; refreshClock(); };
 $("b-speed").onclick = () => { speedIdx = (speedIdx + 1) % SPEEDS.length; running = true; refreshClock(); };
@@ -922,6 +1024,7 @@ $("b-menu-x").onclick = () => { screen("s-menu", false); running = true; refresh
 $("b-restart").onclick = () => { store.del("izh-save"); begin(null); };
 $("b-free").onclick = () => { w.free = !w.free; applyTexts(); save(); };
 $("b-real").onclick = () => { showReal = !showReal; applyLayers(); applyTexts(); };
+$("b-haptic").onclick = () => { hapticOn = !hapticOn; store.set("izh-haptic", hapticOn ? "1" : "0"); haptic(10); applyTexts(); };
 const OPTS = ["economy", "events", "workers", "timetable", "ratings", "reputation", "metroWish", "growth", "industryChange", "subsidies", "terrain", "upkeep"];
 function renderOpts() {
   $("opts").innerHTML = `<h3>${t("settingsH")}</h3>` + OPTS.map((k) => `<button class="setting" data-opt="${k}">${t("opt_" + k)}<span>${k === "economy" ? t("eco_" + w.opt.economy) : t(w.opt[k] ? "on" : "off")}</span></button>`).join("") + `<p class="quiet" style="margin-top:8px">${t("optNote")}</p>`;
@@ -965,7 +1068,7 @@ function frame(now) {
     owed = Math.min(owed + dt * SPEEDS[speedIdx] * GAME_MIN_PER_SEC, 6);   // never more than 6 game minutes behind
     const t0 = performance.now(); while (owed > 0.01 && performance.now() - t0 < 9) { const h = Math.min(owed, 0.5); w.step(h); owed -= h; }
   }
-  refreshVehicles(now); animateMap(now); tickCash();
+  refreshVehicles(now); animateMap(now); tickCash(); if (tweens.size) runTweens(now);
   if (now - slow > 500) {
     slow = now; refreshHud(); refreshStops(); cashDelta();
     if (mode === "people" && now - peopleAt > 2500) { peopleAt = now; refreshPeople(); }
