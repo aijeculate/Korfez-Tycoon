@@ -310,9 +310,12 @@ export class World {
     const { len, pts } = this.profile(a, b), ea = pts[0].e, eb = pts[pts.length - 1].e, seg = len / (pts.length - 1);
     const ta = Math.max(0, isFinite(ea) ? ea : 0), tb = Math.max(0, isFinite(eb) ? eb : 0), g = CFG.metroGrade;   // a station is never below sea level
     let sea = 0, land = 0, deep = 0, mult = 0;
-    for (const p of pts) {
+    // brushing past the shore isn't going under the sea: only stretches of water longer than about 160 m count
+    const wet = pts.map((p) => isFinite(p.e) && p.e < SEA);
+    for (let i = 0; i < wet.length;) { if (!wet[i]) { i++; continue; } let j = i; while (j < wet.length && wet[j]) j++; if ((j - i) * seg < 160) wet.fill(false, i, j); i = j; }
+    for (const [k, p] of pts.entries()) {
       if (!isFinite(p.e)) { mult += 1; continue; }
-      const under = p.e < SEA;
+      const under = wet[k];
       if (under) sea += seg; else if (p.e > 3 && p.d > 150 && len - p.d > 150) land += seg;
       // rock above the tunnel, which may climb or dip at the metro's grade from either end, as real tunnels do under a hill
       const h = p.e - Math.min(ta + g * p.d, tb + g * (len - p.d), Math.max(p.e, ta + (tb - ta) * p.f)); if (h > deep) deep = h;

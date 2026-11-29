@@ -728,7 +728,7 @@ function renderSheet() {
         h += `<p class="quiet">${bits.join(". ")}.</p>`; }
       if (lineMode === "METRO" && terrainState !== "on") h += `<p class="quiet">${t(terrainState === "loading" ? "terrainLoading" : "noTerrain")}</p>`;
       const ready = draftPlan && !draftPlan.open;
-      h += `<div class="acts">${ready ? `<button class="primary" data-act="line-ok"${canPay(draftPlan.cost) ? "" : " disabled"}>${t(editing ? "saveShape" : "openLine", { c: lira(draftPlan.cost) })}</button>` : ""}
+      h += `<div class="acts">${ready ? `<button class="primary" data-act="line-ok"${canPay(draftPlan.cost) ? "" : " disabled"}>${t(editing ? "saveShape" : "openLine", { c: lira(draftPlan.cost) })}</button>` : draftPlan?.open && draft.length > 1 ? `<button class="primary" disabled>${t("endAtStop")}</button>` : ""}
         <button class="plain" data-act="undo">${t("undo")}</button><button class="plain" data-act="cancel">${t("cancel")}</button></div>`;
     }
   } else if (tool === "road") {
