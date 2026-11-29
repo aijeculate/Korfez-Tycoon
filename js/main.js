@@ -568,9 +568,11 @@ function refreshDraft() {
     if (roadB) { pts.push(point(roadB[0], roadB[1], { color: ink })); line = feat({ type: "LineString", coordinates: [roadA, roadB] }, { color: ink }); } }
   src("draft")?.setData(line); src("draftpts")?.setData(fc(pts));
 }
-let lastVeh = 0, vehN = 0, grow = null, pop = null;
+let lastVeh = 0, vehKey = "", vehN = 0, grow = null, pop = null;
 function refreshVehicles(now) {
-  if (now - lastVeh < (vehN > 400 ? 33 : 0)) return; lastVeh = now;   // every frame, so vehicles glide with the map
+  if (now - lastVeh < (vehN > 400 ? 33 : 0)) return;   // every frame, so vehicles glide with the map
+  const key = w.t + "|" + w.log.length + "|" + w.planes.length; if (lastVeh && key === vehKey) return;   // paused: nothing has moved
+  lastVeh = now; vehKey = key;
   const s = src("veh"); if (!s) return; const feats = [];
   for (const r of w.routes.values()) { if (hide[r.mode]) continue; const rad = r.mode === "BUS" || r.mode === "TRUCK" ? 4 : 6;
     for (const v of r.vehicles) { const p = w.pointAt(r, v.pos); feats.push(point(p[0], p[1], { color: r.m.color, r: rad })); } }
@@ -1149,7 +1151,7 @@ addEventListener("resize", () => { if (w) renderSheet(); });
 
 // ------------------------------------------------------------------ game loop
 function newWorld(saved) {
-  w = new World(data); w.opt = { ...optPref }; if (saved) { w.restore(saved); w.free = !!saved.free; }
+  vehKey = ""; w = new World(data); w.opt = { ...optPref }; if (saved) { w.restore(saved); w.free = !!saved.free; }
   if (terrainFn) w.setTerrain(terrainFn);
   sel = null; tool = null; openRoute = null; lastStop = null; mode = "build"; wantSel = null; cashShown = null; cashSeen = null; resetDraft(); renderTools(false);
   w.step(0.001);
