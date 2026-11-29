@@ -228,6 +228,7 @@ function initMap() {
   map.on("error", toFallback);
   setTimeout(toFallback, 7000);
   map.on("style.load", async () => { await fontsReady; mapReady = true; addLayers(); });
+  map.on("dragstart", () => { const sh = $("sheet"); if (!sh.hidden && sh.offsetHeight > 200) setPeek(true); });   // moving the map tucks a tall panel away
   map.on("styleimagemissing", (e) => { if (e.id.startsWith("L~")) { const [, kind, text] = e.id.split("~"); addImg(e.id, drawLabel(kind, text)); } });
   map.on("click", onMapClick);
 }
@@ -535,7 +536,7 @@ function renderTools(animate) {
 }
 function setMode(m) {
   mode = m; sel = null; openRoute = null; wantSel = null; resetDraft(); lastStop = null;
-  tool = m === "people" ? "wants" : null; renderTools(true); refreshPeople(true); redraw();
+  tool = null; renderTools(true); refreshPeople(true); redraw();
 }
 $("b-mode").onclick = () => setMode(mode === "build" ? "people" : "build");
 $("toolset").addEventListener("click", (e) => { const b = e.target.closest("[data-tool]"); if (b) setTool(b.dataset.tool); });
@@ -628,11 +629,29 @@ function renderSheet() {
       + (w.opt.workers ? `<div class="meter"><span>${t("staff")}</span><div class="track"><i id="i-staff"></i></div><b id="i-staffv"></b></div><p class="quiet" id="i-work"></p>` : "")
       + `<p class="quiet">${i.stop >= 0 ? t("iStop", { s: esc(w.stops[i.stop].name) }) : t("iNoStop")}</p><p class="quiet" id="i-stock"></p>`;
   }
+  const ctx = [mode, tool, sel?.t, sel?.id].join("|"); if (ctx !== sheetCtx) { sheetCtx = ctx; peek = false; }   // something new to show: open it fully
+  if (h) h = `<button class="grab" data-act="grab" aria-label="${t(peek ? "sheetOpen" : "sheetPeek")}"></button>` + h;
   const wasHidden = sh.hidden; sh.hidden = !h; sh.innerHTML = h; demandAt = 0;
   if (h && wasHidden && motion()) { sh.classList.remove("enter"); void sh.offsetWidth; sh.classList.add("enter"); }
+  layoutSheet(); refreshSheetStats(performance.now());
+}
+// ---- on phones the panel can drop down to its title row, so the map is free to look around
+let peek = false, sheetCtx = "";
+function layoutSheet() {
+  const sh = $("sheet"); sh.classList.toggle("peek", peek && !wide());
   document.documentElement.style.setProperty("--sheet-h", sh.hidden ? "0px" : sh.offsetHeight + "px");
   $("map").style.setProperty("--map-bottom", wide() ? "0px" : (61 + (sh.hidden ? 0 : sh.offsetHeight)) + "px");
-  refreshSheetStats(performance.now());
+}
+function setPeek(v) {
+  if (peek === v || wide()) return; peek = v; const sh = $("sheet"); if (!v) sh.scrollTop = 0;
+  sh.querySelector(".grab")?.setAttribute("aria-label", t(v ? "sheetOpen" : "sheetPeek")); layoutSheet();
+}
+{ // swipe the panel down to tuck it away, up to bring it back
+  const sh = $("sheet"); let y0 = null;
+  sh.addEventListener("touchstart", (e) => { y0 = peek || sh.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  sh.addEventListener("touchmove", (e) => { if (y0 == null) return; const dy = e.touches[0].clientY - y0;
+    if (!peek && dy > 45) { setPeek(true); y0 = null; } else if (peek && dy < -25) { setPeek(false); y0 = null; } }, { passive: true });
+  sh.addEventListener("touchend", () => { y0 = null; });
 }
 function bar(v, lo, hi) { return Math.max(2, Math.min(100, ((v - lo) / (hi - lo)) * 100)); }
 function wantsHtml() {
@@ -743,6 +762,8 @@ function refreshSheetStats(now) {
 }
 $("sheet").addEventListener("click", (e) => {
   const q = (s) => e.target.closest(s), act = q("[data-act]")?.dataset.act;
+  if (act === "grab") return setPeek(!peek);
+  if (peek && act !== "shut") return setPeek(false);   // a tap on the tucked-away panel opens it
   if (q("[data-kind]")) { stopKind = q("[data-kind]").dataset.kind; lastStop = null; applyLayers(); return renderSheet(); }
   if (q("[data-mode]")) { lineMode = q("[data-mode]").dataset.mode; resetDraft(); applyLayers(); return renderSheet(); }
   if (q("[data-stop]")) { const o = w.stops[+q("[data-stop]").dataset.stop]; sel = { t: "stop", id: o.id }; redraw(); return mapReady && map.easeTo({ center: [o.lon, o.lat], duration: 400 }); }

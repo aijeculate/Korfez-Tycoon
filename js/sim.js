@@ -124,7 +124,7 @@ export class World {
     this._zones(); this._pull();
     this._demand();
     for (const d of this.districts) { d.rep = 500; d.adUntil = -1; d.grew = 0; d.why = {}; d.wants = d.blocks.some((b) => b.pop >= CFG.wishPop); }
-    this.need = new Map();   // unmet travel wishes between zones, key za * NZ + zb
+    this.need = new Map(); this.needK = 1;   // unmet travel wishes between zones, key za * NZ + zb, stored times needK so fading them is one multiply
     this.piers = data.piers.map(([name, lon, lat], id) => ({ id, name, lon, lat, stop: -1 }));
     this.real = data.real;
     // ---- player state
@@ -168,7 +168,7 @@ export class World {
   }
   _want(za, zb, n) { // short hops are mostly walked, so they count for less as wishes for a line
     const A = this.zones[za], B = this.zones[zb], f = Math.max(0, Math.min(1, (metres([A.lon, A.lat], [B.lon, B.lat]) - 1000) / 5000)); if (!f) return;
-    const k = za * this.NZ + zb; this.need.set(k, (this.need.get(k) || 0) + n * f); }
+    const k = za * this.NZ + zb; this.need.set(k, (this.need.get(k) || 0) + n * f * this.needK); }
   /** Cumulative weights for picking homes and workplaces; rerun whenever districts grow. */
   _demand() {
     const ND = this.ND; let cp = 0, cj = 0; this.cumPop = new Float64Array(this.blocks.length); this.cumJobs = new Float64Array(this.blocks.length); this.totalPop = 0;
@@ -640,7 +640,8 @@ export class World {
       let up = 0;
       for (const s of this.stops) if (!s.dead) up += CFG.upkeepDay[s.kind];
       for (const r of this.routes.values()) up += (CFG.trackUpkeepKm[r.mode] || 0) * r.len / 1000;
-      for (const e of this.ge) if (e.built && !e.dead) up += CFG.roadUpkeepKm * e.len / 1000;
+      if (this.roadKmV !== this.version) { this.roadKmV = this.version; this.roadKm = 0; for (const e of this.ge) if (e.built && !e.dead) this.roadKm += e.len / 1000; }
+      up += CFG.roadUpkeepKm * this.roadKm;
       for (const p of this.planes) this._book("running", -PLANE.run / 60 * m);
       if (!this.free && this.opt.upkeep) this._book("upkeep", -up / 1440 * m);
       if (!this.free) this._book("interest", -this.loan * CFG.interestDay / 1440 * m);
@@ -661,7 +662,8 @@ export class World {
       }
       if (this.opt.subsidies) this._subsidies(m); else this.subs = [];
       const dn = Math.floor(this.t / 1440); if (dn !== this.dayNo) this._newDay(dn);
-      const decay = Math.pow(0.995, m); for (const [k, v] of this.need) { if (v * decay < 0.5) this.need.delete(k); else this.need.set(k, v * decay); }
+      this.needK /= Math.pow(0.995, m);   // older wishes fade: new ones simply count for more
+      if (this.needK > 1e4) { for (const [k, v] of this.need) { const x = v / this.needK; if (x < 0.5) this.need.delete(k); else this.need.set(k, x); } this.needK = 1; }
     }
   }
   _trip(hr) { // one person somewhere in the city wants to travel: can the player's network take them?
@@ -857,7 +859,7 @@ export class World {
   /** Biggest travel wishes the network cannot serve yet, as zone pairs. */
   needs(n = 8) {
     const NZ = this.NZ, both = new Map();
-    for (const [k, v] of this.need) { const a = Math.floor(k / NZ), b = k % NZ; if (a === b) continue; const kk = a < b ? a * NZ + b : b * NZ + a; both.set(kk, (both.get(kk) || 0) + v); }
+    for (const [k, v] of this.need) { const a = Math.floor(k / NZ), b = k % NZ; if (a === b) continue; const kk = a < b ? a * NZ + b : b * NZ + a; both.set(kk, (both.get(kk) || 0) + v / this.needK); }
     const out = [];
     for (const [k, v] of both) if (v > 1.5 * CFG.group) out.push({ a: this.zones[Math.floor(k / NZ)], b: this.zones[k % NZ], perHour: v * 0.3 });
     return out.sort((x, y) => y.perHour - x.perHour).slice(0, n);
