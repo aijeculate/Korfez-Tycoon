@@ -1,6 +1,6 @@
-# Downloads streets, buildings, shops and offices from OpenStreetMap into tools/osm/.
-# Runs on GitHub's computers when the download script changes, or by hand from the Actions tab ("Run workflow").
-# Finished pieces are saved even if a run stops part way, so the next run carries on from there.
+# Fetches streets, buildings, shops and offices from OpenStreetMap into tools/osm/.
+# Downloads Geofabrik's daily Turkey extract, cuts out the game's map area with osmium, and summarises it.
+# Runs on GitHub's computers when the script changes, or by hand from the Actions tab ("Run workflow").
 name: Fetch OpenStreetMap data
 on:
   push:
@@ -14,19 +14,33 @@ concurrency:
 jobs:
   osm:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Download
+      - name: Install osmium
+        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+      - name: Download and cut out the map area
         id: fetch
         continue-on-error: true
         run: |
-          mkdir -p tools/osm
-          set -o pipefail
-          timeout 130m python -u tools/osm_fetch.py tools/osm 2>&1 | tee tools/osm/fetch.log
+          set -eo pipefail
+          mkdir -p tools/osm /tmp/osm && cd /tmp/osm
+          (
+            curl -fsSL --retry 5 --retry-delay 20 -o turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+            ls -la turkey.osm.pbf
+            osmium extract -b 26.80,38.14,27.50,38.68 turkey.osm.pbf -o izmir.osm.pbf --overwrite
+            osmium tags-filter izmir.osm.pbf w/highway -o roads.osm.pbf --overwrite
+            osmium tags-filter izmir.osm.pbf wr/building -o bld.osm.pbf --overwrite
+            osmium tags-filter izmir.osm.pbf nwr/shop nwr/office nwr/craft nwr/healthcare nwr/amenity nwr/tourism -o poi.osm.pbf --overwrite
+            osmium export roads.osm.pbf --geometry-types=linestring -f geojsonseq -o roads.geojsonseq --overwrite
+            osmium export bld.osm.pbf --geometry-types=polygon -f geojsonseq -o bld.geojsonseq --overwrite
+            osmium export poi.osm.pbf -f geojsonseq -o poi.geojsonseq --overwrite
+            ls -la
+            python -u "$GITHUB_WORKSPACE/tools/osm_fetch.py" /tmp/osm "$GITHUB_WORKSPACE/tools/osm"
+          ) 2>&1 | tee "$GITHUB_WORKSPACE/tools/osm/fetch.log"
       - name: Save the data to the project
         if: always()
         run: |
@@ -34,7 +48,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A tools/osm
           msg="OpenStreetMap streets, buildings and workplaces"
-          [ "${{ steps.fetch.outcome }}" = "success" ] || msg="OpenStreetMap download, part way (log in tools/osm/fetch.log)"
+          [ "${{ steps.fetch.outcome }}" = "success" ] || msg="OpenStreetMap download failed (log in tools/osm/fetch.log)"
           git diff --cached --quiet || (git commit -m "$msg" && git pull --rebase && git push)
       - name: Report a failed download
         if: steps.fetch.outcome != 'success'
