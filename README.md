@@ -64,5 +64,6 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 - The game's code is under the MIT licence (see LICENSE). The data in `data/` comes from the sources below and keeps their terms.
 - Transit data: İzmir Büyükşehir Belediyesi Açık Veri Portalı (https://acikveri.bizizmir.com). Read the portal's licence before a public or paid release. Metro, tram and İZBAN data come from the operators' own sites, which state no licence.
 - Map: © OpenStreetMap contributors (ODbL), OpenMapTiles, served by OpenFreeMap. Rendered with MapLibre GL JS.
+- Streets the bus data doesn't cover, and the estimate of where people live and work (from buildings, shops and offices): © OpenStreetMap contributors (ODbL), from Geofabrik's Turkey extract. `.github/workflows/osm.yml` downloads it into `tools/osm/`; `tools/osm_merge.py` merges it into `data/world.json`.
 - Elevation: Terrain Tiles on AWS (Mapzen), loaded in the browser. SRTM and GMTED2010 data courtesy of the U.S. Geological Survey, ETOPO1 courtesy of NOAA. See https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 - Population, jobs, fares, costs, industries and passenger numbers in the game are invented or estimated for play.

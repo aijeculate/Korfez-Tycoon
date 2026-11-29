@@ -113,7 +113,7 @@ function pickCum(cum, r) { // first index whose cumulative weight exceeds r
 
 export class World {
   constructor(data, rng = Math.random) {
-    this.rng = rng; this.bbox = data.bbox;
+    this.rng = rng; this.bbox = data.bbox; this.dv = data.dv || 1; this.bp0 = data.bp0; this.bj0 = data.bj0;   // dv: map data version
     // ---- street network
     this.gn = data.nodes.map(([lon, lat]) => ({ lon, lat, adj: [] }));
     this.ge = []; this.cells = new Map();
@@ -178,6 +178,7 @@ export class World {
   /** Each game the city leans differently: some areas draw more people (a new campus, a mall, a hospital), some fewer. */
   _pull(saved) {
     if (saved && saved.length === this.NZ) { this.zones.forEach((z, i) => { z.pull = saved[i]; }); return; }
+    if (saved && saved.length < this.NZ) { this._pull(); saved.forEach((v, i) => { this.zones[i].pull = v; }); return; }   // newer map data added areas: keep the old ones as they were
     const gauss = () => { let u = 0; for (let k = 0; k < 6; k++) u += this.rng(); return (u - 3) / Math.sqrt(0.5); };
     for (const z of this.zones) z.pull = Math.exp(0.4 * gauss());
     const busy = this.zones.filter((z) => z.blocks.reduce((a, b) => a + b.jobs + b.pop, 0) > 4000);
@@ -1097,7 +1098,7 @@ export class World {
   // ================================================================ save and load (the build history is replayed)
   serialize() {
     const lines = {}; for (const r of this.routes.values()) lines[r.id] = { hist: r.hist, today: r.today, income: r.income, boardings: r.boardings, hr: r.hr };
-    return { v: 3, log: this.log, money: Math.round(this.money), t: this.t, delivered: this.delivered, lost: this.lost, cargo: this.cargoDelivered, sat: this.sat,
+    return { v: 3, dv: this.dv, log: this.log, money: Math.round(this.money), t: this.t, delivered: this.delivered, lost: this.lost, cargo: this.cargoDelivered, sat: this.sat,
       loan: this.loan, today: this.today, hist: this.hist, subs: this.subs, subSeq: this.subSeq, lines, opt: this.opt,
       rep: this.districts.map((d) => Math.round(d.rep)), bp: this.blocks.map((b) => Math.round(b.pop)), bj: this.blocks.map((b) => Math.round(b.jobs)),
       ind: this.industries.map((i) => [i.active ? 1 : 0, +i.prod.toFixed(3), Math.round(i.stock), +i.staff.toFixed(2), Math.round(i.workDay)]), lounge: this.lounge, cityEv: this.cityEv, evSeq: this.evSeq, evNext: this.evNext, pull: this.zones.map((z) => z.pull),
@@ -1106,7 +1107,11 @@ export class World {
   restore(save) {
     this.opt = { ...DEFAULT_OPT, ...(save.opt || {}) };
     if (save.pull) { this._pull(save.pull); this._demand(); }
-    if (save.bp) { this.blocks.forEach((b, i) => { b.pop = save.bp[i] ?? b.pop; b.jobs = save.bj[i] ?? b.jobs; }); this._demand(); }
+    if (save.bp && (save.dv || 1) === this.dv) { this.blocks.forEach((b, i) => { b.pop = save.bp[i] ?? b.pop; b.jobs = save.bj[i] ?? b.jobs; }); this._demand(); }
+    else if (save.bp && this.bp0) { // a game saved on older map data: carry each area's growth over onto the new numbers
+      const f = (now, then) => Math.max(0.5, Math.min(3, now / Math.max(1, then)));
+      this.blocks.forEach((b, i) => { if (i >= this.bp0.length || save.bp[i] == null) return; b.pop = Math.round(b.pop * f(save.bp[i], this.bp0[i])); b.jobs = Math.round(b.jobs * f(save.bj[i], this.bj0[i])); });
+      this._demand(); }
     if (save.ind) { this.industries.forEach((i, k) => { const x = save.ind[k]; if (x) { i.active = !!x[0]; i.prod = x[1]; i.stock = x[2]; i.staff = x[3] ?? 0.5; i.workDay = x[4] || 0; } }); this._indJobs(); this._demand(); }
     if ((save.v || 1) < 3) { // stops used only by lorries become loading bays
       const ids = []; save.log.forEach((a, k) => { if (a[0] === "stop") ids.push(k); });
