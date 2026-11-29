@@ -8,7 +8,7 @@ Telefonda ve bilgisayarda tarayıcıdan oynanır, ücretsizdir. Türkçe ve İng
 
 Plays free in the browser on phone and PC. Turkish and English.
 
-**Play:** https://aijeculate.github.io/korfez-tycoon/
+**Play:** https://aijeculate.github.io/Korfez-Tycoon/
 
 ## Run it
 
