@@ -59,6 +59,7 @@ function applyTexts() {
   const setting = (id, label, val) => ($(id).innerHTML = `${t(label)}<span>${t(val)}</span>`);
   setting("b-theme", "theme", theme); setting("b-look", "lookH", look === "zones" ? "lookZones" : "lookRoofs"); setting("b-real", "real", showReal ? "on" : "off"); setting("b-free", "free", w?.free ? "on" : "off");
   $("keys").hidden = matchMedia("(pointer: coarse)").matches;
+  if (typeof refreshInstall === "function") refreshInstall();
   if (w) { refreshHud(); refreshClock(); renderSheet(); refreshStops(); refreshStatic(); }
 }
 function applyTheme() {
@@ -357,7 +358,7 @@ function refreshRoutes() {
 }
 function refreshStops() {
   const live = w.liveStops, selId = sel?.t === "stop" ? sel.id : -1;
-  src("stops")?.setData(fc(live.map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (s.kind === "road" ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: s.waitN >= 40 ? 1 : 0, label: s.name.replace(/~/g, "-") }))));
+  src("stops")?.setData(fc(live.map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (s.kind === "road" ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: s.waitN >= 300 ? 1 : 0, label: s.name.replace(/~/g, "-") }))));
 }
 function refreshXfer() { // dotted links between stops of different kinds that people can walk between
   const seen = [], live = w.liveStops;
@@ -685,7 +686,7 @@ function refreshSheetStats(now) {
   if ($("s-wait")) {
     const s = w.stops[sel.id]; $("s-wait").textContent = s.waitN ? t("waiting", { n: num(s.waitN) }) : t("nobody");
     if ($("s-rate")) { const pc = Math.round(s.rating * 100); $("s-rate").style.width = Math.max(2, pc) + "%"; $("s-rate").className = pc < 40 ? "low" : pc < 65 ? "mid" : "";
-      $("s-ratev").textContent = "%" + pc; const since = w.t - s.lastVisit;
+      $("s-ratev").textContent = lang === "tr" ? "%" + pc : pc + "%"; const since = w.t - s.lastVisit;
       $("s-ratewhy").textContent = (since > 1e8 ? t("ratingNever") : t("ratingWhy", { m: num(since) })) + (pc < 50 ? " " + t("ratingLow") : ""); }
     if ($("ap-lounge")) $("ap-lounge").textContent = t("lounge", { n: num(w.lounge) });
     const have = Object.entries(s.cargo).filter(([, n]) => n >= 1).map(([c, n]) => `${num(n)} ${t("c_" + c)}`);
@@ -842,6 +843,24 @@ function frame(now) {
     if (now - saveAt > 15000) { saveAt = now; save(); }
   }
   requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------------ install as an app
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let installEvt = null;
+function refreshInstall() {
+  const can = !standalone() && (installEvt || isIOS);
+  document.querySelectorAll(".b-install").forEach((b) => { b.hidden = !can; b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${t("install")}`; });
+}
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; refreshInstall(); });
+addEventListener("appinstalled", () => { installEvt = null; refreshInstall(); toast(t("installed")); });
+document.querySelectorAll(".b-install").forEach((b) => (b.onclick = async () => {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; refreshInstall(); return; }
+  document.querySelectorAll(".ios-tip").forEach((p) => { p.hidden = false; p.textContent = t("iosTip"); });   // iPhone and iPad: Safari has no install prompt
+}));
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 
 applyTheme();

@@ -10,6 +10,10 @@ Plays free in the browser on phone and PC. Turkish and English.
 
 **Play:** https://aijeculate.github.io/Korfez-Tycoon/
 
+## Install it as an app
+
+Open the game on GitHub Pages and tap **Uygulama olarak indir** (Download as an app) on the title screen or in the menu. On iPhone and iPad, use Safari's Share button, then Add to Home Screen. The installed game starts offline, and map areas you've already looked at stay available.
+
 ## Run it
 
     python3 -m http.server      # in this folder, then open http://localhost:8000
@@ -42,7 +46,7 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 
 ## Files
 
-- `index.html`: layout and styles.
+- `index.html`: layout and styles. `manifest.webmanifest`, `sw.js` and `icons/` make it installable and playable offline.
 - `js/sim.js`: the rules (no DOM; also runs in Node). Prices, speeds and capacities are in `MODES`, `STOPS` and `CFG` at the top.
 - `js/main.js`: MapLibre map, build tools, interface, game loop, autosave.
 - `js/i18n.js`: Turkish and English texts.

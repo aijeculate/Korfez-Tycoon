@@ -2,10 +2,10 @@
 // Units: game minutes, metres, ₺. Coordinates are [lon, lat].
 
 export const MODES = {
-  BUS:   { color: "#D71920", cap: 50,  speed: 400, veh: 9000,   run: 45,  stop: "road",  trackKm: 0,      prefix: "" },
-  TRAM:  { color: "#3DA548", cap: 160, speed: 430, veh: 45000,  run: 120, stop: "road",  trackKm: 35000,  prefix: "T" },
-  METRO: { color: "#2A52A3", cap: 500, speed: 750, veh: 120000, run: 300, stop: "metro", trackKm: 90000, prefix: "M" },
-  FERRY: { color: "#1D3C8F", cap: 300, speed: 380, veh: 60000,  run: 220, stop: "pier",  trackKm: 0,      prefix: "V" },
+  BUS:   { color: "#D71920", cap: 50,  speed: 400, veh: 9000,   run: 90,  stop: "road",  trackKm: 0,      prefix: "" },
+  TRAM:  { color: "#3DA548", cap: 160, speed: 430, veh: 45000,  run: 240, stop: "road",  trackKm: 35000,  prefix: "T" },
+  METRO: { color: "#2A52A3", cap: 500, speed: 750, veh: 120000, run: 600, stop: "metro", trackKm: 90000, prefix: "M" },
+  FERRY: { color: "#1D3C8F", cap: 300, speed: 380, veh: 60000,  run: 440, stop: "pier",  trackKm: 0,      prefix: "V" },
   TRUCK: { color: "#8A5A1F", cap: 30,  speed: 450, veh: 11000,  run: 70,  stop: "road",  trackKm: 0,      prefix: "K", cargo: true },
 };
 export const STOPS = {
@@ -27,7 +27,9 @@ const INCOME = { easy: 3.5, normal: 2, hard: 1 };
 export const CFG = {
   startMoney: 1500000, startTime: 6 * 60,
   trips: 700,                // trip wishes sampled per game minute across the whole city at peak factor 1
-  patience: 90, fareBase: 16, fareKm: 3.4,
+  patience: 90, fareBase: 1.2, fareKm: 0.3,   // paid on every ride: a boarding fare, then per km on the vehicle
+  group: 8,                  // each sampled travel wish stands for this many people
+  served: 0.6,               // share of people living near a stop who pick a destination the network reaches
   roadKm: 28000, roadSnap: 90, walk: 350, dwell: 0.4,
   goodsJobs: 600,            // a stop whose catchment has this many jobs is a market that accepts goods and food
   processRate: 1.2, storeCap: 300,
@@ -390,6 +392,8 @@ export class World {
       b.stop = best; if (best >= 0) { this.stops[best].pop += b.pop; this.stops[best].jobs += b.jobs; cov += b.pop; }
     }
     this.covered = cov / this.totalPop;
+    this.reach = this.blocks.filter((b) => b.stop >= 0); let cj = 0, cp = 0;
+    this.reachJobs = this.reach.map((b) => (cj += b.jobs)); this.reachPop = this.reach.map((b) => (cp += b.pop));
     for (const ind of this.industries) {
       ind.stop = -1; if (!ind.active) continue;
       let best = -1, bd = 600;
@@ -456,10 +460,9 @@ export class World {
       if (!next) break; stop = next;
     }
     if (stop.id === g.dest) {
-      const a = this.stops[g.org], f = CFG.fareBase + CFG.fareKm * metres([a.lon, a.lat], [stop.lon, stop.lat]) / 1000;
-      const fm = f * this.incMult;
-      this._book("fares", fm, route); this.delivered++; this.sat += (1 - this.sat) * 0.004; if (route) route.income += fm;
-      this._rep(this.districts[a.d], 0.012); this._rep(this.districts[stop.d], 0.012);
+      const a = this.stops[g.org], fm = this.incMult * (CFG.fareBase + CFG.fareKm * metres([a.lon, a.lat], [stop.lon, stop.lat]) / 1000);
+      this.delivered++; this.sat += (1 - this.sat) * 0.0005;
+      this._rep(this.districts[a.d], 0.0015); this._rep(this.districts[stop.d], 0.0015);
       if (stop.kind === "airport") this.lounge++;
       const sub = this._subFor("pax", null, a, stop); if (sub) this._book("subsidy", fm * (CFG.subMult - 1), route);
     } else { stop.wait.push({ dest: g.dest, org: g.org, t0: this.t }); stop.waitN++; }
@@ -499,7 +502,7 @@ export class World {
       for (const s of this.stops) {
         if (s.dead || !s.wait.length || this.t - s.wait[0].t0 <= CFG.patience) continue;
         let k = 0; while (k < s.wait.length && this.t - s.wait[k].t0 > CFG.patience) k++;
-        s.wait.splice(0, k); s.waitN -= k; this.lost += k; this.sat *= Math.pow(0.996, k); this._rep(this.districts[s.d], -0.6 * k, "lost");
+        s.wait.splice(0, k); s.waitN -= k; this.lost += k; this.sat *= Math.pow(0.996, k); this._rep(this.districts[s.d], -0.003 * k, "lost");
       }
       for (const ind of this.industries) { // primaries make cargo; secondaries turn delivered cargo into new cargo
         if (ind.stop < 0 || !ind.active) continue; const spec = INDUSTRY[ind.type], st = this.stops[ind.stop], c = st.cargo;
@@ -520,14 +523,16 @@ export class World {
     const o = this.blocks[pickCum(cum, this.rng() * cum[cum.length - 1])], od = this.districts[o.d];
     const dc = toWork ? od.toJobs : od.toHomes, dd = this.districts[pickCum(dc, this.rng() * dc[dc.length - 1])];
     const bc = toWork ? dd.cumJobs : dd.cumPop; if (!bc.length || !bc[bc.length - 1]) return;
-    const d = dd.blocks[pickCum(bc, this.rng() * bc[bc.length - 1])];
+    let d = dd.blocks[pickCum(bc, this.rng() * bc[bc.length - 1])];
+    if (o.stop >= 0 && this.reach?.length > 1 && this.rng() < CFG.served) { // people near a stop mostly go where the network can take them
+      const rc = toWork ? this.reachJobs : this.reachPop; if (rc[rc.length - 1] > 0) d = this.reach[pickCum(rc, this.rng() * rc[rc.length - 1])]; }
     if (d === o || (o.stop >= 0 && o.stop === d.stop)) return;
-    if (o.stop < 0 || d.stop < 0) { this.need[o.d * this.ND + d.d]++; return; }
+    if (o.stop < 0 || d.stop < 0) { this.need[o.d * this.ND + d.d] += CFG.group; return; }
     const T = this.distTo(d.stop)[o.stop];
-    if (!isFinite(T)) { this.need[o.d * this.ND + d.d]++; return; }
-    const car = metres([o.lon, o.lat], [d.lon, d.lat]) / 550 + 6;     // slow service loses riders to the car
-    if (this.rng() > Math.max(0.1, Math.min(1, 2.2 * car / T)) * this._appeal(this.stops[o.stop])) return;
-    this._settle({ dest: d.stop, org: o.stop, t0: this.t }, this.stops[o.stop], null);
+    if (!isFinite(T)) { this.need[o.d * this.ND + d.d] += CFG.group; return; }
+    const car = metres([o.lon, o.lat], [d.lon, d.lat]) / 550 + 6;     // slow service loses some riders to the car
+    if (this.rng() > Math.max(0.3, Math.min(1, 3 * car / T)) * this._appeal(this.stops[o.stop])) return;
+    for (let k = 0; k < CFG.group; k++) this._settle({ dest: d.stop, org: o.stop, t0: this.t }, this.stops[o.stop], null);
   }
   // ---- station ratings, after OpenTTD: frequent, fast service with little waiting rates high
   _ratings(m) {
@@ -537,7 +542,7 @@ export class World {
       if (!served) { s.rating += (0 - s.rating) * (1 - Math.pow(0.99, m)); continue; }
       const since = this.t - s.lastVisit, d = this.districts[s.d];
       let r = since < 8 ? 0.42 : since < 20 ? 0.3 : since < 45 ? 0.16 : since < 90 ? 0.08 : 0;
-      r += s.waitN < 50 ? 0.16 : s.waitN < 150 ? 0.1 : s.waitN < 300 ? 0.03 : s.waitN < 600 ? -0.05 : -0.2;
+      r += s.waitN < 200 ? 0.16 : s.waitN < 500 ? 0.1 : s.waitN < 1000 ? 0.03 : s.waitN < 2000 ? -0.05 : -0.2;
       r += { METRO: 0.17, TRAM: 0.12, FERRY: 0.1, BUS: 0.06, TRUCK: 0.06, AIR: 0.17 }[s.lastMode] || 0.06;
       r += 0.2; if (d && d.adUntil > this.t) r += 0.15;
       r = Math.max(0, Math.min(1, r));
@@ -689,7 +694,7 @@ export class World {
   /** Biggest travel wishes the network cannot serve yet, as district pairs. */
   needs(n = 8) {
     const ND = this.ND, out = [];
-    for (let a = 0; a < ND; a++) for (let b = a + 1; b < ND; b++) { const v = this.need[a * ND + b] + this.need[b * ND + a]; if (v > 1.5) out.push({ a: this.districts[a], b: this.districts[b], perHour: v * 0.3 }); }
+    for (let a = 0; a < ND; a++) for (let b = a + 1; b < ND; b++) { const v = this.need[a * ND + b] + this.need[b * ND + a]; if (v > 1.5 * CFG.group) out.push({ a: this.districts[a], b: this.districts[b], perHour: v * 0.3 }); }
     return out.sort((x, y) => y.perHour - x.perHour).slice(0, n);
   }
   _move(r, v, dt) {
@@ -727,7 +732,9 @@ export class World {
     } else {
       if (v.n) {
         const keep = [];
-        for (const g of v.load) { if (g.off !== stop.id) { keep.push(g); continue; } moved = true; this._settle(g, stop, r); }
+        for (const g of v.load) { if (g.off !== stop.id) { keep.push(g); continue; } moved = true;
+          const pay = this.incMult * CFG.fareKm * Math.abs(r.stops[i].s - g.onS) / 1000; this._book("fares", pay, r); r.income += pay;   // the distance part of the fare
+          this._settle(g, stop, r); }
         v.load = keep; v.n = keep.length;
       }
       if (stop.waitN && v.n < cap) {
@@ -735,7 +742,8 @@ export class World {
         for (let x = 0; x < w.length; x++) {
           const g = w[x];
           if (v.n < cap) { const j = this._plan(r, i, v.dir, g.dest);
-            if (j >= 0) { v.load.push({ dest: g.dest, org: g.org, off: r.stops[j].stop }); v.n++; r.boardings++; moved = true; continue; } }
+            if (j >= 0) { v.load.push({ dest: g.dest, org: g.org, off: r.stops[j].stop, onS: r.stops[i].s }); v.n++; r.boardings++; moved = true;
+              const pay = this.incMult * CFG.fareBase; this._book("fares", pay, r); r.income += pay; continue; } }   // the boarding fare
           w[k++] = g;
         }
         w.length = k; stop.waitN = k;
