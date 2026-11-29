@@ -1,0 +1,25 @@
+# Downloads streets, buildings, shops and offices from OpenStreetMap into tools/osm/.
+# Runs on GitHub's computers when the download script changes, or by hand from the Actions tab ("Run workflow").
+name: Fetch OpenStreetMap data
+on:
+  push:
+    paths: ["tools/osm_fetch.py", ".github/workflows/osm.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  osm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/osm_fetch.py tools/osm
+      - name: Save the data to the project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/osm
+          git diff --cached --quiet || (git commit -m "OpenStreetMap streets, buildings and workplaces" && git pull --rebase && git push)
