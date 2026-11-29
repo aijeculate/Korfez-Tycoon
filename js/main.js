@@ -66,7 +66,7 @@ function applyTexts() {
 }
 function applyTheme() {
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]').content = THEME[theme].ground;
+  document.querySelector('meta[name="theme-color"]').content = "#0b0b0c";   // the boards are dark in both themes
 }
 const fallbackStyle = () => ({ version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": THEME[theme].ground } }] });
 
@@ -436,7 +436,8 @@ function renderFinder() {
   const q = $("f-q").value, hits = finderHits(q);
   $("f-res").innerHTML = hits.map((x, i) => `<button class="f-hit" data-hit="${i}"><b>${esc(x.name)}</b><span>${esc(x.sub)}</span></button>`).join("") || (q.trim() ? `<p class="quiet">${t("fNone")}</p>` : "");
   $("f-res").hits = hits;
-  $("f-chips").innerHTML = FILTERS.map((k) => `<button class="chip${hide[k] ? "" : " on"}" data-f="${k}" aria-pressed="${!hide[k]}">${t(k === "bld" ? "fBld" : k === "ind" ? "fInd" : k)}</button>`).join("");
+  const CC = { bld: ["#c9ced4", "#0b0b0c"], ind: ["#f2d35b", "#2b2410"] };
+  $("f-chips").innerHTML = FILTERS.map((k) => `<button class="chip${hide[k] ? "" : " on"}" data-f="${k}" aria-pressed="${!hide[k]}" style="--cc:${(CC[k] || [MODES[k].color])[0]};--cc-ink:${(CC[k] || [0, "#ffffff"])[1]}">${t(k === "bld" ? "fBld" : k === "ind" ? "fInd" : k)}</button>`).join("");
   $("b-find").classList.toggle("dot", FILTERS.some((k) => hide[k]));
 }
 function openFinder(v) { $("finder").hidden = !v; if (v) { $("f-q").value = ""; renderFinder(); setTimeout(() => $("f-q").focus(), 30); } }
@@ -704,9 +705,11 @@ function renderSheet() {
 // ---- on phones the panel can drop down to its title row, so the map is free to look around
 let peek = false, sheetCtx = "";
 function layoutSheet() {
-  const sh = $("sheet"); sh.classList.toggle("peek", peek && !wide());
-  document.documentElement.style.setProperty("--sheet-h", sh.hidden ? "0px" : sh.offsetHeight + "px");
-  $("map").style.setProperty("--map-bottom", wide() ? "0px" : (61 + (sh.hidden ? 0 : sh.offsetHeight)) + "px");
+  const sh = $("sheet"), p = peek && !wide(); sh.classList.toggle("peek", p);
+  // the panel animates its height, so work out where it will end up rather than where it is mid-way
+  const h = sh.hidden ? 0 : p ? 84 : wide() ? sh.offsetHeight : Math.min(sh.scrollHeight + 1, Math.round(innerHeight * 0.46));
+  document.documentElement.style.setProperty("--sheet-h", h + "px");
+  $("map").style.setProperty("--map-bottom", wide() ? "0px" : (61 + h) + "px");
 }
 function setPeek(v) {
   if (peek === v || wide()) return; peek = v; const sh = $("sheet"); if (!v) sh.scrollTop = 0;
@@ -714,6 +717,8 @@ function setPeek(v) {
 }
 { // swipe the panel down to tuck it away, up to bring it back
   const sh = $("sheet"); let y0 = null;
+  sh.addEventListener("transitionend", (e) => { if (e.target === sh && e.propertyName === "max-height") layoutSheet(); });
+  if (window.ResizeObserver) new ResizeObserver(() => layoutSheet()).observe(sh);   // content that fills in later moves the toast and map padding too
   sh.addEventListener("touchstart", (e) => { y0 = peek || sh.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
   sh.addEventListener("touchmove", (e) => { if (y0 == null) return; const dy = e.touches[0].clientY - y0;
     if (!peek && dy > 45) { setPeek(true); y0 = null; } else if (peek && dy < -25) { setPeek(false); y0 = null; } }, { passive: true });
