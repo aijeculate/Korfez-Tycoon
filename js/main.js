@@ -690,7 +690,7 @@ function financeHtml() {
   return h + rs.map((r) => `<div class="row" data-golist="${r.id}">${plate(r)}<div class="what"><b>${ends(r)}</b><span>${t("lineVeh", { n: r.vehicles.length })}</span></div><div class="amt">${profitText(r)}</div></div>`).join("");
 }
 function subName(x) {
-  if (x.kind === "pax") return t("subPax", { a: esc(w.districts[x.a].name), b: esc(w.districts[x.b].name) });
+  if (x.kind === "pax") { const P = x.zone ? w.zones : w.districts; return t("subPax", { a: esc(P[x.a].name), b: esc(P[x.b].name) }); }
   const c = t("c_" + x.cargo);
   return t("subCargo", { c: c.charAt(0).toLocaleUpperCase(lang === "tr" ? "tr-TR" : "en-US") + c.slice(1), a: esc(indName(w.industries[x.a])), b: esc(indName(w.industries[x.b])) });
 }
@@ -701,7 +701,7 @@ function subsHtml() {
   return h + [...w.subs].sort((a, b) => b.won - a.won).map((x) => `<div class="row wrap" data-sub="${x.id}"><div class="what"><b>${subName(x)}</b>
     <span class="${x.won ? "pos" : ""}">${t(x.won ? "subWon" : "subOpen", { m: CFG.subMult, h: left(x) })}, ${km(x.km * 1000)} km</span></div></div>`).join("");
 }
-function subEnds(x) { const o = x.kind === "pax" ? [w.districts[x.a], w.districts[x.b]] : [w.industries[x.a], w.industries[x.b]]; return o.map((q) => [q.lon, q.lat]); }
+function subEnds(x) { const o = x.kind === "pax" ? (x.zone ? [w.zones[x.a], w.zones[x.b]] : [w.districts[x.a], w.districts[x.b]]) : [w.industries[x.a], w.industries[x.b]]; return o.map((q) => [q.lon, q.lat]); }
 function routeRow(r) {
   const open = openRoute === r.id;
   return `<div class="row${open ? " open" : ""}" data-route="${r.id}">${plate(r)}<div class="what"><b>${ends(r)}</b><span data-stat="${r.id}"></span></div>
@@ -751,7 +751,7 @@ $("sheet").addEventListener("click", (e) => {
   if (q("[data-ind]")) { sel = { t: "ind", id: +q("[data-ind]").dataset.ind }; return redraw(); }
   if (q("[data-want]")) { const id = q("[data-want]").dataset.want, x = wantList().find((o) => o.id === id); wantSel = wantSel === id ? null : id; refreshPeople(); renderSheet();
     if (x && wantSel) { fit([[x.a.lon, x.a.lat], [x.b.lon, x.b.lat]], 13.5); ring(x.a.lon, x.a.lat, WANT); ring(x.b.lon, x.b.lat, WANT); } return; }
-  if (act === "connect") { const a = w.districts[+q("[data-act]").dataset.a], b = w.districts[+q("[data-act]").dataset.b];
+  if (act === "connect") { const a = w.zones[+q("[data-act]").dataset.a], b = w.zones[+q("[data-act]").dataset.b];
     setMode("build"); tool = "line"; renderTools(false); redraw(); fit([[a.lon, a.lat], [b.lon, b.lat]], 14); ring(a.lon, a.lat, WANT); ring(b.lon, b.lat, WANT); return toast(t("connectHint")); }
   if (q("[data-dist]")) { const d = w.districts[+q("[data-dist]").dataset.dist]; sel = { t: "district", id: d.id }; redraw(); return mapReady && map.easeTo({ center: [d.lon, d.lat], zoom: Math.max(map.getZoom(), 13), duration: 500 }); }
   if (q("[data-ad]")) { const d = w.districts[sel.id]; if (!w.advertise(d.id, q("[data-ad]").dataset.ad)) return err("money"); ring(d.lon, d.lat, "#2e9e5b"); refreshPeople(); renderSheet(); return save(); }
