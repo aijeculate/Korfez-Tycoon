@@ -61,9 +61,13 @@ async function bakedGrid() { // data/dem.bin + data/dem.json, when the project h
     if (g.length !== meta.nx * meta.ny) return null;
     const [w, s, e, n] = meta.bbox, sx = meta.nx / (e - w), sy = meta.ny / (n - s);
     const at = (i, j) => g[Math.max(0, Math.min(meta.ny - 1, j)) * meta.nx + Math.max(0, Math.min(meta.nx - 1, i))];
-    return function elev(lon, lat) {
+    const SEA = meta.sea ?? -5;
+    return function elev(lon, lat) { // land or sea from the nearest cell (a 100 m coastline), height smoothed between land cells
       const fx = (lon - w) * sx - 0.5, fy = (n - lat) * sy - 0.5, i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j;
-      return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+      if (at(Math.round(fx), Math.round(fy)) === SEA) return SEA;
+      const v = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)], wt = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b];
+      let sum = 0, tot = 0; for (let k = 0; k < 4; k++) if (v[k] !== SEA) { sum += v[k] * wt[k]; tot += wt[k]; }
+      return tot ? Math.max(1, sum / tot) : 1;
     };
   } catch { return null; }
 }

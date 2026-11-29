@@ -29,7 +29,7 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 **Build mode (İnşa)**
 - Build bus stops, freight stops, metro stations, piers and the airport at Adnan Menderes; draw bus, tram, metro, ferry and truck lines on İzmir's real street network. Lorries load only at freight stops.
 - Vehicles carry real numbers: about 90 on a bus, 285 on a tram, 1,000 on a metro train, 400 on a ferry. Lines keep a timetable: vehicles that catch up with the one ahead wait at the stop.
-- Metro tunnels cost more under the sea and can't run too deep under mountains; tap the map to bend a metro or ferry line, and tunnels go round a bit of sea or a hill when that is cheaper.
+- Elevation comes from Copernicus GLO-30 (30 m, baked to about 100 m cells into data/dem.bin by tools/build_dem.py, run by the "Build elevation grid" GitHub Action). Metro tunnels cost more under the sea and can't run too deep under mountains; tap the map to bend a metro or ferry line, and tunnels go round a bit of sea or a hill when that is cheaper.
 - Fly planes to Istanbul, Ankara, Antalya, Trabzon, Diyarbakır and Berlin; they bring travellers in and take those your lines bring to the airport.
 
 **People mode (Halk)**
