@@ -209,6 +209,37 @@ for ch in chains:
     km += sum(math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) for i in range(1, len(P)))
     gedges.append([jn(ch[0]), jn(ch[-1]), encode([(round(a, 5), round(b, 5)) for a, b in (ll(*P[i]) for i in idx)])])
 print("graph: nodes", len(base_nodes), "->", len(gnodes), "edges", len(base_edges), "->", len(gedges), "km", round(km / 1000))
+# motorways (and their ramps): vehicles drive on them, but nobody can build a stop there
+MG = 20.0; mgrid = collections.defaultdict(list)
+for cls, poly in OS["roads"]:
+    if cls != "motorway": continue
+    for p in dens([xy(c) for c in decode(poly)], 8.0): mgrid[(int(p[0] // MG), int(p[1] // MG))].append(p)
+
+
+def on_mway(p, r=18.0):
+    kx, ky = int(p[0] // MG), int(p[1] // MG)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for q in mgrid.get((kx + dx, ky + dy), ()):
+                if (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 <= r * r: return True
+    return False
+
+
+hw_km = 0; dpts = []
+for ge in gedges:
+    P = dens([xy(c) for c in decode(ge[2])], 10.0); dpts.append(P)
+    if sum(on_mway(p) for p in P) >= 0.85 * len(P):
+        ge.append(1); hw_km += 10 * len(P)
+# pieces at junctions bend away from OSM's line: a short piece with motorway at both ends that mostly follows it is motorway too
+at = collections.defaultdict(list)
+for k, ge in enumerate(gedges): at[ge[0]].append(k); at[ge[1]].append(k)
+for _ in range(3):
+    for k, ge in enumerate(gedges):
+        if len(ge) > 3 or 10 * len(dpts[k]) > 600: continue
+        ends = [[j for j in at[n] if j != k] for n in ge[:2]]
+        if all(e and all(len(gedges[j]) > 3 for j in e) for e in ends) and sum(on_mway(p, 30.0) for p in dpts[k]) >= 0.4 * len(dpts[k]):
+            ge.append(1); hw_km += 10 * len(dpts[k])
+print("motorway km (no stops)", round(hw_km / 1000))
 
 # ---------- homes and jobs
 blocks = world["blocks"]

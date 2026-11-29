@@ -117,7 +117,7 @@ export class World {
     // ---- street network
     this.gn = data.nodes.map(([lon, lat]) => ({ lon, lat, adj: [] }));
     this.ge = []; this.cells = new Map();
-    for (const [a, b, poly] of data.edges) this._addEdge(a, b, decodePolyline(poly), false);
+    for (const [a, b, poly, hw] of data.edges) this._addEdge(a, b, decodePolyline(poly), false, hw === 1);   // hw: motorway, no stops
     // ---- people
     this.districts = data.districts.map(([name, lon, lat], id) => ({ id, name, lon, lat, pop: 0, jobs: 0, blocks: [] }));
     this.blocks = data.blocks.map(([lon, lat, pop, jobs, d, name], id) => ({ id, lon, lat, pop, jobs, d, name, stop: -1 }));
@@ -218,8 +218,8 @@ export class World {
   }
 
   // ================================================================ street graph
-  _addEdge(a, b, pts, built) {
-    const e = { id: this.ge.length, a, b, pts, len: pathLen(pts), built, dead: false };
+  _addEdge(a, b, pts, built, hw = false) {
+    const e = { id: this.ge.length, a, b, pts, len: pathLen(pts), built, hw, dead: false };
     this.ge.push(e); this.gn[a].adj.push(e.id); this.gn[b].adj.push(e.id);
     const seen = new Set();
     for (let i = 1; i < pts.length; i++) { // register every 250 m cell the segment passes through
@@ -231,14 +231,14 @@ export class World {
     }
     return e;
   }
-  nearestRoad(lon, lat, maxM) {
+  nearestRoad(lon, lat, maxM, forStop = false) {   // forStop: leave out motorways, where nothing can stop
     const px = lon * KX, py = lat * KY, r = Math.ceil(maxM / 250), cx = Math.floor(px / 250), cy = Math.floor(py / 250);
     let best = null; const done = new Set();
     for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
       const c = this.cells.get((cx + dx) + "," + (cy + dy)); if (!c) continue;
       for (const id of c) {
         if (done.has(id)) continue; done.add(id);
-        const e = this.ge[id]; if (e.dead) continue;
+        const e = this.ge[id]; if (e.dead || forStop && e.hw) continue;
         for (let i = 1; i < e.pts.length; i++) {
           const ax = e.pts[i - 1][0] * KX, ay = e.pts[i - 1][1] * KY, bx = e.pts[i][0] * KX, by = e.pts[i][1] * KY;
           const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
@@ -257,8 +257,8 @@ export class World {
     const id = this.gn.length; this.gn.push({ lon: p[0], lat: p[1], adj: [] });
     e.dead = true;
     this.gn[e.a].adj = this.gn[e.a].adj.filter((x) => x !== e.id); this.gn[e.b].adj = this.gn[e.b].adj.filter((x) => x !== e.id);
-    this._addEdge(e.a, id, [...e.pts.slice(0, nr.i), p], e.built);
-    this._addEdge(id, e.b, [p, ...e.pts.slice(nr.i)], e.built);
+    this._addEdge(e.a, id, [...e.pts.slice(0, nr.i), p], e.built, e.hw);
+    this._addEdge(id, e.b, [p, ...e.pts.slice(nr.i)], e.built, e.hw);
     return id;
   }
   findPath(from, to) { // A* over the street graph; returns the coordinates or null
@@ -355,7 +355,8 @@ export class World {
     if (!this.inBox(lon, lat)) return { err: "outside" };
     if (kind === "metro" && this.terrainOn && !opt.land && (opt.water || this.elev(lon, lat) < SEA)) return { err: "sea" };   // the map's own water shapes win when the player taps
     let site = { lon, lat };
-    if (onRoad(kind)) { const nr = this.nearestRoad(lon, lat, CFG.roadSnap); if (!nr) return { err: "noRoad" }; site = { lon: nr.lon, lat: nr.lat, nr }; }
+    if (onRoad(kind)) { const nr = this.nearestRoad(lon, lat, CFG.roadSnap, !this.replaying);   // a saved stop on a motorway still loads
+      if (!nr) return { err: this.nearestRoad(lon, lat, CFG.roadSnap) ? "highway" : "noRoad" }; site = { lon: nr.lon, lat: nr.lat, nr }; }
     else if (kind === "airport") {
       if (metres([lon, lat], [AIRPORT.lon, AIRPORT.lat]) > 2500) return { err: "noAirport" };
       if (this.stops.some((s) => !s.dead && s.kind === "airport")) return { err: "tooClose" };
