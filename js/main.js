@@ -30,6 +30,7 @@ let running = false, speedIdx = 0, started = false;
 let tool = null, sel = null, stopKind = "road", lineMode = "BUS", heat = "homes", openRoute = null;
 let draft = [], draftPlan = null, roadA = null, roadB = null, lastStop = null;
 let terrainFn = null, terrainState = "loading";
+let look = store.get("izh-look") || "zones";
 let coAt = 0, mode = "build", peopleAt = 0, cashShown = null, cashSeen = null;
 let optPref = (() => { try { return { ...DEFAULT_OPT, ...JSON.parse(store.get("izh-opt") || "{}") }; } catch { return { ...DEFAULT_OPT }; } })();
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
@@ -56,7 +57,7 @@ function applyTexts() {
   document.querySelectorAll("[data-html]").forEach((e) => (e.innerHTML = t(e.dataset.html)));
   document.querySelectorAll(".b-lang").forEach((e) => (e.textContent = t("lang")));
   const setting = (id, label, val) => ($(id).innerHTML = `${t(label)}<span>${t(val)}</span>`);
-  setting("b-theme", "theme", theme); setting("b-real", "real", showReal ? "on" : "off"); setting("b-free", "free", w?.free ? "on" : "off");
+  setting("b-theme", "theme", theme); setting("b-look", "lookH", look === "zones" ? "lookZones" : "lookRoofs"); setting("b-real", "real", showReal ? "on" : "off"); setting("b-free", "free", w?.free ? "on" : "off");
   $("keys").hidden = matchMedia("(pointer: coarse)").matches;
   if (w) { refreshHud(); refreshClock(); renderSheet(); refreshStops(); refreshStatic(); }
 }
@@ -141,6 +142,19 @@ function drawBuilding(kind, tier) {
   }
   return c;
 }
+function drawRoof(kind) {
+  const dark = theme === "dark", sh = dark ? "rgba(0,0,0,.45)" : "rgba(29,39,51,.18)";
+  const W = { h: 16, a1: 24, a2: 32, j1: 26, j2: 34 }[kind], H = { h: 12, a1: 15, a2: 18, j1: 19, j2: 24 }[kind];
+  const [c, x] = canvas(W + 3, H + 3);
+  x.fillStyle = sh; x.fillRect(2, 2.5, W, H);   // a soft shadow to the south-east
+  if (kind === "h") { x.fillStyle = "#c4643f"; x.fillRect(0, 0, W, H); x.fillStyle = "#a94f2e"; x.fillRect(0, H / 2, W, H / 2); x.fillStyle = "#e08a63"; x.fillRect(0, H / 2 - 0.5, W, 1); }
+  else if (kind[0] === "a") { x.fillStyle = dark ? "#b7ab96" : "#eadfca"; x.fillRect(0, 0, W, H); x.strokeStyle = dark ? "#8f8470" : "#c9bba1"; x.lineWidth = 1; x.strokeRect(0.5, 0.5, W - 1, H - 1);
+    const n = kind === "a2" ? 3 : 2; x.fillStyle = "#f7fbff"; x.strokeStyle = "#7d8a9b"; x.lineWidth = 0.8;   // solar water heaters
+    for (let i = 0; i < n; i++) { const a = 3 + i * (W - 8) / n; x.fillRect(a, 3, (W - 8) / n - 2, H * 0.28); x.strokeRect(a, 3, (W - 8) / n - 2, H * 0.28); } }
+  else { x.fillStyle = dark ? "#6d7a8a" : "#9aa7b8"; x.fillRect(0, 0, W, H); x.strokeStyle = dark ? "#55606e" : "#7d8a9b"; x.lineWidth = 1; x.strokeRect(0.5, 0.5, W - 1, H - 1);
+    x.fillStyle = dark ? "#55606e" : "#7d8a9b"; x.fillRect(W * 0.22, H * 0.25, W * 0.2, H * 0.22); x.fillRect(W * 0.58, H * 0.55, W * 0.16, H * 0.2); }
+  return c;
+}
 function crop(c) { // trim transparent margins so MapLibre's overlap test matches the drawing
   const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
   for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -207,7 +221,7 @@ const byZoom = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
 
 function addLayers() {
   const c = THEME[theme], round = { "line-cap": "round", "line-join": "round" };
-  for (const id of ["net", "built", "roofs", "dtint", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse"]) map.addSource(id, { type: "geojson", data: emptyFC() });
+  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse"]) map.addSource(id, { type: "geojson", data: emptyFC() });
   map.addSource("dem", { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 13,
     attribution: "Yükseklik: Terrain Tiles (Mapzen, AWS)" });
   map.addLayer({ id: "relief", type: "hillshade", source: "dem", layout: { visibility: "none" }, paint: {
@@ -219,7 +233,14 @@ function addLayers() {
   // the city: one home picture and one workplace picture per neighbourhood, sized by how many people; the biggest win space when zoomed out
   map.addLayer({ id: "dtint", type: "fill", source: "dtint", layout: { visibility: "none" }, paint: { "fill-color": ["interpolate", ["linear"], ["get", "rep"], -1000, "#b3261e", -200, "#d9822b", 200, "#e3c454", 600, "#7cbf6b", 1000, "#2e9e5b"], "fill-opacity": 0.32 } });
   for (const k of ["h", "j"]) for (let tr = 1; tr <= 4; tr++) addImg(`B~${k}~${tr}`, crop(drawBuilding(k, tr)));
-  map.addLayer({ id: "bld", type: "symbol", source: "roofs", layout: {
+  for (const k of ["h", "a1", "a2", "j1", "j2"]) addImg(`R~${k}`, drawRoof(k));
+  const roofLayout = { visibility: look === "roofs" ? "visible" : "none", "icon-image": ["concat", "R~", ["get", "k"]], "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map",
+    "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": byZoom(10, 0.16, 12, 0.26, 13, 0.4, 14, 0.62, 16, 0.95) };
+  const roofPaint = { "icon-opacity": ["case", ["==", ["get", "s"], 1], 1, 0.6] };
+  // zoomed out, only a few roofs per neighbourhood; the rest appear at street level
+  map.addLayer({ id: "roofs-far", type: "symbol", source: "roofpts", maxzoom: 13, filter: ["==", ["get", "m"], 1], layout: roofLayout, paint: roofPaint });
+  map.addLayer({ id: "roofs", type: "symbol", source: "roofpts", minzoom: 13, layout: roofLayout, paint: roofPaint });
+  map.addLayer({ id: "bld", type: "symbol", source: "roofs", layout: { visibility: look === "zones" ? "visible" : "none",
     "icon-image": ["concat", "B~", ["get", "k"], "~", ["get", "tier"]], "icon-anchor": "bottom", "icon-padding": 0,
     "icon-size": byZoom(9, 0.45, 12, 0.62, 14, 0.85, 16, 1.15), "symbol-sort-key": ["-", 0, ["get", "v"]] },
     paint: { "icon-opacity": ["case", ["==", ["get", "s"], 1], 1, 0.5] } });
@@ -294,7 +315,28 @@ function refreshStatic() {
 }
 function refreshBuilt() { src("built")?.setData(feat({ type: "MultiLineString", coordinates: w.ge.filter((e) => e.built && !e.dead).map((e) => e.pts) })); }
 const MX = Math.cos(38.4 * Math.PI / 180) * 111320, MY = 110540;
-function refreshBlocks() { // a home picture and a workplace picture per block, nudged apart; faded where no stop reaches yet
+function refreshBlocks() {
+  if (look === "roofs") return refreshRoofs();
+  src("roofpts")?.setData(emptyFC());
+  zoneIcons();
+}
+function seeded(n) { let v = (n * 2654435761) >>> 0; return () => (v = (v * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function refreshRoofs() { // like the draft: a handful of roofs per neighbourhood, more where it is busier, none on the streets
+  const f = [];
+  for (const b of w.blocks) {
+    const r = seeded(b.id + 1), s = b.stop >= 0 ? 1 : 0;
+    const nH = Math.min(12, Math.round(b.pop / 260)), nJ = Math.min(7, Math.round(b.jobs / 180)), apt = Math.max(0, Math.min(0.9, (b.pop - 500) / 2200));
+    for (let i = 0; i < nH + nJ; i++) {
+      let lon, lat, k = 0;
+      do { lon = b.lon + (r() - 0.5) * 390 / MX; lat = b.lat + (r() - 0.5) * 390 / MY; } while (++k < 5 && w.nearestRoad(lon, lat, 28));
+      if (k >= 5) continue;   // every spot we tried sits on a street: leave it empty
+      const kind = i >= nH ? (b.jobs > 1100 && r() < 0.5 ? "j2" : "j1") : r() < apt ? (b.pop > 2200 && r() < 0.5 ? "a2" : "a1") : "h";
+      f.push(point(lon, lat, { k: kind, rot: (r() - 0.5) * 40, s, m: i % 3 === 0 ? 1 : 0 }));
+    }
+  }
+  src("roofs")?.setData(emptyFC()); src("roofpts")?.setData(fc(f));
+}
+function zoneIcons() { // a home picture and a workplace picture per block, nudged apart; faded where no stop reaches yet
   const f = [], dx = 120 / MX;
   for (const b of w.blocks) {
     const ht = tierOf(b.pop, HOME_TIERS), jt = tierOf(b.jobs, JOB_TIERS), both = ht && jt, s = b.stop >= 0 ? 1 : 0;
@@ -752,6 +794,10 @@ $("opts").addEventListener("click", (e) => {
   optPref = { ...w.opt }; store.set("izh-opt", JSON.stringify(optPref)); w.dirty = true; renderOpts(); applyLayers(); save();
 });
 document.querySelectorAll(".b-lang").forEach((b) => (b.onclick = () => { lang = lang === "tr" ? "en" : "tr"; store.set("izh-lang", lang); applyTexts(); }));
+$("b-look").onclick = () => {
+  look = look === "zones" ? "roofs" : "zones"; store.set("izh-look", look);
+  vis("bld", look === "zones"); vis("roofs", look === "roofs"); vis("roofs-far", look === "roofs"); refreshBlocks(); applyTexts();
+};
 $("b-theme").onclick = () => {
   theme = theme === "light" ? "dark" : "light"; store.set("izh-theme", theme); applyTheme(); applyTexts();
   if (map) { mapReady = false; map.setStyle(fallback ? fallbackStyle() : STYLES[theme], { diff: false }); }
@@ -805,4 +851,4 @@ loadTerrain(data.bbox).then((fn) => { terrainFn = fn; terrainState = fn ? "on" :
 $("b-cont").hidden = !readSave(); $("b-new").disabled = false;
 applyTexts(); refreshClock(); redraw(); initMap();
 requestAnimationFrame(frame);
-window.__game = { get world() { return w; }, CFG, MODES, metres, drawStop, drawLabel, drawBuilding, drawIndustry, drawPlane, drawWish, setMode, get mode() { return mode; } };
+window.__game = { get world() { return w; }, CFG, MODES, metres, drawStop, drawLabel, drawBuilding, drawRoof, drawIndustry, drawPlane, drawWish, setMode, get mode() { return mode; } };

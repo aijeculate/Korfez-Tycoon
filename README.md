@@ -33,7 +33,7 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 - Subsidies: the city offers 3× pay for links nobody serves yet.
 
 **Simulation**
-- People in 2,000 neighbourhood blocks travel between home and work; homes are drawn in green and workplaces in blue (the city-builder zone colours), bigger where more people live or work, with industries on yellow tiles.
+- People in 2,000 neighbourhood blocks travel between home and work; homes are drawn in green and workplaces in blue (the city-builder zone colours), bigger where more people live or work, with industries on yellow tiles. The menu can switch the city look to rooftops seen from above.
 - Stop ratings (after OpenTTD): frequent, fast service with little waiting rates high; poorly rated stops get fewer riders and lose cargo.
 - Districts grow when well served; industries raise or cut output, close, and new ones open.
 - 16 kinds of industry in OpenTTD-style chains.
