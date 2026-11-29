@@ -1,5 +1,6 @@
 # Downloads streets, buildings, shops and offices from OpenStreetMap into tools/osm/.
 # Runs on GitHub's computers when the download script changes, or by hand from the Actions tab ("Run workflow").
+# Finished pieces are saved even if a run stops part way, so the next run carries on from there.
 name: Fetch OpenStreetMap data
 on:
   push:
@@ -7,19 +8,34 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: osm
+  cancel-in-progress: true
 jobs:
   osm:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python tools/osm_fetch.py tools/osm
+      - name: Download
+        id: fetch
+        continue-on-error: true
+        run: |
+          mkdir -p tools/osm
+          set -o pipefail
+          timeout 130m python -u tools/osm_fetch.py tools/osm 2>&1 | tee tools/osm/fetch.log
       - name: Save the data to the project
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools/osm
-          git diff --cached --quiet || (git commit -m "OpenStreetMap streets, buildings and workplaces" && git pull --rebase && git push)
+          git add -A tools/osm
+          msg="OpenStreetMap streets, buildings and workplaces"
+          [ "${{ steps.fetch.outcome }}" = "success" ] || msg="OpenStreetMap download, part way (log in tools/osm/fetch.log)"
+          git diff --cached --quiet || (git commit -m "$msg" && git pull --rebase && git push)
+      - name: Report a failed download
+        if: steps.fetch.outcome != 'success'
+        run: exit 1

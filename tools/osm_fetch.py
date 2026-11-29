@@ -25,13 +25,14 @@ def overpass(q):
         url = ENDPOINTS[attempt % len(ENDPOINTS)]
         try:
             req = urllib.request.Request(url, data=body, headers={"User-Agent": "korfez-tycoon-map-builder/1.0 (github.com/aijeculate/Korfez-Tycoon)"})
-            with urllib.request.urlopen(req, timeout=900) as r:
+            with urllib.request.urlopen(req, timeout=600) as r:
                 data = json.load(r)
+            time.sleep(3)   # be gentle with the shared server
             if data.get("remark") and "error" in data["remark"].lower():
                 raise RuntimeError(data["remark"])
             return data["elements"]
         except Exception as e:  # busy server, timeout: wait and try the next one
-            last = e; print("  retry", attempt + 1, url, str(e)[:160], flush=True); time.sleep(20 + 20 * attempt)
+            last = e; print("  retry", attempt + 1, url, type(e).__name__, str(e)[:300], flush=True); time.sleep(30 + 30 * attempt)
     raise RuntimeError(f"Overpass failed: {last}")
 
 
@@ -64,16 +65,29 @@ def simplify(P, tol):
     return [p for p, k in zip(P, keep) if k]
 
 
+os.makedirs(OUT, exist_ok=True)
+part = lambda name: os.path.join(OUT, "part-" + name + ".json.gz")
+def load(name):
+    try:
+        with gzip.open(part(name), "rt") as f: return json.load(f)
+    except (OSError, ValueError): return None
+def save(name, obj):
+    with gzip.open(part(name), "wt") as f: json.dump(obj, f, separators=(",", ":"))
+
 # ---------- streets
 roads = {}
-for k, (s, w, n, e) in enumerate(tiles(3)):
-    print(f"roads tile {k + 1}/9", flush=True)
-    els = overpass(f'[out:json][timeout:800][maxsize:1073741824];way["highway"~"^({ROADS})$"]["area"!="yes"]["access"!~"^(private|no)$"]({s},{w},{n},{e});out tags geom;')
+NT = 6
+for k, (s, w, n, e) in enumerate(tiles(NT)):
+    got = load(f"roads{k}")
+    if got is not None: roads.update({int(a): b for a, b in got.items()}); continue
+    print(f"roads tile {k + 1}/{NT * NT}", flush=True); mine = {}
+    els = overpass(f'[out:json][timeout:500][maxsize:1073741824];way["highway"~"^({ROADS})$"]["area"!="yes"]["access"!~"^(private|no)$"]({s},{w},{n},{e});out tags geom;')
     for el in els:
         if el["id"] in roads or "geometry" not in el: continue
         co = [(round(p["lon"], 5), round(p["lat"], 5)) for p in el["geometry"]]
         co = simplify(co, 2.0)
-        if len(co) >= 2: roads[el["id"]] = [el["tags"]["highway"].replace("_link", ""), encode(co)]
+        if len(co) >= 2: mine[el["id"]] = [el["tags"]["highway"].replace("_link", ""), encode(co)]
+    save(f"roads{k}", mine); roads.update(mine)
 print("streets", len(roads), flush=True)
 
 # ---------- homes and workplaces per 250 m square
@@ -92,9 +106,18 @@ def levels(t):
 
 
 seen = set()
-for k, (s, w, n, e) in enumerate(tiles(5)):
-    print(f"buildings tile {k + 1}/25", flush=True)
-    els = overpass(f'[out:json][timeout:800][maxsize:1073741824];way["building"]({s},{w},{n},{e});out tags center;')
+def fetch(name, q):
+    got = load(name)
+    if got is None:
+        print(name, flush=True)
+        got = [{k: el[k] for k in ("type", "id", "tags", "center", "lon", "lat") if k in el} for el in overpass(q)]
+        for el in got:   # only the tags we use
+            el["tags"] = {k: v for k, v in el.get("tags", {}).items() if k in ("building", "building:levels", "amenity", "office")}
+        save(name, got)
+    return got
+BT = 10
+for k, (s, w, n, e) in enumerate(tiles(BT)):
+    els = fetch(f"bld{k}", f'[out:json][timeout:500][maxsize:1073741824];way["building"]({s},{w},{n},{e});out tags center;')
     for el in els:
         if el["id"] in seen or "center" not in el: continue
         seen.add(el["id"]); t = el.get("tags", {}); b = t.get("building", "yes"); c = cells[cell_of(el["center"]["lon"], el["center"]["lat"])]
@@ -103,9 +126,9 @@ for k, (s, w, n, e) in enumerate(tiles(5)):
         elif b in HOME: c[0] += (lv if lv else HOME[b]) * (1 if lv is None else (0.6 if b in ("house", "detached") else 1))
 POI = ('nwr["shop"]({b});nwr["office"]({b});nwr["craft"]({b});nwr["healthcare"]({b});nwr["tourism"~"^(hotel|hostel|museum)$"]({b});'
        'nwr["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bank|pharmacy|clinic|doctors|dentist|hospital|school|university|college|marketplace|cinema|theatre|police|townhall|courthouse|post_office|library|kindergarten|fuel)$"]({b});')
-for k, (s, w, n, e) in enumerate(tiles(4)):
-    print(f"workplaces tile {k + 1}/16", flush=True)
-    els = overpass(f'[out:json][timeout:800][maxsize:1073741824];({POI.format(b=f"{s},{w},{n},{e}")});out tags center;')
+PT = 6
+for k, (s, w, n, e) in enumerate(tiles(PT)):
+    els = fetch(f"poi{k}", f'[out:json][timeout:500][maxsize:1073741824];({POI.format(b=f"{s},{w},{n},{e}")});out tags center;')
     for el in els:
         key = (el["type"], el["id"])
         if key in seen: continue
@@ -116,10 +139,11 @@ for k, (s, w, n, e) in enumerate(tiles(4)):
         c = cells[cell_of(p["lon"], p["lat"])]; c[2] += wgt; c[3] += 1
 print("squares", len(cells), flush=True)
 
-os.makedirs(OUT, exist_ok=True)
 with gzip.open(os.path.join(OUT, "roads.json.gz"), "wt", encoding="utf-8") as f:
     json.dump({"bbox": [W, S, E, N], "roads": list(roads.values())}, f, separators=(",", ":"))
 with open(os.path.join(OUT, "cells.json"), "w") as f:
     json.dump({"cell": CELL, "kx": KX, "ky": KY, "cells": {k: [round(v[0], 1), v[1], round(v[2], 1), v[3]] for k, v in cells.items()},
                "made": time.strftime("%Y-%m-%d"), "source": "OpenStreetMap contributors, ODbL"}, f, separators=(",", ":"))
+for f in os.listdir(OUT):   # the finished files replace the pieces
+    if f.startswith("part-"): os.remove(os.path.join(OUT, f))
 print("done", flush=True)
