@@ -3,6 +3,7 @@ import { sfx, unlockAudio, soundPrefs } from "./sound.js";
 import { World, MODES, STOPS, CFG, INDUSTRY, BOOK, AIRPORT, CITIES, PLANE, ADS, DEFAULT_OPT, repBand, metres, decodePolyline, onRoad, EVENTS } from "./sim.js";
 import { TEXT } from "./i18n.js";
 import { loadTerrain, DEM_TILES } from "./terrain.js";
+import { initPad } from "./pad.js";
 
 const STYLES = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
 const THEME = {
@@ -38,7 +39,7 @@ let optPref = (() => { try { return { ...DEFAULT_OPT, ...JSON.parse(store.get("i
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
 const TOOLS = { build: ["stop", "line", "list"], people: ["wants", "districts", "inds", "subs"] };
 const WANT = "#c2410c";   // demand lines and wishes share the colour of crowded stops: people waiting
-let showReal = false, sheetSig = "", demandAt = 0;
+let sheetSig = "", demandAt = 0;
 
 const t = (k, v) => (TEXT[lang][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v?.[n] ?? "");
 const num = (x) => Math.round(x).toLocaleString(lang === "tr" ? "tr-TR" : "en-US");
@@ -67,7 +68,7 @@ function applyTexts() {
   document.querySelectorAll("[data-html]").forEach((e) => (e.innerHTML = t(e.dataset.html)));
   document.querySelectorAll(".b-lang").forEach((e) => (e.textContent = t("lang")));
   const setting = (id, label, val) => ($(id).innerHTML = `${t(label)}<span>${t(val)}</span>`);
-  setting("b-theme", "theme", theme); setting("b-look", "lookH", look === "zones" ? "lookZones" : "lookRoofs"); setting("b-real", "real", showReal ? "on" : "off"); setting("b-haptic", "haptic", hapticOn ? "on" : "off"); setting("b-sound", "sound", soundOn ? "on" : "off");
+  setting("b-theme", "theme", theme); setting("b-look", "lookH", look === "zones" ? "lookZones" : "lookRoofs"); setting("b-haptic", "haptic", hapticOn ? "on" : "off"); setting("b-sound", "sound", soundOn ? "on" : "off");
   $("b-vol").hidden = !soundOn; setting("b-vol", "volume", (lang === "tr" ? "%" : "") + Math.round(soundVol * 100) + (lang === "tr" ? "" : "%")); $("b-haptic").hidden = !navigator.vibrate; setting("b-free", "free", w?.free ? "on" : "off");
   $("keys").hidden = matchMedia("(pointer: coarse)").matches;
   if (typeof refreshInstall === "function") refreshInstall();
@@ -257,6 +258,7 @@ function initMap() {
   map.on("dragstart", () => { const sh = $("sheet"); if (!sh.hidden && sh.offsetHeight > 200) setPeek(true); });   // moving the map tucks a tall panel away
   map.on("styleimagemissing", (e) => { if (e.id.startsWith("L~")) { const [, kind, text] = e.id.split("~"); addImg(e.id, drawLabel(kind, text)); } });
   map.on("click", onMapClick);
+  setupPad();
 }
 const emptyFC = () => ({ type: "FeatureCollection", features: [] });
 const feat = (geometry, properties = {}) => ({ type: "Feature", geometry, properties });
@@ -268,7 +270,7 @@ const byZoom = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
 
 function addLayers() {
   const c = THEME[theme], round = { "line-cap": "round", "line-join": "round" };
-  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "real", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse", "evs", "grow", "indlinks"]) map.addSource(id, { type: "geojson", data: emptyFC() });
+  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse", "evs", "grow", "indlinks"]) map.addSource(id, { type: "geojson", data: emptyFC() });
   map.addSource("dem", { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 13,
     attribution: "Yükseklik: Terrain Tiles (Mapzen, AWS)" });
   map.addLayer({ id: "relief", type: "hillshade", source: "dem", layout: { visibility: "none" }, paint: {
@@ -294,7 +296,6 @@ function addLayers() {
   for (const ty of Object.keys(INDUSTRY)) addImg(`I~${ty}`, crop(drawIndustry(ty)));
   for (const k of Object.keys(EVENTS)) addImg(`E~${k}`, drawEvent(k));
   addImg("P~plane", drawPlane()); addImg("W~metro", drawWish());
-  map.addLayer({ id: "real", type: "line", source: "real", layout: { visibility: "none" }, paint: { "line-color": ["get", "color"], "line-width": 2, "line-opacity": 0.5, "line-dasharray": [2, 2] } });
   map.addLayer({ id: "catch", type: "circle", source: "catch", paint: { "circle-radius": metreRadius("rad"), "circle-color": c.ink, "circle-opacity": 0.06, "circle-stroke-color": c.ink, "circle-stroke-opacity": 0.4, "circle-stroke-width": 1 } });
   map.addLayer({ id: "routes-case", type: "line", source: "routes", layout: round, paint: { "line-color": c.ground, "line-width": byZoom(10, 3.5, 15, 8), "line-opacity": 0.9 } });
   map.addLayer({ id: "routes", type: "line", source: "routes", layout: round, paint: { "line-color": ["get", "color"], "line-width": byZoom(10, 2, 15, 4.5), "line-opacity": ["case", ["==", ["get", "dim"], 1], 0.3, 1] } });
@@ -355,7 +356,6 @@ function applyLayers() {
   vis("apsite", tool === "stop" && stopKind === "airport");
   vis("net", fallback || tool === "stop" || tool === "road" || (tool === "line" && onRoad(MODES[lineMode].stop)));
   vis("piers", (tool === "stop" && stopKind === "pier") || (tool === "line" && lineMode === "FERRY"));
-  vis("real", showReal);
   for (const id of ["bld", "roofs", "roofs-far"]) vis(id, !hide.bld && (id === "bld" ? look !== "roofs" : look === "roofs"));
   vis("ind", !hide.ind); vis("lbl-ind", !hide.ind && (indView() || sel?.t === "ind")); vis("indlinks", sel?.t === "ind");
   if (mapReady && map.getLayer("ind")) map.setLayoutProperty("ind", "icon-size", indView() || sel?.t === "ind" ? byZoom(9, 0.75, 13, 1, 16, 1.25) : byZoom(9, 0.5, 13, 0.75, 16, 1));
@@ -370,7 +370,6 @@ function refreshStatic() {
   src("apsite")?.setData(point(AIRPORT.lon, AIRPORT.lat));
   refreshInd();
   src("dist")?.setData(fc(w.districts.map((d) => point(d.lon, d.lat, { label: d.name, lk: "dist", w: d.pop + d.jobs * 3 }))));
-  src("real")?.setData(fc(w.real.map(([mode, , poly]) => feat({ type: "LineString", coordinates: decodePolyline(poly) }, { color: MODES[mode]?.color || "#0B5BA8" }))));
 }
 // the industry view: which industries feed which, and partners of the chosen one joined by dashed lines
 const indView = () => mode === "people" && tool === "inds";
@@ -1118,7 +1117,6 @@ $("b-restart").onclick = () => { store.del("izh-save"); begin(null); };
 $("b-free").onclick = () => { w.free = !w.free; applyTexts(); save(); };
 function openCredits(v) { const b = $("b-credits"), x = $("credits-text"); if (!b || x.hidden === !v) return; x.hidden = !v; b.setAttribute("aria-expanded", String(v)); }
 $("b-credits").onclick = () => openCredits($("credits-text").hidden);
-$("b-real").onclick = () => { showReal = !showReal; applyLayers(); applyTexts(); };
 $("b-sound").onclick = () => { soundOn = !soundOn; store.set("izh-sound", soundOn ? "1" : "0"); soundPrefs(soundVol, soundOn); unlockAudio(); sfx("tick"); applyTexts(); };
 $("b-vol").onclick = () => { const S = [0.2, 0.4, 0.6, 0.8, 1]; soundVol = S[(S.indexOf(soundVol) + 1) % S.length] ?? 0.6; store.set("izh-vol", String(soundVol)); soundPrefs(soundVol, soundOn); sfx("vehicle", 3); applyTexts(); };
 $("b-haptic").onclick = () => { hapticOn = !hapticOn; store.set("izh-haptic", hapticOn ? "1" : "0"); haptic(10); applyTexts(); };
@@ -1146,6 +1144,28 @@ addEventListener("keydown", (e) => {
   else if (e.key >= "1" && e.key <= "3") { speedIdx = +e.key - 1; running = true; refreshClock(); }
   else if (e.key === "Escape") { if (draft.length || roadA) { resetDraft(); renderSheet(); } else if (sel || tool) { sel = null; tool = null; openRoute = null; redraw(); } }
 });
+// ------------------------------------------------------------------ game controller
+let pad = null;
+function padBack() {
+  if ($("s-menu").classList.contains("show")) return $("b-menu-x").click();
+  if (!$("finder").hidden) return openFinder(false);
+  if (draft.length || roadA) { resetDraft(); return renderSheet(); }
+  if (sel || tool) { sel = null; tool = null; openRoute = null; renderTools(true); return redraw(); }
+  closeSheet();
+}
+function setupPad() {
+  if (pad || !("getGamepads" in navigator)) return;
+  pad = initPad({
+    map, t, toast: (m) => toast(m), unlock: unlockAudio,
+    tapMap: ([x, y]) => onMapClick({ point: { x, y }, lngLat: map.unproject([x, y]) }),
+    back: padBack,
+    menu: () => { if (!started) return; $("s-menu").classList.contains("show") ? $("b-menu-x").click() : $("b-menu").click(); },
+    pause: () => started && $("b-play").click(), speed: () => started && $("b-speed").click(), mode: () => started && $("b-mode").click(),
+    cycleTool: (d) => { if (!started || document.querySelector(".screen.show")) return; const b = [...document.querySelectorAll("#toolset [data-tool]")], i = b.findIndex((x) => x.classList.contains("on")); b[((i < 0 ? (d > 0 ? -1 : 0) : i) + d + b.length) % b.length]?.click(); },
+    isMenuOpen: () => !!document.querySelector(".screen.show"),
+    stopsNear: (pt, r) => { if (!w || !started) return null; const s = nearest(w.liveStops, { x: pt[0], y: pt[1] }, r); if (!s) return null; const p = map.project([s.lon, s.lat]); return [p.x, p.y]; },
+  });
+}
 addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 addEventListener("resize", () => { if (w) renderSheet(); });
 

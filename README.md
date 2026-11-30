@@ -14,6 +14,13 @@ Plays free in the browser on phone and PC. Turkish and English.
 
 Open the game on GitHub Pages and tap **Uygulama olarak indir** (Download as an app) on the title screen or in the menu. On iPhone and iPad, use Safari's Share button, then Add to Home Screen. The installed game starts offline, and map areas you've already looked at stay available.
 
+## Controller
+
+Plug in or pair a game controller (Xbox, PlayStation and most Bluetooth pads) and a cursor appears when you use it:
+left stick moves the cursor, right stick pans the map or scrolls a panel, triggers zoom, A selects, B goes back,
+LB/RB switch tools, X pauses, Y changes speed, View switches build and people mode, Menu opens the menu.
+Moving the mouse or touching the screen hides the cursor again. The code is in `js/pad.js`.
+
 ## Run it
 
     python3 -m http.server      # in this folder, then open http://localhost:8000

@@ -1,6 +1,6 @@
 // Körfez Tycoon service worker: lets the installed app start offline and keeps the map you've already seen.
-const APP = "korfez-app-v12", MAP = "korfez-map-v1", MAP_LIMIT = 1500;
-const SHELL = ["./", "index.html", "manifest.webmanifest", "js/main.js", "js/sim.js", "js/i18n.js", "js/terrain.js", "js/sound.js", "data/dem.bin", "data/dem.json", "data/world.json",
+const APP = "korfez-app-v13", MAP = "korfez-map-v1", MAP_LIMIT = 1500;
+const SHELL = ["./", "index.html", "manifest.webmanifest", "js/main.js", "js/sim.js", "js/i18n.js", "js/terrain.js", "js/sound.js", "js/pad.js", "data/dem.bin", "data/dem.json", "data/world.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(APP).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

@@ -228,6 +228,33 @@
   #toast .t.out { opacity: 0; transform: translateY(8px) scale(.98); }
   #sheet:not([hidden]) ~ #toast { bottom: calc(var(--sheet-h, 0px) + 72px + env(safe-area-inset-bottom, 0px)); }
 
+
+  /* ---- menu: one column on phones, a centred two-column window on wider screens */
+  .menu h3 { margin: 18px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+  .menu .setting { padding: 0 2px; }
+  .menu .setting span { background: rgba(255,176,32,.12); padding: 4px 10px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+  .menu .setting.danger { color: #ff7a6b; margin-top: 10px; border-bottom: 1px solid var(--rule); }
+  .menu .b-install { justify-content: flex-start; }
+  .mhelp { margin-top: 18px; border-top: 1px solid var(--rule); }
+  .mhelp summary { min-height: 50px; display: flex; align-items: center; font-weight: 600; cursor: pointer; list-style: none; }
+  .mhelp summary::after { content: "+"; margin-left: auto; color: var(--amber); font-weight: 700; font-size: 18px; }
+  .mhelp[open] summary::after { content: "−"; }
+  .mhelp summary::-webkit-details-marker { display: none; }
+  .mhelp p { margin: 0 0 10px; color: var(--ink-2); line-height: 1.5; max-width: 70ch; }
+  #opts > p.quiet { margin-top: 8px; }
+
+  /* ---- controller cursor */
+  #pcur { position: fixed; left: 0; top: 0; width: 40px; height: 40px; z-index: 50; pointer-events: none; opacity: 0; transition: opacity .15s; will-change: transform; }
+  #pcur.on { opacity: 1; }
+  #pcur svg { display: block; transition: transform .14s var(--ease); }
+  #pcur .ring { fill: rgba(255,176,32,.14); stroke: var(--amber); stroke-width: 2.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+  #pcur .dot { fill: var(--amber); }
+  #pcur.over svg { transform: scale(.72); }
+  #pcur.down svg { animation: padPress .18s var(--ease); }
+  @keyframes padPress { 50% { transform: scale(.6); } }
+  body.padmode .pad-hover { outline: 2px solid var(--amber); outline-offset: -2px; border-radius: 6px; }
+  body.padmode .pad-press { background: var(--press); }
+
   /* ---- title and menu screens */
   .screen { position: absolute; inset: 0; z-index: 10; display: none; background: rgba(8,9,10,.55); overflow-y: auto; }
   .screen.show { display: block; animation: fadeIn .2s var(--ease); }
@@ -298,6 +325,12 @@
     #toast, #sheet:not([hidden]) ~ #toast { bottom: 90px; }
     #map .maplibregl-ctrl-bottom-left { bottom: 0; }
     .screen .inner { min-height: 0; margin: 40px 0 40px 40px; border-radius: 8px; box-shadow: 0 4px 24px rgba(0,0,0,.4); padding-top: 32px; }
+    #s-menu.show { display: grid; place-items: center; padding: 32px; }
+    #s-menu { z-index: 40; }
+    #s-menu .inner.menu { margin: 0; max-width: none; width: min(920px, 100%); max-height: calc(100vh - 64px); overflow-y: auto; padding: 30px 36px 26px; border-radius: 12px; }
+    .menu .head h2 { font-size: 24px; }
+    .mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 44px; align-items: start; }
+    .menu .setting { min-height: 54px; font-size: 15.5px; }
   }
 </style>
 </head>
@@ -342,24 +375,29 @@
   <p class="credit" data-html="credits"></p>
 </div></div>
 
-<div id="s-menu" class="screen"><div class="inner">
+<div id="s-menu" class="screen"><div class="inner menu">
   <div class="head"><h2 data-t="menu"></h2><button class="shut" id="b-menu-x" aria-label="Kapat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p class="quiet" data-t="help"></p>
-  <p class="quiet" id="keys" data-t="keys"></p>
-  <div style="margin-top:14px">
-    <button class="setting b-install" hidden></button>
-    <p class="quiet ios-tip" hidden style="margin:2px 0 10px"></p>
-    <button class="setting b-lang"></button>
-    <button class="setting" id="b-theme"></button>
-    <button class="setting" id="b-look"></button>
-    <button class="setting" id="b-real"></button>
-    <button class="setting" id="b-sound"></button>
-    <button class="setting" id="b-vol"></button>
-    <button class="setting" id="b-haptic" hidden></button>
-    <button class="setting" id="b-free"></button>
+  <div class="mgrid">
+    <section>
+      <h3 data-t="prefsH"></h3>
+      <button class="setting b-install" hidden></button>
+      <p class="quiet ios-tip" hidden style="margin:2px 0 10px"></p>
+      <button class="setting b-lang"></button>
+      <button class="setting" id="b-theme"></button>
+      <button class="setting" id="b-look"></button>
+      <button class="setting" id="b-sound"></button>
+      <button class="setting" id="b-vol"></button>
+      <button class="setting" id="b-haptic" hidden></button>
+      <button class="setting" id="b-free"></button>
+      <button class="setting danger" id="b-restart" data-t="newGame"></button>
+    </section>
+    <section id="opts"></section>
   </div>
-  <div id="opts"></div>
-  <button class="setting danger" id="b-restart" data-t="newGame" style="margin-top:14px"></button>
+  <details class="mhelp"><summary data-t="howTo"></summary>
+    <p data-t="help"></p>
+    <p id="keys" data-t="keys"></p>
+    <p data-t="padHelp"></p>
+  </details>
   <p class="quiet" id="last-err" hidden style="margin-top:12px; font-size:12px; -webkit-user-select:text; user-select:text"></p>
   <p class="credit" data-html="credits"></p>
 </div></div>
