@@ -17,7 +17,7 @@ Open the game on GitHub Pages and tap **Uygulama olarak indir** (Download as an 
 ## Controller
 
 Plug in or pair a game controller (Xbox, PlayStation and most Bluetooth pads) and a cursor appears when you use it:
-left stick moves the cursor, right stick pans the map or scrolls a panel, triggers zoom, A selects, B goes back,
+left stick moves the cursor (hold the right stick in for slow, precise aiming), right stick pans the map or scrolls a panel, triggers zoom, A selects, B goes back,
 LB/RB switch tools, X pauses, Y changes speed, View switches build and people mode, Menu opens the menu.
 Moving the mouse or touching the screen hides the cursor again. The code is in `js/pad.js`.
 

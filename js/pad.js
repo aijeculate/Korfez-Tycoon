@@ -46,9 +46,11 @@ export function initPad(o) {
 
     // cursor: speed grows with the push; it slows over things you can press, and is drawn to a stop when you let go
     const el = under(), tgt = onMap(el) ? null : clickTarget(el), mag = Math.hypot(lx, ly);
-    let sp = 260 + 1150 * mag * mag; if (tgt && mag < 0.7) sp *= 0.55;
+    // hold the right stick in (R3) for sniper mode: a quarter of the speed, and no pull towards stops
+    const fine = !!B[11]; cur.classList.toggle("fine", fine);
+    let sp = 190 + 860 * mag * mag; if (tgt && mag < 0.7) sp *= 0.55; if (fine) sp *= 0.25;
     x += lx * sp * dt; y += ly * sp * dt;
-    if (mag < 0.3 && onMap(el)) { const s = o.stopsNear?.([x, y], 26); if (s) { x += (s[0] - x) * Math.min(1, 10 * dt); y += (s[1] - y) * Math.min(1, 10 * dt); } }
+    if (!fine && mag < 0.3 && onMap(el)) { const s = o.stopsNear?.([x, y], 26); if (s) { x += (s[0] - x) * Math.min(1, 10 * dt); y += (s[1] - y) * Math.min(1, 10 * dt); } }
     // at the edge of the screen, pushing further moves the map
     const M = 18, ex = x < M && lx < 0 ? lx : x > innerWidth - M && lx > 0 ? lx : 0, ey = y < M && ly < 0 ? ly : y > innerHeight - M && ly > 0 ? ly : 0;
     if ((ex || ey) && !o.isMenuOpen()) o.map.panBy([ex * 700 * dt, ey * 700 * dt], { duration: 0 });

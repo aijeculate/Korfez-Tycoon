@@ -46,7 +46,9 @@ const num = (x) => Math.round(x).toLocaleString(lang === "tr" ? "tr-TR" : "en-US
 const lira = (x) => (x < 0 ? "−" : "") + "₺" + num(Math.abs(x));
 const km = (m) => (m / 1000).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const wide = () => matchMedia("(min-width: 860px) and (min-height: 520px)").matches;
+const SIDE = "(min-width: 860px) and (min-height: 520px), (orientation: landscape) and (max-height: 519px) and (min-width: 560px)";
+const LAND = "(orientation: landscape) and (max-height: 519px) and (min-width: 560px)";
+const wide = () => matchMedia(SIDE).matches;   // panels on the side: computers, and phones held sideways
 let hapticOn = store.get("izh-haptic") !== "0";
 let soundOn = store.get("izh-sound") !== "0", soundVol = +(store.get("izh-vol") || 0.6);
 soundPrefs(soundVol, soundOn);
@@ -580,6 +582,7 @@ function refreshVehicles(now) {
 }
 function padding() {
   const sh = $("sheet"), open = !sh.hidden;
+  if (matchMedia(LAND).matches) return { top: 64, bottom: 24, left: open ? Math.min(340, innerWidth * 0.44) + 30 : 30, right: 100 };
   if (wide()) return { top: 80, bottom: 100, left: open ? 370 : 40, right: 40 };
   return { top: 80, bottom: 80 + (open ? sh.offsetHeight : 0), left: 30, right: 30 };
 }
