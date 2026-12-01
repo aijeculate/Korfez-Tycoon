@@ -14,6 +14,18 @@ Plays free in the browser on phone and PC. Turkish and English.
 
 Open the game on GitHub Pages and tap **Uygulama olarak indir** (Download as an app) on the title screen or in the menu. On iPhone and iPad, use Safari's Share button, then Add to Home Screen. The installed game starts offline, and map areas you've already looked at stay available.
 
+## Android app
+
+Download **korfez-tycoon.apk** from the [android release](../../releases/tag/android) on your phone and open it.
+The first time, Android asks you to allow installs from your browser or files app. Later builds install over it and keep your game.
+
+The app is the same game, packaged with Capacitor, plus:
+- an offline map of İzmir inside the app (OpenStreetMap data in the OpenMapTiles format, made with planetiler, drawn with OpenFreeMap's styles)
+- saves in a file in the app's own storage
+- full screen, screen kept on, the back button stepping back through panels and then opening the menu, and Quit in the menu
+
+`.github/workflows/android.yml` builds it on GitHub whenever the game changes; the files are in `app/`.
+
 ## Controller
 
 Plug in or pair a game controller (Xbox, PlayStation and most Bluetooth pads) and a cursor appears when you use it:
