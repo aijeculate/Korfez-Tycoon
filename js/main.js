@@ -351,7 +351,9 @@ function addLayers() {
   map.addLayer({ id: "veh", type: "circle", source: "veh", paint: {
     "circle-radius": byZoom(10, ["*", ["get", "r"], 0.6], 15, ["*", ["get", "r"], 1.3]), "circle-color": ["get", "color"], "circle-stroke-color": c.paper, "circle-stroke-width": 1.4 } });
   map.addLayer({ id: "planes", type: "symbol", source: "planes", layout: { "icon-image": "P~plane", "icon-rotate": ["get", "h"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": byZoom(9, 0.7, 13, 1.1) } });
+  stopsSig = "";   // a fresh map has no stops yet
   refreshStatic(); refreshBuilt(); refreshBlocks(); refreshRoutes(); refreshStops(); refreshXfer(); refreshDraft(); refreshPeople(true); applyLayers();
+  setupVehLayer();
 }
 const src = (id) => (mapReady && map.getSource(id)) || null;
 const setLayer = (id, prop, val, isLayout) => { if (mapReady && map.getLayer(id)) (isLayout ? map.setLayoutProperty(id, prop, val) : map.setPaintProperty(id, prop, val)); };
@@ -462,9 +464,16 @@ function refreshRoutes() {
 // a stop turns "crowded" at 300 waiting and back only below 220, so the icon doesn't flicker while buses come and go
 const crowded = new Set();
 const busyOf = (s) => { if (s.waitN >= 300) crowded.add(s.id); else if (s.waitN < 220) crowded.delete(s.id); return crowded.has(s.id) ? 1 : 0; };
-function refreshStops() {
+let stopsSig = "", stopsSigN = "", stopsAt = 0;
+function refreshStops() {   // only sent to the map when something it shows has changed: every update makes the map redraw
   const live = w.liveStops, selId = sel?.t === "stop" ? sel.id : -1;
-  src("stops")?.setData(fc(live.filter(stopShown).map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (onRoad(s.kind) ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: busyOf(s), label: s.name.replace(/~/g, "-"), s: pop && pop.id === s.id ? pop.s : 1 }))));
+  const f = live.filter(stopShown).map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind,
+    n: Math.round(Math.log2(s.waitN + 1)) + (onRoad(s.kind) ? 0 : 100),   // label priority: busier stops' names win; a rough size is enough
+    sel: s.id === selId ? 1 : 0, busy: busyOf(s), label: s.name.replace(/~/g, "-"), s: pop && pop.id === s.id ? pop.s : 1 }));
+  const sig = f.map((x) => { const q = x.properties; return `${q.id},${q.sel},${q.busy},${q.s},${q.label}`; }).join(";"), sigN = f.map((x) => x.properties.n).join(",");
+  if (sig === stopsSig && (sigN === stopsSigN || performance.now() - stopsAt < 10000)) return;   // label order alone can wait 10 s
+  stopsSig = sig; stopsSigN = sigN; stopsAt = performance.now();
+  src("stops")?.setData(fc(f));
 }
 function refreshXfer() { // dotted links between stops of different kinds that people can walk between
   const seen = [], live = w.liveStops;
@@ -543,9 +552,11 @@ function refreshPeople(force) {
 // small animations on the map: flowing demand lines, pulsing ends, rings where the city grows
 const DASH = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0], [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]];
 let dashStep = -1, rings = [];
+let animAt = 0;
 function animateMap(now) {
   if (!mapReady) return;
-  if (mode === "people" && (tool === "wants" || tool === "subs") && motion()) {
+  const tick = now - animAt > 80; if (tick) animAt = now;   // pulses and glows change ~12 times a second; each change redraws the map
+  if (tick && mode === "people" && (tool === "wants" || tool === "subs") && motion()) {
     const st = Math.floor(now / 55) % DASH.length; if (st !== dashStep) { dashStep = st; setLayer("desire", "line-dasharray", DASH[st]); }
     const ph = (now % 1500) / 1500; setLayer("dpts-pulse", "circle-radius", 7 + 14 * ph); setLayer("dpts-pulse", "circle-stroke-opacity", 0.6 * (1 - ph));
   }
@@ -556,7 +567,7 @@ function animateMap(now) {
     src("grow")?.setData(pts.length > 1 ? feat({ type: "LineString", coordinates: pts }, { color: r.m.color }) : emptyFC());
     if (u >= 1) { grow = null; src("grow")?.setData(emptyFC()); refreshRoutes(); }
   }
-  if (sel?.t === "route") setLayer("selroute", "line-opacity", 0.55 + 0.25 * Math.sin(now / 420));   // the chosen line breathes
+  if (tick && sel?.t === "route") setLayer("selroute", "line-opacity", 0.55 + 0.25 * Math.sin(now / 420));   // the chosen line breathes
   if (rings.length) {
     rings = rings.filter((g) => now - g.t0 < 1600);
     src("pulse")?.setData(fc(rings.map((g) => { const u = (now - g.t0) / 1600; return point(g.lon, g.lat, { r: 6 + 46 * Math.sqrt(u), o: 0.8 * (1 - u), color: g.color }); })));
@@ -585,15 +596,40 @@ function refreshDraft() {
   src("draft")?.setData(line); src("draftpts")?.setData(fc(pts));
 }
 let lastVeh = 0, vehKey = "", vehN = 0, grow = null, pop = null;
+// Vehicles and planes are drawn on their own transparent canvas above the map. Before, every vehicle step was sent
+// to the map, which then redrew the whole city (streets, labels, thousands of icons) up to 120 times a second.
+// Now the map only redraws when it moves or changes; the moving things redraw about 30 times a second, and in step
+// with the map while it is being panned or zoomed.
+let vcv = null, vctx = null, vW = 0, vH = 0, vR = 1, planeImg = null, vehFit = null, vehHooked = false;
+function setupVehLayer() {
+  if (vcv) vcv.remove();
+  vcv = document.createElement("canvas"); vcv.id = "vehcv"; map.getCanvasContainer().appendChild(vcv); vctx = vcv.getContext("2d");
+  const fit = () => { const c = map.getContainer(); vR = Math.min(devicePixelRatio || 1, 2); vW = c.clientWidth; vH = c.clientHeight;
+    vcv.width = Math.round(vW * vR); vcv.height = Math.round(vH * vR); vcv.style.width = vW + "px"; vcv.style.height = vH + "px"; drawMovers(); };
+  vehFit = fit; fit(); planeImg = drawPlane();
+  if (!vehHooked) { vehHooked = true; map.on("resize", () => vehFit?.()); map.on("render", drawMovers); }   // the map moved: redraw in the same frame
+}
+const lerpZ = (z, z0, a, z1, b) => a + (b - a) * Math.max(0, Math.min(1, (z - z0) / (z1 - z0)));
+function drawMovers() {
+  if (!vctx || !w || !mapReady) return;
+  const x = vctx; x.setTransform(vR, 0, 0, vR, 0, 0); x.clearRect(0, 0, vW, vH);
+  const z = map.getZoom(), k = lerpZ(z, 10, 0.6, 15, 1.3), M = 20, paper = THEME[theme].paper;
+  x.lineWidth = 1.4; x.strokeStyle = paper;
+  for (const r of w.routes.values()) {
+    if (hide[r.mode] || !r.vehicles.length) continue;
+    const rad = (r.mode === "BUS" || r.mode === "TRUCK" ? 4 : 6) * k; x.fillStyle = r.m.color; x.beginPath();
+    for (const v of r.vehicles) { const p = map.project(w.pointAt(r, v.pos)); if (p.x < -M || p.y < -M || p.x > vW + M || p.y > vH + M) continue;
+      x.moveTo(p.x + rad, p.y); x.arc(p.x, p.y, rad, 0, Math.PI * 2); }
+    x.fill(); x.stroke();
+  }
+  if (planeImg && w.planes.length) { const sz = 30 * lerpZ(z, 9, 0.7, 13, 1.1);
+    for (const pl of w.planes) { const q = w.planeAt(pl); if (!q) continue; const p = map.project([q[0], q[1]]);
+      x.save(); x.translate(p.x, p.y); x.rotate((q[2] || 0) * Math.PI / 180); x.drawImage(planeImg, -sz / 2, -sz / 2, sz, sz); x.restore(); } }
+}
 function refreshVehicles(now) {
-  if (now - lastVeh < (vehN > 400 ? 33 : 0)) return;   // every frame, so vehicles glide with the map
+  if (now - lastVeh < 33) return;   // about 30 times a second is plenty: at normal speed a bus moves a few pixels a second
   const key = w.t + "|" + w.log.length + "|" + w.planes.length; if (lastVeh && key === vehKey) return;   // paused: nothing has moved
-  lastVeh = now; vehKey = key;
-  const s = src("veh"); if (!s) return; const feats = [];
-  for (const r of w.routes.values()) { if (hide[r.mode]) continue; const rad = r.mode === "BUS" || r.mode === "TRUCK" ? 4 : 6;
-    for (const v of r.vehicles) { const p = w.pointAt(r, v.pos); feats.push(point(p[0], p[1], { color: r.m.color, r: rad })); } }
-  vehN = feats.length; s.setData(fc(feats));
-  src("planes")?.setData(fc(w.planes.map((p) => w.planeAt(p)).filter(Boolean).map(([lon, lat, h]) => point(lon, lat, { h }))));
+  lastVeh = now; vehKey = key; drawMovers();
 }
 function padding() {
   const sh = $("sheet"), open = !sh.hidden;
@@ -1221,7 +1257,7 @@ addEventListener("resize", () => { if (w) renderSheet(); });
 
 // ------------------------------------------------------------------ game loop
 function newWorld(saved) {
-  vehKey = ""; w = new World(data); w.opt = { ...optPref }; if (saved) { w.restore(saved); w.free = !!saved.free; }
+  vehKey = ""; stopsSig = ""; w = new World(data); w.opt = { ...optPref }; if (saved) { w.restore(saved); w.free = !!saved.free; }
   if (terrainFn) w.setTerrain(terrainFn);
   sel = null; tool = null; openRoute = null; lastStop = null; mode = "build"; wantSel = null; goal = null; cashShown = null; cashSeen = null; resetDraft(); renderTools(false);
   w.step(0.001);
@@ -1253,7 +1289,7 @@ function frameBody(now) {
     const t0 = performance.now(); while (owed > 0.01 && performance.now() - t0 < budget) { const h = Math.min(owed, 0.5); w.step(h); owed -= h; }
   }
   refreshVehicles(now); animateMap(now); tickCash(); if (tweens.size) runTweens(now);
-  if (goal && mapReady && map.getLayer("goal-ring")) { const k = (now % 1600) / 1600; map.setPaintProperty("goal-ring", "circle-stroke-opacity", 1 - 0.6 * k); map.setPaintProperty("goal-ring", "circle-radius", 13 + 9 * k);
+  if (goal && mapReady && map.getLayer("goal-ring") && now - animAt < 1) { const k = (now % 1600) / 1600; map.setPaintProperty("goal-ring", "circle-stroke-opacity", 1 - 0.6 * k); map.setPaintProperty("goal-ring", "circle-radius", 13 + 9 * k);
     if (now - goalAt > 1000) { goalAt = now; if (!goalAlive()) refreshGoal(); } }
   if (now - slow > 500) {
     slow = now; refreshHud(); refreshStops(); cashDelta();

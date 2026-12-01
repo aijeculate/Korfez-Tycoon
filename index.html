@@ -251,6 +251,8 @@
   #goal-t::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; border: 2px solid #c2410c; vertical-align: -1px; }
   #goal-x { width: 38px; display: grid; place-items: center; color: var(--ink-2); flex: 0 0 auto; }
 
+  #vehcv { position: absolute; left: 0; top: 0; pointer-events: none; }
+
   /* ---- controller cursor */
   #pcur { position: fixed; left: 0; top: 0; width: 40px; height: 40px; z-index: 50; pointer-events: none; opacity: 0; transition: opacity .15s; will-change: transform; }
   #pcur.on { opacity: 1; }
@@ -290,6 +292,10 @@
   #b-mode { flex: 0 0 76px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--amber-ink); background: var(--amber); font-size: 12px; font-weight: 800; }
   #b-mode svg { width: 24px; height: 24px; }
   #toolset { flex: 1; display: flex; min-width: 0; }
+  /* the bar never slides: nothing in it can stick out past the screen, and a sideways swipe on it does nothing */
+  #tools { overflow: clip; touch-action: none; overscroll-behavior: none; }
+  #toolset button { min-width: 0; } #toolset button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+  html, body { overflow: clip; overscroll-behavior: none; } body { position: fixed; inset: 0; }
   #toolset button { flex: 1; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; font-weight: 700; color: var(--ink-2); position: relative; }
   #toolset button svg { width: 24px; height: 24px; }
   #toolset button.on { color: var(--amber); }
