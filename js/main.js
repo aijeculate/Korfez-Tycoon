@@ -1229,7 +1229,8 @@ let prev = 0, slow = 0, saveAt = 0, evAt = 0, owed = 0, lastDay = null;
 let errAt = -1e9;
 function reportError(e) {
   console.error(e);
-  if (/Failed to fetch|NetworkError|Load failed|network/i.test(String(e && (e.message || e)))) return;   // a dropped connection (map tiles, terrain) isn't a game error const msg = String(e && (e.stack || e.message) || e).slice(0, 700);
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(String(e && (e.message || e)))) return;   // a dropped connection (map tiles, terrain) isn't a game error
+  const msg = String(e && (e.stack || e.message) || e).slice(0, 700);
   store.set("izh-err", JSON.stringify({ at: new Date().toISOString(), msg }));
   if (performance.now() - errAt > 30000) { errAt = performance.now(); toast(t("errOops"), true); }
   const el = $("last-err"); if (el) { el.hidden = false; el.textContent = t("lastErr", { m: msg.split("\n")[0] }); }
@@ -1244,7 +1245,7 @@ function frameBody(now) {
   const dt = Math.min(0.1, (now - prev) / 1000 || 0); prev = now;
   if (running && started && !document.hidden) {
     owed = Math.min(owed + dt * SPEEDS[speedIdx] * GAME_MIN_PER_SEC, 6);   // never more than 6 game minutes behind
-    const budget = mapReady && map.isMoving() ? 3 : 9;   // while a finger moves the map, the map gets the time; the game catches up after
+    const budget = mapReady && map.isMoving?.() ? 3 : 9;   // while a finger moves the map, the map gets the time; the game catches up after
     const t0 = performance.now(); while (owed > 0.01 && performance.now() - t0 < budget) { const h = Math.min(owed, 0.5); w.step(h); owed -= h; }
   }
   refreshVehicles(now); animateMap(now); tickCash(); if (tweens.size) runTweens(now);
