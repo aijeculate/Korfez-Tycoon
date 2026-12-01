@@ -5,7 +5,8 @@
   "android": {
     "backgroundColor": "#1d2733",
     "allowMixedContent": false,
-    "captureInput": true
+    "captureInput": true,
+    "adjustMarginsForEdgeToEdge": "disable"
   },
   "server": {
     "androidScheme": "https"

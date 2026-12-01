@@ -12,8 +12,13 @@ const act = find("android/app/src/main/java", "MainActivity.java"); if (!act) th
 const pkg = /package ([\w.]+);/.exec(readFileSync(act, "utf8"))[1];
 writeFileSync(act, `package ${pkg};
 
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -26,12 +31,27 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // no dimming in the middle of a game
-    // keep the game clear of a notch or camera hole: pad the view by the cutout only
-    ViewCompat.setOnApplyWindowInsetsListener(getBridge().getWebView(), (v, insets) -> {
-      Insets c = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+    // system bars float over the game when they peek in: see-through, no grey scrim behind them
+    getWindow().setStatusBarColor(Color.TRANSPARENT);
+    getWindow().setNavigationBarColor(Color.TRANSPARENT);
+    if (Build.VERSION.SDK_INT >= 29) { getWindow().setNavigationBarContrastEnforced(false); getWindow().setStatusBarContrastEnforced(false); }
+    WebView web = getBridge().getWebView();
+    // the game never moves or shrinks when bars appear: only a notch or camera hole is kept clear, and that never changes
+    ViewCompat.setOnApplyWindowInsetsListener(web, (v, insets) -> {
+      Insets c = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
       v.setPadding(c.left, c.top, c.right, c.bottom);
+      ViewGroup.LayoutParams lp = v.getLayoutParams();
+      if (lp instanceof ViewGroup.MarginLayoutParams) { ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp; if (m.leftMargin != 0 || m.topMargin != 0 || m.rightMargin != 0 || m.bottomMargin != 0) { m.setMargins(0, 0, 0, 0); v.setLayoutParams(m); } }
       return WindowInsetsCompat.CONSUMED;
     });
+    // no web-page habits: no stretch at the edges, no text selection or menu on a long press, no zooming the whole page
+    web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    web.setLongClickable(false);
+    web.setOnLongClickListener(v -> true);
+    web.setHapticFeedbackEnabled(false);
+    web.getSettings().setSupportZoom(false);
+    web.getSettings().setBuiltInZoomControls(false);
+    web.getSettings().setTextZoom(100);   // the phone's font-size setting doesn't stretch the game's layout
     hideBars();
   }
 

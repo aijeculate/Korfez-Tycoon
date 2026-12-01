@@ -459,9 +459,12 @@ function refreshRoutes() {
   const r = focus && w.routes.get(focus);
   src("selroute")?.setData(r ? feat({ type: "LineString", coordinates: r.coords }, { color: r.m.color }) : emptyFC());
 }
+// a stop turns "crowded" at 300 waiting and back only below 220, so the icon doesn't flicker while buses come and go
+const crowded = new Set();
+const busyOf = (s) => { if (s.waitN >= 300) crowded.add(s.id); else if (s.waitN < 220) crowded.delete(s.id); return crowded.has(s.id) ? 1 : 0; };
 function refreshStops() {
   const live = w.liveStops, selId = sel?.t === "stop" ? sel.id : -1;
-  src("stops")?.setData(fc(live.filter(stopShown).map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (onRoad(s.kind) ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: s.waitN >= 300 ? 1 : 0, label: s.name.replace(/~/g, "-"), s: pop && pop.id === s.id ? pop.s : 1 }))));
+  src("stops")?.setData(fc(live.filter(stopShown).map((s) => point(s.lon, s.lat, { id: s.id, kind: s.kind, lk: s.kind, n: s.waitN + (onRoad(s.kind) ? 0 : 10000), sel: s.id === selId ? 1 : 0, busy: busyOf(s), label: s.name.replace(/~/g, "-"), s: pop && pop.id === s.id ? pop.s : 1 }))));
 }
 function refreshXfer() { // dotted links between stops of different kinds that people can walk between
   const seen = [], live = w.liveStops;
@@ -1198,6 +1201,7 @@ onBack(() => {
   $("b-menu").click();
 });
 onPause(() => { if (started) save(); store.flush?.(); });
+if (APP) addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea")) e.preventDefault(); });   // no browser menus on a long press
 if (APP) { const b = $("b-exit"); b.hidden = false; b.onclick = () => { save(); store.flush?.(); setTimeout(exitApp, 150); }; }
 function setupPad() {
   if (pad || !("getGamepads" in navigator)) return;
