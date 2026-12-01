@@ -65,8 +65,8 @@ jobs:
           gh release edit android --notes "$notes"
       - name: Keep a copy of the app's files for testing
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cp -r app/www /tmp/www && cd /tmp/www && git init -q -b app-www && git add -A && git commit -qm "App files, build ${{ github.run_number }}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" app-www
       - name: Keep the log if something went wrong
