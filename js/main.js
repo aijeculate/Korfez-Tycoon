@@ -34,7 +34,7 @@ let data, w, map, mapReady = false, fallback = false;
 let running = false, speedIdx = 0, started = false;
 // what the player is doing: a tool, a selection, or the line list
 let tool = null, sel = null, stopKind = "road", lineMode = "BUS", heat = "homes", openRoute = null;
-let draft = [], draftUndo = [], draftPlan = null, editing = null, roadA = null, roadB = null, lastStop = null;
+let draft = [], draftUndo = [], draftNew = -1, draftPlan = null, editing = null, roadA = null, roadB = null, lastStop = null;
 let terrainFn = null, terrainState = "loading";
 let look = store.get("izh-look") || "zones";
 let coAt = 0, mode = "build", peopleAt = 0, cashShown = null, cashSeen = null;
@@ -719,7 +719,8 @@ function insertAt(items, id) {
 function insertIntoDraft(id) {
   const before = draft.slice(); draft.splice(insertAt(draft, id), 0, id);
   const p = planDraft(); if (p && p.err) { draft = before; return err(p.err); }
-  draftUndo.push(before); draftPlan = p; sfx("draft"); haptic(8);
+  draftUndo.push(before); draftPlan = p; sfx("draft"); haptic(8); draftNew = id;
+  const st = w.stops[id]; ring(st.lon, st.lat, MODES[lineMode].color);
   toast(t("tInserted", { name: w.stops[id].name }));
   refreshDraft(); renderSheet();
 }
@@ -727,7 +728,7 @@ function startEdit(r) { // change a line's route: its stops and bends become the
   resetDraft(); tool = "line"; lineMode = r.mode; editing = r.id; sel = null; openRoute = null;
   draft = (r.items || r.shape || r.stops.map((x) => x.stop)).slice(); const p = planDraft(); draftPlan = p && !p.err ? p : null;
 }
-function resetDraft() { draft = []; draftUndo = []; draftPlan = null; editing = null; roadA = roadB = null; refreshDraft(); }
+function resetDraft() { draft = []; draftUndo = []; draftNew = -1; draftPlan = null; editing = null; roadA = roadB = null; refreshDraft(); }
 const TOOL_ICON = {
   stop: '<path d="M9 22V3"/><rect x="9" y="3" width="10" height="8" rx="1.5"/><path d="M6 22h6"/>',
   line: '<circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7.2 16.8C11 15 9.5 9 16.8 7.2"/>',
@@ -802,7 +803,7 @@ function renderSheet() {
     if (!draft.length) h += `<p class="quiet">${t("hLine")}</p><p class="quiet">${[m.trackKm ? t("perKm", { c: lira(m.trackKm) }) : "", t("perVeh", { c: lira(m.veh) })].filter(Boolean).join(", ")}</p>`;
     else {
       const nAll = draft.filter((x) => typeof x === "number").length, nS = new Set(draft.filter((x) => typeof x === "number")).size, nB = draft.length - nAll;
-      h += `<p class="path">${draft.filter((x) => typeof x === "number").map((id) => esc(w.stops[id].name)).join(" → ")}${typeof draft[draft.length - 1] !== "number" ? " → …" : ""}</p>`;
+      h += `<p class="path">${draft.filter((x) => typeof x === "number").map((id) => id === draftNew ? `<span class="fresh">${esc(w.stops[id].name)}</span>` : esc(w.stops[id].name)).join(" → ")}${typeof draft[draft.length - 1] !== "number" ? " → …" : ""}</p>`;
       if (!onRoad(MODES[lineMode].stop)) h += `<p class="quiet">${t("hBend")}</p>`;
       if (editing) h += `<p class="quiet">${t("hInsert")}</p>`; else if (nS >= 3 && !draftPlan?.ring) h += `<p class="quiet">${t("hRing")}</p>`;
       if (draftPlan) { const tr = draftPlan.terr, bits = [t("lineLen", { n: nS, km: km(draftPlan.len) })];
@@ -865,7 +866,8 @@ function renderSheet() {
     if (P.from.length) h += `<h3><span class="key" style="background:#ffb020"></span>${t("pFrom")}</h3>` + P.from.map(prow).join("");
     if (P.to.length) h += `<h3><span class="key" style="background:#7fd49b"></span>${t("pTo")}</h3>` + P.to.map(prow).join("");
   }
-  const ctx = [mode, tool, sel?.t, sel?.id].join("|"), fresh = ctx !== sheetCtx;
+  const inList = tool === "list" && (!sel || sel.t === "route");   // opening and closing lines in the list is the same panel: keep its scroll
+  const ctx = [mode, tool, inList ? "" : sel?.t, inList ? "" : sel?.id].join("|"), fresh = ctx !== sheetCtx;
   if (fresh) { sheetCtx = ctx; peek = false; }   // something new to show: open it fully
   demandAt = 0;
   if (!h) { closeSheet(); return; }
@@ -885,7 +887,7 @@ function closeSheet() {
 /** Bring `el`'s children in line with `html` without rebuilding them: pressed buttons, running bars and counters stay put. */
 function morph(el, html) { const tp = document.createElement("template"); tp.innerHTML = html; patchKids(el, tp.content); }
 function patchKids(a, b) {
-  const an = [...a.childNodes], bn = [...b.childNodes];
+  const an = [...a.childNodes].filter((n) => !n._ghost), bn = [...b.childNodes];   // a panel that is still folding away isn't part of the page
   for (let i = 0; i < bn.length; i++) {
     const x = an[i], y = bn[i];
     if (!x) { a.appendChild(y); continue; }
@@ -1161,13 +1163,39 @@ $("sheet").addEventListener("click", (e) => {
   if (act === "rm-stop") { if (!w.removeStop(sel.id)) return err("inUse"); sel = null; return changed(true); }
   if (act === "del") { w.deleteRoute(+q("[data-act]").dataset.id); sel = null; openRoute = null; return changed(false); }
   const more = q("[data-route-more]"), row = q("[data-route]"); if (!row && !more) return; const id = +(more ? more.dataset.routeMore : row.dataset.route);
-  if (act === "add") { if (!w.addVehicle(id)) err("money"); else { haptic(); sfx("vehicle", w.routes.get(id)?.vehicles.length || 0); } return changed(false); }
-  if (act === "rem") { w.removeVehicle(id); haptic(); sfx("removed"); return changed(false); }
+  if (act === "add") { if (!w.addVehicle(id)) err("money"); else { haptic(); sfx("vehicle", w.routes.get(id)?.vehicles.length || 0); } changed(false); return bump(id, 1); }
+  if (act === "rem") { w.removeVehicle(id); haptic(); sfx("removed"); changed(false); return bump(id, -1); }
   if (act === "svc") { const r = w.routes.get(id); if (r) { const k = { day: "night", night: "all", all: "day" }[svcOf(r)]; w.setService(id, k); sfx("tick"); toast(t("tSvc_" + k, { name: r.name })); } return changed(false); }
   if (more) return;
-  if (openRoute === id) { openRoute = null; sel = null; return redraw(); }
-  openRoute = id; sel = { t: "route", id }; redraw(); fit(w.routes.get(id).coords);
+  toggleLine(id, row);
 });
+
+function bump(id, dir) { // the vehicle count hops the way it changed
+  const b = document.querySelector(`[data-veh="${id}"]`); if (!b || !motion()) return;
+  b.animate([{ transform: `translateY(${dir > 0 ? 7 : -7}px) scale(1.25)`, opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+}
+// open or close a line in the list: the tapped row stays where the finger is, the old details fold away, the new ones unfold
+function toggleLine(id, row) {
+  const sh = $("sheet"), top0 = row.getBoundingClientRect().top, was = openRoute, closing = was === id, anim = motion();
+  const old = was != null ? sh.querySelector(`[data-route-more="${was}"]`) : null;
+  const ghost = anim && old && (closing || row.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING) ? old.cloneNode(true) : null, oldH = old?.offsetHeight || 0;   // only below the row: above it would push the row around
+  if (closing) { openRoute = null; sel = null; } else { openRoute = id; sel = { t: "route", id }; }
+  redraw();
+  const nrow = sh.querySelector(`[data-route="${id}"]`); if (!nrow) return;
+  sh.scrollTop += nrow.getBoundingClientRect().top - top0;
+  const ease = "cubic-bezier(.2,.8,.2,1)";
+  if (ghost && oldH) { const h = oldH, at = sh.querySelector(`[data-route="${was}"]`);
+    if (at) { ghost._ghost = true; ghost.removeAttribute("data-route-more"); ghost.style.cssText = "overflow:hidden;pointer-events:none;animation:none"; ghost.setAttribute("aria-hidden", "true");
+      at.after(ghost); ghost.animate([{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px" }], { duration: 200, easing: ease }).onfinish = () => ghost.remove(); } }
+  if (closing) return;
+  fit(w.routes.get(id).coords);
+  const more = sh.querySelector(`[data-route-more="${id}"]`); if (!more) return;
+  const h = more.offsetHeight;
+  if (anim) { more.style.overflow = "hidden"; more.animate([{ height: "0px", opacity: 0 }, { height: h + "px", opacity: 1 }], { duration: 240, easing: ease }).onfinish = () => { more.style.overflow = ""; }; }
+  // bring the new details into view without pushing the row off the top
+  const box = sh.getBoundingClientRect(), r = nrow.getBoundingClientRect(), over = r.bottom + h + 8 - box.bottom;
+  if (over > 0) sh.scrollBy({ top: Math.min(over, r.top - box.top - 40), behavior: anim ? "smooth" : "auto" });
+}
 
 // ------------------------------------------------------------------ top bar, toast, screens
 const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };   // an unchanged label still costs a repaint if rewritten

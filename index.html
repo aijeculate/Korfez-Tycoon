@@ -104,7 +104,15 @@
   .brow .p { text-align: right; font: 900 14.5px var(--dots); white-space: nowrap; }
   .brow.open { background: var(--press); margin: 0 -12px; padding: 0 12px; width: calc(100% + 24px); }
   .brow:active { transform: none; background: var(--press); }
-  .bmore { padding: 2px 0 12px; font-size: 13px; color: var(--ink-2); background: var(--press); margin: 0 -12px; padding: 4px 12px 12px; animation: moreIn .2s var(--ease); }
+  .brow { transition: background-color .2s var(--ease); }
+  #sheet.enter .board .brow:not(.bhead), #sheet.swap .board .brow:not(.bhead) { animation: rowIn .32s var(--ease) both; }
+  #sheet .board .brow:nth-child(3) { animation-delay: .03s; } #sheet .board .brow:nth-child(4) { animation-delay: .06s; } #sheet .board .brow:nth-child(5) { animation-delay: .09s; }
+  #sheet .board .brow:nth-child(6) { animation-delay: .12s; } #sheet .board .brow:nth-child(n+7) { animation-delay: .15s; }
+  @keyframes rowIn { from { opacity: 0; transform: translateX(-10px); } }
+  .path .fresh { animation: freshIn 1.4s var(--ease); border-radius: 4px; }
+  @keyframes freshIn { 0% { background: rgba(255,176,32,.55); } 100% { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .board .brow, .path .fresh { animation: none !important; } }
+  .bmore { padding: 2px 0 12px; font-size: 13px; color: var(--ink-2); background: var(--press); margin: 0 -12px; padding: 4px 12px 12px; }
   .bmore p { margin: 0 0 4px; }
   .lstats { margin: 8px 0 10px; }
   .lnums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
