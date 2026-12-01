@@ -34,7 +34,7 @@ let data, w, map, mapReady = false, fallback = false;
 let running = false, speedIdx = 0, started = false;
 // what the player is doing: a tool, a selection, or the line list
 let tool = null, sel = null, stopKind = "road", lineMode = "BUS", heat = "homes", openRoute = null;
-let draft = [], draftPlan = null, editing = null, roadA = null, roadB = null, lastStop = null;
+let draft = [], draftUndo = [], draftPlan = null, editing = null, roadA = null, roadB = null, lastStop = null;
 let terrainFn = null, terrainState = "loading";
 let look = store.get("izh-look") || "zones";
 let coAt = 0, mode = "build", peopleAt = 0, cashShown = null, cashSeen = null;
@@ -676,6 +676,7 @@ function onMapClick(e) {
     let s = stop && stop.kind === m.stop ? stop : nearest(w.liveStops.filter((x) => x.kind === m.stop), e.point, 22);
     if (!s && !onRoad(m.stop) && draft.length) return addToDraft([+at[0].toFixed(5), +at[1].toFixed(5)]);
     if (!s) return err(m.stop === "metro" ? "metroTap" : m.stop === "pier" ? "pierTap" : m.stop === "truck" ? "truckTap" : "busTap");
+    if (editing && !draft.includes(s.id)) return insertIntoDraft(s.id);   // a new stop on a line being changed slots in where it fits
     addToDraft(s.id);
   } else if (mode === "people" && tool === "districts") {
     const d = w.districtAt(at[0], at[1]); sel = { t: "district", id: d.id }; ring(d.lon, d.lat, THEME[theme].ink); return redraw();
@@ -700,12 +701,33 @@ function planDraft() { // a draft that ends on a bend point is drawn but can't b
 function addToDraft(id) {
   if (draft[draft.length - 1] === id) return;
   if (typeof id !== "number" && draft.length - draft.filter((x) => typeof x === "number").length >= 40) return err("bends");
-  draft.push(id);
-  const p = planDraft(); if (p && p.err) { draft.pop(); return err(p.err); }
-  draftPlan = p; sfx("draft");
+  const before = draft.slice(); draft.push(id);
+  const p = planDraft(); if (p && p.err) { draft = before; return err(p.err); }
+  draftUndo.push(before); draftPlan = p; sfx("draft");
   refreshDraft(); renderSheet();
 }
-function resetDraft() { draft = []; draftPlan = null; editing = null; roadA = roadB = null; refreshDraft(); }
+// where a stop adds the least detour: between two neighbours, or at either end of a line that isn't a loop
+function insertAt(items, id) {
+  const P = (it) => (typeof it === "number" ? [w.stops[it].lon, w.stops[it].lat] : it), x = P(id), nums = items.filter((v) => typeof v === "number");
+  const ring = nums.length >= 4 && nums[0] === nums[nums.length - 1];
+  let best = Infinity, at = items.length;
+  for (let i = 0; i + 1 < items.length; i++) { const a = P(items[i]), b = P(items[i + 1]), c = metres(a, x) + metres(x, b) - metres(a, b); if (c < best) { best = c; at = i + 1; } }
+  if (!ring && items.length) { const c0 = metres(x, P(items[0])), c1 = metres(P(items[items.length - 1]), x);
+    if (c0 < best) { best = c0; at = 0; } if (c1 < best) { best = c1; at = items.length; } }
+  return at;
+}
+function insertIntoDraft(id) {
+  const before = draft.slice(); draft.splice(insertAt(draft, id), 0, id);
+  const p = planDraft(); if (p && p.err) { draft = before; return err(p.err); }
+  draftUndo.push(before); draftPlan = p; sfx("draft"); haptic(8);
+  toast(t("tInserted", { name: w.stops[id].name }));
+  refreshDraft(); renderSheet();
+}
+function startEdit(r) { // change a line's route: its stops and bends become the draft again
+  resetDraft(); tool = "line"; lineMode = r.mode; editing = r.id; sel = null; openRoute = null;
+  draft = (r.items || r.shape || r.stops.map((x) => x.stop)).slice(); const p = planDraft(); draftPlan = p && !p.err ? p : null;
+}
+function resetDraft() { draft = []; draftUndo = []; draftPlan = null; editing = null; roadA = roadB = null; refreshDraft(); }
 const TOOL_ICON = {
   stop: '<path d="M9 22V3"/><rect x="9" y="3" width="10" height="8" rx="1.5"/><path d="M6 22h6"/>',
   line: '<circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7.2 16.8C11 15 9.5 9 16.8 7.2"/>',
@@ -782,7 +804,7 @@ function renderSheet() {
       const nAll = draft.filter((x) => typeof x === "number").length, nS = new Set(draft.filter((x) => typeof x === "number")).size, nB = draft.length - nAll;
       h += `<p class="path">${draft.filter((x) => typeof x === "number").map((id) => esc(w.stops[id].name)).join(" → ")}${typeof draft[draft.length - 1] !== "number" ? " → …" : ""}</p>`;
       if (!onRoad(MODES[lineMode].stop)) h += `<p class="quiet">${t("hBend")}</p>`;
-      if (nS >= 3 && !draftPlan?.ring) h += `<p class="quiet">${t("hRing")}</p>`;
+      if (editing) h += `<p class="quiet">${t("hInsert")}</p>`; else if (nS >= 3 && !draftPlan?.ring) h += `<p class="quiet">${t("hRing")}</p>`;
       if (draftPlan) { const tr = draftPlan.terr, bits = [t("lineLen", { n: nS, km: km(draftPlan.len) })];
         if (nB) bits.push(t("bends", { n: nB }));
         if (tr?.sea > 50) bits.push(t(lineMode === "METRO" ? "tunnelSea" : "overSea", { km: km(tr.sea) }));
@@ -827,6 +849,10 @@ function renderSheet() {
     if (!truck) h += `<h3>${t("xfer")}</h3>` + (xs.length ? xs.map(({ o, min }) => `<div class="row" data-stop="${o.id}"><div class="what"><b>${esc(o.name)}</b><span>${kindName(o.kind)}, ${t("walkMin", { n: min })}</span></div></div>`).join("") : `<p class="quiet">${t("noXfer")}</p>`);
     if (s.wk?.length) h += `<h3>${t("workInd")}</h3>` + s.wk.map((i) => `<div class="row" data-ind="${i.id}"><div class="what"><b>${esc(indName(i))}</b><span>${t("iWorkers", { n: num(i.jobs) })}</span></div></div>`).join("");
     if (s.ind.length) h += `<h3>${t("nearInd")}</h3>` + s.ind.map((i) => `<div class="row" data-ind="${i.id}"><div class="what"><b>${esc(indName(i))}</b><span>${t("ind_" + i.type)}</span></div></div>`).join("");
+    const near = [...w.routes.values()].filter((r) => MODES[r.mode].stop === s.kind && !s.routes.has(r.id))
+      .map((r) => ({ r, d: Math.min(...r.coords.filter((_, i) => i % 4 === 0 || i === r.coords.length - 1).map((c) => metres(c, [s.lon, s.lat]))) }))
+      .filter((o) => o.d < 4000).sort((a, b) => a.d - b.d).slice(0, 4);
+    if (near.length) h += `<h3>${t("joinLine")}</h3>` + near.map(({ r, d }) => `<div class="row" data-act="join" data-id="${r.id}">${plate(r)}<div class="what"><b>${ends(r)}</b><span>${t("joinAway", { km: km(d) })}</span></div></div>`).join("");
     h += `<p class="quiet" id="s-going" style="margin-top:10px"></p><div class="acts"><button class="primary" data-act="line-here">${t("lineHere")}</button><button class="plain danger" data-act="rm-stop">${t("rmStop")}</button></div>`;
   } else if (sel?.t === "ind") {
     const i = w.industries[sel.id];
@@ -1116,10 +1142,11 @@ $("sheet").addEventListener("click", (e) => {
     if (sel) sel = null; else tool = null;
     openRoute = null; wantSel = null; refreshPeople(); return redraw(); }
   if (act === "cancel") { const ed = editing; resetDraft(); if (ed && w.routes.has(ed)) { tool = "list"; sel = { t: "route", id: ed }; openRoute = ed; return redraw(); } return renderSheet(); }
-  if (act === "undo") { draft.pop(); const p = planDraft(); draftPlan = p && !p.err ? p : null; refreshDraft(); return renderSheet(); }
+  if (act === "undo") { if (draftUndo.length) draft = draftUndo.pop(); else draft.pop(); const p = planDraft(); draftPlan = p && !p.err ? p : null; refreshDraft(); return renderSheet(); }
   if (act === "reshape") { const r = w.routes.get(+q("[data-act]").dataset.id); if (!r) return;
-    resetDraft(); tool = "line"; lineMode = r.mode; editing = r.id; sel = null; openRoute = null;
-    draft = (r.items || r.shape || r.stops.map((x) => x.stop)).slice(); const p = planDraft(); draftPlan = p && !p.err ? p : null; redraw(); return fit(r.coords); }
+    startEdit(r); redraw(); return fit(r.coords); }
+  if (act === "join") { const r = w.routes.get(+q("[data-act]").dataset.id), id = sel?.t === "stop" ? sel.id : -1; if (!r || id < 0) return;
+    startEdit(r); insertIntoDraft(id); redraw(); return fit([...r.coords, [w.stops[id].lon, w.stops[id].lat]]); }
   if (act === "road-ok") { const r = w.buildRoad(roadA, roadB); if (r.err) return err(r.err); toast(t("tRoadOk")); resetDraft(); return changed(false); }
   if (act === "line-ok") {
     const ed = editing, r = ed ? w.reshapeRoute(ed, draft) : w.createRoute(lineMode, draft); if (r.err) return err(r.err);
