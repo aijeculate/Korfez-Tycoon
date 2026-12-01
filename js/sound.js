@@ -11,7 +11,7 @@ const db = (d) => 10 ** (d / 20);
 export function soundPrefs(v, enabled) { vol = v; on = enabled; if (out) out.gain.value = on ? vol : 0; }
 /** Browsers only allow sound after the first tap: call this from a pointer handler. */
 export function unlockAudio() {
-  if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+  if (ctx) { if (ctx.state === "suspended" && !napping) ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC();
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.2;
@@ -23,6 +23,7 @@ export function unlockAudio() {
   const conv = ctx.createConvolver(); conv.buffer = ir; wet = ctx.createGain(); wet.gain.value = 0.32; conv.connect(wet); wet.connect(out);
   wet.input = conv;
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  napLater();
 }
 function bus(gain) { const g = ctx.createGain(); g.gain.value = gain; g.connect(out); g.connect(wet.input); return g; }
 function partial(dest, f, t0, amp, attack, decay, type = "sine") {
@@ -80,10 +81,16 @@ const CUES = {
 };
 const GAP = { tick: 60, draft: 60, stop: 90, vehicle: 80, removed: 80, error: 400, event: 2000, won: 1500, day: 5000, line: 400, storm: 4000, stormSoon: 4000 };
 let voices = [];
+// The sound engine keeps the phone's audio hardware awake while it runs, even in silence: it naps a few seconds
+// after the last sound has died away (longer than the longest tail, the ferry horn with its echo) and wakes for the next.
+let napping = false, napTimer = 0;
+const napLater = () => { clearTimeout(napTimer); napTimer = setTimeout(() => { if (ctx && ctx.state === "running") { napping = true; ctx.suspend().catch(() => {}); } }, 6000); };
 export function sfx(name, arg) {
+  if (napping && on && ctx && !document.hidden && CUES[name]) { napping = false; ctx.resume().then(() => sfx(name, arg)).catch(() => {}); return; }
   if (!on || !ctx || ctx.state !== "running" || document.hidden || !CUES[name]) return;
   const now = performance.now(); if (now - (last[name] || -1e9) < (GAP[name] ?? 100)) return;   // no machine-gunning
   voices = voices.filter((v) => v > now); if (voices.length >= 6) return;                      // never a pile-up
   last[name] = now; voices.push(now + 600);
   try { CUES[name](arg); } catch (e) { console.warn(e); }
+  napLater();
 }

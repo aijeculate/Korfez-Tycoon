@@ -626,10 +626,16 @@ function drawMovers() {
     for (const pl of w.planes) { const q = w.planeAt(pl); if (!q) continue; const p = map.project([q[0], q[1]]);
       x.save(); x.translate(p.x, p.y); x.rotate((q[2] || 0) * Math.PI / 180); x.drawImage(planeImg, -sz / 2, -sz / 2, sz, sz); x.restore(); } }
 }
+let drawnT = -1;
 function refreshVehicles(now) {
-  if (now - lastVeh < 33) return;   // about 30 times a second is plenty: at normal speed a bus moves a few pixels a second
+  if (now - lastVeh < 33) return;   // at most about 30 times a second; while the map moves, every frame (drawMovers on render)
   const key = w.t + "|" + w.log.length + "|" + w.planes.length; if (lastVeh && key === vehKey) return;   // paused: nothing has moved
-  lastVeh = now; vehKey = key; drawMovers();
+  if (lastVeh && vehKey.split("|")[1] === String(w.log.length) && !w.planes.length && drawnT >= 0 && mapReady) {
+    // nothing built or removed: skip the redraw until the fastest vehicle could have moved a quarter of a pixel on screen
+    const mpp = 78271.52 * Math.cos(38.43 * Math.PI / 180) / 2 ** map.getZoom(), fastest = Math.max(1, ...[...w.routes.values()].filter((r) => r.vehicles.length && !hide[r.mode]).map((r) => r.m.speed));
+    if ((w.t - drawnT) * fastest / mpp < 0.25) return;
+  }
+  lastVeh = now; vehKey = key; drawnT = w.t; drawMovers();
 }
 function padding() {
   const sh = $("sheet"), open = !sh.hidden;
@@ -1137,10 +1143,11 @@ $("sheet").addEventListener("click", (e) => {
 });
 
 // ------------------------------------------------------------------ top bar, toast, screens
+const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };   // an unchanged label still costs a repaint if rewritten
 function refreshHud() {
   if (cashShown === null || !motion()) cashShown = w.money;
-  $("cash").textContent = w.free ? "∞" : lira(cashShown); $("cash").classList.toggle("neg", !w.free && w.money < 0);
-  const [h, m] = w.clock; $("when").textContent = t("day", { d: w.day, h: String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") });
+  setText($("cash"), w.free ? "∞" : lira(cashShown)); $("cash").classList.toggle("neg", !w.free && w.money < 0);
+  const [h, m] = w.clock; setText($("when"), t("day", { d: w.day, h: String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") }));
 }
 function refreshClock() {
   $("b-play").innerHTML = running ? ICON.pause : ICON.play; $("b-play").setAttribute("aria-label", t(running ? "pause" : "play"));
@@ -1150,7 +1157,9 @@ function tickCash() { // the cash figure rolls towards the real amount, and big 
   if (!w || w.free) return;
   if (cashShown === null) cashShown = w.money;
   const d = w.money - cashShown; if (Math.abs(d) < 1) return;
-  cashShown = motion() ? cashShown + d * 0.18 : w.money; $("cash").textContent = lira(cashShown);
+  // a big change rolls smoothly, frame by frame; the small ones that come all the time (fares, running costs) are just written,
+  // so the screen isn't redrawn every frame for a counter creeping by a few lira
+  cashShown = motion() && Math.abs(d) >= 2000 ? cashShown + d * 0.18 : w.money; setText($("cash"), lira(cashShown));
 }
 function cashDelta() {
   if (cashSeen === null) { cashSeen = w.money; return; }
@@ -1177,7 +1186,11 @@ function dropToast(el) {
 $("b-play").onclick = () => { running = !running; refreshClock(); };
 $("b-speed").onclick = () => { speedIdx = (speedIdx + 1) % SPEEDS.length; running = true; refreshClock(); };
 const screen = (id, on) => $(id).classList.toggle("show", on);
-function save() { if (started) store.set("izh-save", JSON.stringify({ ...w.serialize(), free: w.free })); }
+let savedKey = "";
+function save() {   // a save is a full copy of the game: skip it when nothing has changed since the last one
+  if (!started) return; const k = `${w.t}|${w.log.length}|${w.money}|${w.free}|${JSON.stringify(w.opt)}`; if (k === savedKey) return; savedKey = k;
+  store.set("izh-save", JSON.stringify({ ...w.serialize(), free: w.free }));
+}
 function readSave() { try { const s = JSON.parse(store.get("izh-save")); return s && (s.v === 2 || s.v === 3) && s.log.length ? s : null; } catch { return null; } }
 function begin(saved) {
   newWorld(saved); screen("s-title", false); screen("s-menu", false); started = true; running = true; refreshClock();
@@ -1257,7 +1270,7 @@ addEventListener("resize", () => { if (w) renderSheet(); });
 
 // ------------------------------------------------------------------ game loop
 function newWorld(saved) {
-  vehKey = ""; stopsSig = ""; w = new World(data); w.opt = { ...optPref }; if (saved) { w.restore(saved); w.free = !!saved.free; }
+  vehKey = ""; stopsSig = ""; savedKey = ""; drawnT = -1; w = new World(data); w.opt = { ...optPref }; if (saved) { w.restore(saved); w.free = !!saved.free; }
   if (terrainFn) w.setTerrain(terrainFn);
   sel = null; tool = null; openRoute = null; lastStop = null; mode = "build"; wantSel = null; goal = null; cashShown = null; cashSeen = null; resetDraft(); renderTools(false);
   w.step(0.001);
