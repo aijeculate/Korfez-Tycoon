@@ -580,7 +580,9 @@ export class World {
       const ph = r.vehicles.map((u) => (u.dir > 0 ? u.pos : C - u.pos)).sort((x, y) => x - y);
       let gap = ph[0] + C - ph[ph.length - 1], at = (ph[ph.length - 1] + gap / 2) % C;
       for (let i = 1; i < ph.length; i++) if (ph[i] - ph[i - 1] > gap) { gap = ph[i] - ph[i - 1]; at = ph[i - 1] + gap / 2; }
-      if (r.ring || at <= r.len) v.pos = at % r.len; else { v.pos = C - at; v.dir = -1; }
+      // halfway round the widest gap; exactly halfway on a fresh line is the far end, heading back (it used to wrap to the start,
+      // so every new vehicle landed on top of the first one and only the timetable slowly spread them out)
+      if (r.ring) v.pos = at % r.len; else if (at < r.len) v.pos = at; else { v.pos = Math.max(0, C - at); v.dir = -1; }
       if (v.parked) { v.pos = 0; v.dir = 1; }
     }
     r.vehicles.push(v);
@@ -1088,7 +1090,7 @@ export class World {
     if (this.opt.timetable && r.vehicles.length > 1) {
       const C = r.ring ? r.len : 2 * r.len, ph = (u) => (r.ring ? u.pos : u.dir > 0 ? u.pos : C - u.pos) % C, me = ph(v), vi = r.vehicles.indexOf(v);
       let ahead = C, behind = C;
-      r.vehicles.forEach((u, ui) => { if (u === v) return;
+      r.vehicles.forEach((u, ui) => { if (u === v || u.parked) return;   // a vehicle in the depot isn't on the timetable
         let d = ((ph(u) - me) % C + C) % C; if (d < 1 && ui > vi) d = C;   // two at the same spot: the older one leads
         ahead = Math.min(ahead, d || C); behind = Math.min(behind, C - d || C); });
       const hold = (behind - ahead) / 2 / r.m.speed;
@@ -1098,7 +1100,8 @@ export class World {
 
   // ================================================================ save and load (the build history is replayed)
   serialize() {
-    const lines = {}; for (const r of this.routes.values()) lines[r.id] = { hist: r.hist, today: r.today, income: r.income, boardings: r.boardings, hr: r.hr };
+    const lines = {}; for (const r of this.routes.values()) lines[r.id] = { hist: r.hist, today: r.today, income: r.income, boardings: r.boardings, hr: r.hr,
+      vp: r.vehicles.map((v) => [+v.pos.toFixed(1), v.dir, +v.dwell.toFixed(2), v.parked ? 1 : 0, v.home ? 1 : 0]) };   // where each vehicle is, so a loaded game carries on as it was
     return { v: 3, dv: this.dv, log: this.log, money: Math.round(this.money), t: this.t, delivered: this.delivered, lost: this.lost, cargo: this.cargoDelivered, sat: this.sat,
       loan: this.loan, today: this.today, hist: this.hist, subs: this.subs, subSeq: this.subSeq, lines, opt: this.opt,
       rep: this.districts.map((d) => Math.round(d.rep)), bp: this.blocks.map((b) => Math.round(b.pop)), bj: this.blocks.map((b) => Math.round(b.jobs)),
@@ -1133,7 +1136,11 @@ export class World {
     this.cargoDelivered = save.cargo || 0; this.sat = save.sat ?? 0.8;
     this.loan = save.loan || 0; this.today = { ...zeroBook(), ...(save.today || {}) }; this.hist = save.hist || []; this.dayNo = Math.floor(this.t / 1440);
     this.subs = save.subs || []; this.subSeq = save.subSeq || 0;
-    for (const [id, st] of Object.entries(save.lines || {})) { const r = this.routes.get(+id); if (r) Object.assign(r, st); }
+    for (const [id, st] of Object.entries(save.lines || {})) {
+      const r = this.routes.get(+id); if (!r) continue; const { vp, ...rest } = st; Object.assign(r, rest);
+      if (vp?.length === r.vehicles.length) r.vehicles.forEach((v, i) => { const [pos, dir, dwell, parked, home] = vp[i];
+        v.pos = Math.max(0, Math.min(r.len, pos)); v.dir = dir === -1 ? -1 : 1; v.dwell = dwell || 0; v.parked = !!parked; v.home = !!home; });
+    }
     if (save.rep) this.districts.forEach((d, i) => { d.rep = save.rep[i] ?? 500; });
     if (save.st) this.stops.forEach((s, i) => { if (save.st[i] != null) s.rating = save.st[i]; });
     this.lounge = save.lounge || 0; this._catchments();
