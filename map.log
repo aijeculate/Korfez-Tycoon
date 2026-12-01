@@ -1,0 +1,451 @@
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+Hit:2 http://azure.archive.ubuntu.com/ubuntu resolute InRelease
+Get:6 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]
+Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]
+Get:4 http://azure.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]
+Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]
+Get:7 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [178 kB]
+Get:8 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [928 kB]
+Get:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [205 kB]
+Get:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [402 kB]
+Get:11 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [127 kB]
+Get:14 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [192 kB]
+Get:12 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64v3 Packages [640 kB]
+Get:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [132 kB]
+Get:15 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [766 kB]
+Get:16 http://azure.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [166 kB]
+Get:17 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [229 kB]
+Get:18 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [74.6 kB]
+Get:19 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted amd64v3 Packages [618 kB]
+Get:20 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted Translation-en [128 kB]
+Fetched 5202 kB in 0s (14.0 MB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+The following additional packages will be installed:
+  libboost-program-options1.90.0
+The following NEW packages will be installed:
+  libboost-program-options1.90.0 osmium-tool
+0 upgraded, 2 newly installed, 0 to remove and 42 not upgraded.
+Need to get 967 kB of archives.
+After this operation, 4136 kB of additional disk space will be used.
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+Get:2 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libboost-program-options1.90.0 amd64 1.90.0-6ubuntu1 [323 kB]
+Get:3 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 osmium-tool amd64 1.19.0-1build1 [644 kB]
+Fetched 967 kB in 0s (8994 kB/s)
+Selecting previously unselected package libboost-program-options1.90.0:amd64.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214389 files and directories currently installed.)
+Preparing to unpack .../libboost-program-options1.90.0_1.90.0-6ubuntu1_amd64v3.deb ...
+Unpacking libboost-program-options1.90.0:amd64 (1.90.0-6ubuntu1) ...
+Selecting previously unselected package osmium-tool.
+Preparing to unpack .../osmium-tool_1.19.0-1build1_amd64v3.deb ...
+Unpacking osmium-tool (1.19.0-1build1) ...
+Setting up libboost-program-options1.90.0:amd64 (1.90.0-6ubuntu1) ...
+Setting up osmium-tool (1.19.0-1build1) ...
+Processing triggers for libc-bin (2.43-2ubuntu2.7) ...
+Processing triggers for man-db (2.13.1-1build1) ...
+Not building database; man-db/auto-update is not 'true'.
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ systemctl restart hosted-compute-agent.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+[0m0:00:00 DEB - argument: config=null (path to config file)
+[m[0m0:00:00 DEB - argument: download_dir=data/sources (download directory)
+[m[0m0:00:00 DEB - argument: area=monaco (name of the extract to download if osm_url/osm_path not specified (i.e. 'monaco' 'rhode island' 'australia' or 'planet'))
+[m[0m0:00:00 INF - argument: stats=use in-memory stats
+[m[0m0:00:00 DEB - argument: madvise=true (default value for whether to use linux madvise(random) to improve memory-mapped read performance for temporary storage)
+[m[0m0:00:00 DEB - argument: storage=mmap (default storage type for temporary data, one of [ram, mmap, direct])
+[m[0m0:00:00 DEB - argument: parallel_tmp_io=false (Use unlimited parallelism reading/writing temp files (ie. if using tmpfs or ramfs for temp storage))
+[m[0m0:00:00 DEB - argument: threads=4 (num threads)
+[m[0m0:00:00 DEB - argument: write_threads=1 (number of threads to use when writing temp features)
+[m[0m0:00:00 DEB - argument: process_threads=4 (number of threads to use when processing input features)
+[m[0m0:00:00 DEB - argument: bounds=Envelope(26.5,37.94,27.8,38.88) (bounds)
+[m[0m0:00:00 DEB - argument: polygon=null (a .poly file that limits output to tiles intersecting the shape)
+[m[0m0:00:00 DEB - argument: minzoom=0 (minimum zoom level)
+[m[0m0:00:00 DEB - argument: maxzoom=14 (maximum zoom level up to 16)
+[m[0m0:00:00 DEB - argument: render_maxzoom=14 (maximum rendering zoom level up to 16)
+[m[0m0:00:00 DEB - argument: tmpdir=data/tmp (temp directory)
+[m[0m0:00:00 DEB - argument: extra_name_tags= (Extra name tags to copy from OSM to output)
+[m[0m0:00:00 DEB - argument: mlt_advanced=false (Use FSST and FastPFOR encoding schemes when tile format=MLT)
+[m[0m0:00:00 DEB - argument: feature_read_threads=1 (number of threads to use when reading features at tile write time)
+[m[0m0:00:00 DEB - argument: tile_write_threads=1 (number of threads used to write tiles - only supported by [files, csv, tsv, proto, pbf, json])
+[m[0m0:00:00 DEB - argument: loginterval=10 seconds (time between logs)
+[m[0m0:00:00 DEB - argument: force=true (overwriting output file and ignore disk/RAM warnings)
+[m[0m0:00:00 DEB - argument: append=false (append to the output file - only supported by [files, csv, tsv, proto, pbf, json])
+[m[0m0:00:00 DEB - argument: compress_temp=false (compress temporary feature storage (uses more CPU, but less disk space))
+[m[0m0:00:00 DEB - argument: mmap_temp=true (use memory-mapped IO for temp feature files)
+[m[0m0:00:00 DEB - argument: sort_max_readers=6 (maximum number of concurrent read threads to use when sorting chunks)
+[m[0m0:00:00 DEB - argument: sort_max_writers=6 (maximum number of concurrent write threads to use when sorting chunks)
+[m[0m0:00:00 DEB - argument: nodemap_type=sparsearray (type of node location map, one of [noop, sortedtable, sparsearray, array])
+[m[0m0:00:00 DEB - argument: nodemap_storage=mmap (storage for node location map, one of [ram, mmap, direct])
+[m[0m0:00:00 DEB - argument: nodemap_madvise=true (use linux madvise(random) for node locations)
+[m[0m0:00:00 DEB - argument: multipolygon_geometry_storage=mmap (storage for multipolygon geometries, one of [ram, mmap, direct])
+[m[0m0:00:00 DEB - argument: multipolygon_geometry_madvise=true (use linux madvise(random) for temporary multipolygon geometry storage)
+[m[0m0:00:00 DEB - argument: http_user_agent=Planetiler downloader (https://github.com/onthegomap/planetiler) (User-Agent header to set when downloading files over HTTP)
+[m[0m0:00:00 DEB - argument: http_timeout=30 seconds (Timeout to use when downloading files over HTTP)
+[m[0m0:00:00 DEB - argument: http_retries=5 (Retries to use when downloading files over HTTP)
+[m[0m0:00:00 DEB - argument: http_retry_wait=5 seconds (How long to wait before retrying HTTP request)
+[m[0m0:00:00 DEB - argument: download_chunk_size_mb=100 (Size of file chunks to download in parallel in megabytes)
+[m[0m0:00:00 DEB - argument: download_threads=1 (Number of parallel threads to use when downloading each file)
+[m[0m0:00:00 DEB - argument: download_max_bandwidth= (Maximum bandwidth to consume when downloading files in units mb/s, mbps, kbps, etc.)
+[m[0m0:00:00 DEB - argument: min_feature_size_at_max_zoom=0.0625 (Default value for the minimum size in tile pixels of features to emit at the maximum zoom level to allow for overzooming)
+[m[0m0:00:00 DEB - argument: min_feature_size=1.0 (Default value for the minimum size in tile pixels of features to emit below the maximum zoom level)
+[m[0m0:00:00 DEB - argument: simplify_tolerance_at_max_zoom=0.0625 (Default value for the tile pixel tolerance to use when simplifying features at the maximum zoom level to allow for overzooming)
+[m[0m0:00:00 DEB - argument: simplify_tolerance=0.1 (Default value for the tile pixel tolerance to use when simplifying features below the maximum zoom level)
+[m[0m0:00:00 DEB - argument: osm_lazy_reads=true (Read OSM blocks from disk in worker threads)
+[m[0m0:00:00 DEB - argument: skip_filled_tiles=false (Skip writing tiles containing only polygon fills to the output)
+[m[0m0:00:00 DEB - argument: tile_warning_size_mb=1.0 (Maximum size in megabytes of a tile to emit a warning about)
+[m[0m0:00:00 DEB - argument: color=null (Color the terminal output)
+[m[0m0:00:00 DEB - argument: keep_unzipped=false (keep unzipped sources by default after reading)
+[m[0m0:00:00 DEB - argument: tile_compression=gzip (the tile compression, one of [gzip, none])
+[m[0m0:00:00 DEB - argument: tile_format=mvt (the tile format, one of [mlt, mvt])
+[m[0m0:00:00 DEB - argument: exclude_ids=false (Exclude feature IDs from generated vector tiles)
+[m[0m0:00:00 DEB - argument: mlt_fastpfor=false (Use FastPFOR encoding when tile format=MLT)
+[m[0m0:00:00 DEB - argument: mlt_fsst=false (Use FSST encoding when tile format=MLT)
+[m[0m0:00:00 DEB - argument: mlt_tessellate_polygons=false (Pre-triangulate polygons when tile format=MLT so that clients do not need to)
+[m[0m0:00:00 DEB - argument: mlt_reorder_features=false (Allow re-ordering output features within each layer when tile format=MLT to reduce tile sizes)
+[m[0m0:00:00 DEB - argument: mlt_shared_dict=false (Share dictionaries between string fields when tile format=MLT)
+[m[0m0:00:00 DEB - argument: output_layerstats=false (output a tsv.gz file for each tile/layer size)
+[m[0m0:00:00 DEB - argument: debug_url=https://onthegomap.github.io/planetiler-demo/#{z}/{lat}/{lon} (debug url to use for displaying tiles with {z} {lat} {lon} placeholders)
+[m[0m0:00:00 DEB - argument: tile_weights=data/tile_weights.tsv.gz (tsv.gz file with columns z,x,y,loads to generate weighted average tile size stat)
+[m[0m0:00:00 DEB - argument: max_point_buffer=Infinity (Additional global limit for the max tile pixels to include points outside tile bounds of all layers. Set to a lower value to reduce tile size for clients that handle label collisions across tiles (most web and native clients). NOTE: Do not reduce if you need to support raster tile rendering)
+[m[0m0:00:00 DEB - argument: log_jts_exceptions=false (Emit verbose details to debug JTS geometry errors)
+[m[0m0:00:00 DEB - argument: feature_source_id_multiplier=10 (Set vector tile feature IDs to (featureId * thisValue) + sourceId where sourceId is 1 for OSM nodes, 2 for ways, 3 for relations, and 0 for other sources. Set to false to disable.)
+[m[0m0:00:00 DEB - argument: reuse_featuredb=false (Reuse existing feature DB on disk, skipping source reading stages (for iterating on post-processing logic))
+[m[0m0:00:00 DEB - argument: only_download=false (download source data then exit)
+[m[0m0:00:00 DEB - argument: tests=null (run test cases in a yaml then quit)
+[m[0m0:00:00 DEB - argument: download=true (download sources)
+[m[0m0:00:00 DEB - argument: refresh_sources=false (download new version of source files if they have changed)
+[m[0m0:00:00 DEB - argument: download_osm_tile_weights=true (download OSM tile weights file)
+[m[0m0:00:00 DEB - argument: temp_nodes=data/tmp/node.db (temp node db location)
+[m[0m0:00:00 DEB - argument: temp_multipolygons=data/tmp/multipolygon.db (temp multipolygon db location)
+[m[0m0:00:00 DEB - argument: temp_features=data/tmp/feature.db (temp feature db location)
+[m[0m0:00:00 DEB - argument: osm_parse_node_bounds=false (parse bounds from OSM nodes instead of header)
+[m[0m0:00:00 DEB - argument: only_fetch_wikidata=false (fetch wikidata translations then quit)
+[m[0m0:00:00 DEB - argument: fetch_wikidata=false (fetch wikidata translations then continue)
+[m[0m0:00:00 DEB - argument: use_wikidata=true (use wikidata translations)
+[m[0m0:00:00 DEB - argument: wikidata_cache=data/sources/wikidata_names.json (wikidata cache file)
+[m[0m0:00:00 DEB - argument: wikidata_max_age=0 seconds (Maximum age of Wikidata translations (in ISO-8601 duration format PnDTnHnMn.nS; 0S = disabled))
+[m[0m0:00:00 DEB - argument: wikidata_update_limit=0 (Limit on how many old translations to update during one download (0 = disabled))
+[m[0m0:00:00 DEB - argument: lake_centerlines_path=data/sources/lake_centerline.shp.zip (lake_centerlines shapefile path)
+[m[0m0:00:00 DEB - argument: refresh_lake_centerlines=false (Download new version of lake_centerlines if changed)
+[m[0m0:00:00 DEB - argument: free_lake_centerlines_after_read=false (delete lake_centerlines input file after reading to make space for output (reduces peak disk usage))
+[m[0m0:00:00 DEB - argument: lake_centerlines_url=https://github.com/acalcutt/osm-lakelines/releases/download/v12/lake_centerline.shp.zip (lake_centerlines shapefile url)
+[m[0m0:00:00 DEB - argument: water_polygons_path=data/sources/water-polygons-split-3857.zip (water_polygons shapefile path)
+[m[0m0:00:00 DEB - argument: refresh_water_polygons=false (Download new version of water_polygons if changed)
+[m[0m0:00:00 DEB - argument: free_water_polygons_after_read=false (delete water_polygons input file after reading to make space for output (reduces peak disk usage))
+[m[0m0:00:00 DEB - argument: water_polygons_url=https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip (water_polygons shapefile url)
+[m[0m0:00:00 DEB - argument: natural_earth_path=data/sources/natural_earth_vector.sqlite.zip (natural_earth sqlite db path)
+[m[0m0:00:00 DEB - argument: refresh_natural_earth=false (Download new version of natural_earth if changed)
+[m[0m0:00:00 DEB - argument: free_natural_earth_after_read=false (delete natural_earth input file after reading to make space for output (reduces peak disk usage))
+[m[0m0:00:00 DEB - argument: natural_earth_url=https://naciscdn.org/naturalearth/packages/natural_earth_vector.sqlite.zip (natural_earth sqlite db url)
+[m[0m0:00:00 DEB - argument: natural_earth_keep_unzipped=false (keep unzipped natural_earth after reading)
+[m[0m0:00:00 DEB - argument: osm_path=izmir.osm.pbf (osm OSM input file path)
+[m[0m0:00:00 DEB - argument: refresh_osm=false (Download new version of osm if changed)
+[m[0m0:00:00 DEB - argument: free_osm_after_read=false (delete osm input file after reading to make space for output (reduces peak disk usage))
+[m[0m0:00:00 DEB - argument: osm_url=geofabrik:monaco (osm OSM input file url)
+[m[0m0:00:00 DEB - argument: output=/home/runner/work/Korfez-Tycoon/Korfez-Tycoon/build/mappack/izmir.pmtiles (output tile archive path)
+[m[0m0:00:00 DEB - argument: version=false (show version then exit)
+[m[0m0:00:00 INF - Planetiler build git hash: 0e5588c4a6e8c29a270a33afe8df62027d889604
+[m[0m0:00:00 INF - Planetiler build version: 0.10.2
+[m[0m0:00:00 INF - Planetiler build timestamp: 2026-03-28T14:35:36.815Z
+[m[0m0:00:00 DEB - argument: transliterate=true (attempt to transliterate latin names)
+[m[0m0:00:00 DEB - argument: languages=af,am,ar,az,be,bg,bn,br,bs,ca,co,cs,cy,da,de,el,en,eo,es,et,eu,fa,fi,fr,fy,ga,gd,he,hi,hr,hu,hy,id,is,it,ja,ja_kana,ja_rm,ja-Latn,ja-Hira,ka,kk,kn,ko,ko-Latn,ku,la,lb,lt,lv,mk,mt,ml,nl,no,oc,pa,pnb,pl,pt,rm,ro,ru,sk,sl,sq,sr,sr-Latn,sv,ta,te,th,tok,tr,uk,ur,vi,zh,zh-Hant,zh-Hans (Languages to include labels for. "default" expands to the default set of languages configured by the profile. "-lang" excludes "lang". "*" includes every language not listed.)
+[m[0m0:00:00 DEB - argument: only_layers= (Include only certain layers)
+[m[0m0:00:00 DEB - argument: exclude_layers= (Exclude certain layers)
+[m[0m0:00:00 DEB - argument: boundary_country_names=true (boundary layer: add left/right codes of neighboring countries)
+[m[0m0:00:00 DEB - argument: boundary_osm_only=false (boundary layer: only use OSM, even at low zoom levels)
+[m[0m0:00:00 DEB - argument: transportation_z13_paths=false (transportation(_name) layer: show all paths on z13)
+[m[0m0:00:00 DEB - argument: building_merge_z13=true (building layer: merge nearby buildings at z13)
+[m[0m0:00:00 DEB - argument: transportation_name_brunnel=false (transportation_name layer: set to false to omit brunnel and help merge long highways)
+[m[0m0:00:00 DEB - argument: transportation_name_size_for_shield=false (transportation_name layer: allow road names on shorter segments (ie. they will have a shield))
+[m[0m0:00:00 DEB - argument: transportation_name_limit_merge=false (transportation_name layer: limit merge so we don't combine different relations to help merge long highways)
+[m[0m0:00:00 DEB - argument: transportation_name_minor_refs=false (transportation_name layer: include name and refs from minor road networks if not present on a way)
+[m[0m0:00:00 DEB - argument: help=false (show arguments then exit)
+[m[0m0:00:00 DEB - argument: layer_stats=/home/runner/work/Korfez-Tycoon/Korfez-Tycoon/build/mappack/izmir.pmtiles.layerstats.tsv.gz (layer stats output path)
+[m[0m0:00:00 INF - Building OpenMapTilesProfile profile into file:///home/runner/work/Korfez-Tycoon/Korfez-Tycoon/build/mappack/izmir.pmtiles in these phases:
+[m[0m0:00:00 INF -   download: Download sources [lake_centerlines, water_polygons, natural_earth]
+[m[0m0:00:00 INF -   lake_centerlines: Process features in data/sources/lake_centerline.shp.zip
+[m[0m0:00:00 INF -   water_polygons: Process features in data/sources/water-polygons-split-3857.zip
+[m[0m0:00:00 INF -   natural_earth: Process features in data/sources/natural_earth_vector.sqlite.zip
+[m[0m0:00:00 INF -   osm_pass1: Pre-process OpenStreetMap input (store node locations then relation members)
+[m[0m0:00:00 INF -   osm_pass2: Process OpenStreetMap nodes, ways, then relations
+[m[0m0:00:00 INF -   sort: Sort rendered features by tile ID
+[m[0m0:00:00 INF -   archive: Encode each tile and write to TileArchiveConfig[format=PMTILES, scheme=FILE, uri=file:///home/runner/work/Korfez-Tycoon/Korfez-Tycoon/build/mappack/izmir.pmtiles, options={}]
+[m[0m0:00:00 INF [download] - 
+[m[0m0:00:00 INF [download] - Starting...
+[m[0m0:00:02 INF [download:natural_earth] - Downloading https://naciscdn.org/naturalearth/packages/natural_earth_vector.sqlite.zip to data/sources/natural_earth_vector.sqlite.zip
+[m[0m0:00:02 INF [download:lake_centerlines] - Downloading https://github.com/acalcutt/osm-lakelines/releases/download/v12/lake_centerline.shp.zip (redirected to https://release-assets.githubusercontent.com/github-production-release-asset/342970808/fc40247b-b16d-48ad-bffa-38c20b7b2347?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-01T01%3A09%3A57Z&rscd=attachment%3B+filename%3Dlake_centerline.shp.zip&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-01T00%3A08%3A59Z&ske=2026-12-01T01%3A09%3A57Z&sks=b&skv=2018-11-09&sig=EJKOLoEocKcxpsR3Z%2BCtONxA3i2TcVuagxCW79OJR9M%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5NjA4NjY3OSwibmJmIjoxNzk2MDg0ODc5LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.TMXRAzN2LmFT42SFdcomFBvV_MbylooPyHHgCr3OPAg&response-content-disposition=attachment%3B%20filename%3Dlake_centerline.shp.zip&response-content-type=application%2Foctet-stream) to data/sources/lake_centerline.shp.zip
+[m[0m0:00:02 INF [download:water_polygons] - Downloading https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip to data/sources/water-polygons-split-3857.zip
+[m[0m0:00:03 INF [download:lake_centerlines] - Finished downloading https://github.com/acalcutt/osm-lakelines/releases/download/v12/lake_centerline.shp.zip to data/sources/lake_centerline.shp.zip
+[m[0m0:00:03 INF [download:natural_earth] - Finished downloading https://naciscdn.org/naturalearth/packages/natural_earth_vector.sqlite.zip to data/sources/natural_earth_vector.sqlite.zip
+[m[0m0:00:12 INF [download] -  natural_earth: [32m[ 434M 100%  42M/s ][0m lake_centerlines: [32m[  80M 100%   8M/s ][0m water_polygons: [32m[ 324M  35%  32M/s ][0m  cpus: [34m0.5[0m gc:  0% heap: 27M/5.3G direct: 106k postGC: [34m60M[0m
+[m[0m0:00:22 INF [download] -  natural_earth: [ 434M 100%    0/s ] lake_centerlines: [  80M 100%    0/s ] water_polygons: [32m[ 688M  74%  36M/s ][0m  cpus: [34m0.2[0m gc:  0% heap: 27M/5.3G direct: 106k postGC: [34m60M[0m
+[m[0m0:00:32 INF [download:water_polygons] - Finished downloading https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip to data/sources/water-polygons-split-3857.zip
+[m[0m0:00:32 INF [download] -  natural_earth: [ 434M 100%    0/s ] lake_centerlines: [  80M 100%    0/s ] water_polygons: [32m[ 935M 100%  25M/s ][0m  cpus: [34m0.2[0m gc:  0% heap: 19M/5.3G direct: 106k postGC: [34m61M[0m
+[m[0m0:00:32 INF [download] - Finished in 31s cpu:11s avg:0.4
+[m[0m0:00:32 INF [download] - Downloading pre-computed tile weights from https://raw.githubusercontent.com/onthegomap/planetiler/main/layerstats/top_osm_tiles.tsv.gz to data/tile_weights.tsv.gz
+[m[0m0:00:32 INF [download] - no wikidata translations found, run with --fetch-wikidata to download
+[m[0m0:00:32 DEB [download] - ✓ 115M storage on / (/dev/root) requested for read phase disk, 90G available
+[m[0m0:00:32 DEB [download] -  - 25M used for temporary node location cache
+[m[0m0:00:32 DEB [download] -  - 3.9M used for temporary multipolygon geometry cache
+[m[0m0:00:32 DEB [download] -  - 85M used for temporary feature storage
+[m[0m0:00:32 DEB [download] - ✓ 127M storage on / (/dev/root) requested for write phase disk, 90G available
+[m[0m0:00:32 DEB [download] -  - 85M used for temporary feature storage
+[m[0m0:00:32 DEB [download] -  - 42M used for archive output
+[m[0m0:00:32 DEB [download] - ✓ 307M JVM heap requested for read phase, 5.3G available
+[m[0m0:00:32 DEB [download] -  - 300M used for sparsearray node location in-memory index
+[m[0m0:00:32 DEB [download] -  - 7.6M used for temporary profile storage
+[m[0m0:00:32 DEB [download] - ✓ 29M storage on / (/dev/root) requested for read phase, 90G available
+[m[0m0:00:32 DEB [download] -  - 25M used for sparsearray node location cache
+[m[0m0:00:32 DEB [download] -  - 3.9M used for multipolygon way geometries
+[m[0m0:00:32 DEB [download] - ✓ 29M temporary files and 11G of free memory for OS to cache them
+[m[0m0:00:32 DEB [download] - argument: archive_name=OpenMapTiles ('name' attribute for tileset metadata)
+[m[0m0:00:32 DEB [download] - argument: archive_description=A tileset showcasing all layers in OpenMapTiles. https://openmaptiles.org ('description' attribute for tileset metadata)
+[m[0m0:00:32 DEB [download] - argument: archive_attribution=<a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a> ('attribution' attribute for tileset metadata)
+[m[0m0:00:32 DEB [download] - argument: archive_version=3.16.0 ('version' attribute for tileset metadata)
+[m[0m0:00:32 DEB [download] - argument: archive_type=baselayer ('type' attribute for tileset metadata)
+[m[0m0:00:32 INF [download] - Using merge sort feature map, chunk size=1789mb max workers=4
+[m[0m0:00:32 INF [lake_centerlines] - 
+[m[0m0:00:32 INF [lake_centerlines] - Starting...
+[m[0m0:00:35 INF [lake_centerlines] -  read: [32m[    7 100%   13/s ][0m write: [    0    0/s ] 0    
+    cpus: [34m1.2[0m gc:  2% heap: 32M/5.3G direct: 344k postGC: [34m98M[0m
+    ->     (0/3) -> read( -%) ->    (0/1k) -> process( -%  -%  -%  -%) ->   (0/55k) -> write( -%)
+[m[0m0:00:35 INF [lake_centerlines] - Finished in 3s cpu:4s avg:1.6
+[m[0m0:00:35 INF [lake_centerlines] -   read     1x(15% 0.4s done:2s)
+[m[0m0:00:35 INF [lake_centerlines] -   process  4x(0% 0s done:2s)
+[m[0m0:00:35 INF [lake_centerlines] -   write    1x(0% 0s done:2s)
+[m[0m0:00:35 INF [water_polygons] - 
+[m[0m0:00:35 INF [water_polygons] - Starting...
+[m[0m0:00:44 INF [water_polygons] -  read: [32m[    5 100%   <1/s ][0m write: [ 1.4k  282/s ] 313k 
+    cpus: [34m1.9[0m gc:  1% heap: 106M/5.3G direct: 66M postGC: [34m176M[0m
+    ->     (0/3) -> read( -%) ->    (0/1k) -> process( -%  -%  -%  -%) ->   (0/55k) -> write( -%)
+[m[0m0:00:44 INF [water_polygons] - Finished in 10s cpu:15s avg:1.5
+[m[0m0:00:44 INF [water_polygons] -   read     1x(49% 5s done:5s)
+[m[0m0:00:44 INF [water_polygons] -   process  4x(4% 0.4s wait:5s done:5s)
+[m[0m0:00:44 INF [water_polygons] -   write    1x(0% 0s wait:5s done:5s)
+[m[0m0:00:44 INF [natural_earth] - 
+[m[0m0:00:44 INF [natural_earth] - Starting...
+[m[0m0:00:44 INF [natural_earth] - unzipping /tmp/pl/data/sources/natural_earth_vector.sqlite.zip to data/tmp/%2Fpackages%2Fnatural_earth_vector.sqlite
+[m[0m0:00:49 INF [natural_earth] - unzipping /tmp/pl/data/sources/natural_earth_vector.sqlite.zip to data/tmp/%2Fpackages%2Fnatural_earth_vector.sqlite
+[m[0m0:00:58 INF [natural_earth] -  read: [32m[ 349k 100%  37k/s ][0m write: [ 1.5k    1/s ] 346k 
+    cpus: [34m1.5[0m gc:  1% heap: 68M/5.3G direct: 66M postGC: [34m114M[0m
+    ->     (0/3) -> read( -%) ->    (0/1k) -> process( -%  -%  -%  -%) ->   (0/55k) -> write( -%)
+[m[0m0:00:58 INF [natural_earth] - Finished in 14s cpu:19s avg:1.4
+[m[0m0:00:58 INF [natural_earth] -   read     1x(66% 9s done:4s)
+[m[0m0:00:58 INF [natural_earth] -   process  4x(4% 0.6s wait:9s done:4s)
+[m[0m0:00:58 INF [natural_earth] -   write    1x(0% 0s wait:9s done:4s)
+[m[0m0:00:58 INF [osm_pass1] - 
+[m[0m0:00:58 INF [osm_pass1] - Starting...
+[m[0m0:01:00 INF [osm_pass1:process] - Finished nodes: 3,656,130 (2.8M/s) in 1s cpu:4s avg:3.1
+[m[0m0:01:00 INF [osm_pass1:process] - Finished ways: 640,217 (1.4M/s) in 0.4s cpu:2s avg:3.9
+[m[0m0:01:00 INF [osm_pass1:process] - Finished relations: 2,999 (31k/s) in 0.1s cpu:0.3s avg:3.2
+[m[0m0:01:00 INF [osm_pass1] -  nodes: [32m[ 3.6M 1.9M/s ][0m 568M  ways: [32m[ 640k 344k/s ][0m rels: [32m[ 2.9k 1.6k/s ][0m blocks: [  540  290/s ]
+    cpus: [34m3.3[0m gc:  8% heap: 1.2G/5.3G direct: 66M postGC: [34m807M[0m hppc:   1M
+    read( -%) ->    (0/13) -> parse( -%  -%  -%  -%) ->    (0/10) -> process( -%)
+[m[0m0:01:00 DEB [osm_pass1] - Processed 540 blocks:
+[m[0m0:01:00 DEB [osm_pass1] -   nodes: 3,656,130 (2.8M/s) in 1s cpu:4s avg:3.1
+[m[0m0:01:00 DEB [osm_pass1] -   ways: 640,217 (1.4M/s) in 0.4s cpu:2s avg:3.9
+[m[0m0:01:00 DEB [osm_pass1] -   relations: 2,999 (31k/s) in 0.1s cpu:0.3s avg:3.2
+[m[0m0:01:00 INF [osm_pass1] - Finished in 2s cpu:6s avg:3.3
+[m[0m0:01:00 INF [osm_pass1] -   read     1x(1% 0s wait:2s)
+[m[0m0:01:00 INF [osm_pass1] -   parse    4x(31% 0.6s)
+[m[0m0:01:00 INF [osm_pass1] -   process  1x(56% 1s)
+[m[0m0:01:00 INF [osm_pass2] - 
+[m[0m0:01:00 INF [osm_pass2] - Starting...
+[m[0m0:01:02 DEB [osm_pass2:process] - Sorting long long multimap...
+[m[0m0:01:02 INF [osm_pass2:process] - Finished nodes: 3,656,130 (2.3M/s) in 2s cpu:6s avg:3.9
+[m[0m0:01:02 DEB [osm_pass2:process] - Sorted long long multimap 0s cpu:0.1s avg:3.4
+[m[0m0:01:02 DEB [osm_pass2:process] - Sorting long long multimap...
+[m[0m0:01:02 DEB [osm_pass2:process] - Sorted long long multimap 0s cpu:0s avg:3.7
+[m[0m0:01:09 INF [osm_pass2:process] - Finished ways: 640,217 (92k/s) in 7s cpu:27s avg:3.9
+[m[0m0:01:09 INF [osm_pass2:process] - Finished relations: 2,999 (5.1k/s) in 0.6s cpu:2s avg:3.9
+[m[0m0:01:09 INF [osm_pass2] -  nodes: [32m[ 3.6M 100% 391k/s ][0m 568M  ways: [32m[ 640k 100%  68k/s ][0m rels: [32m[ 2.9k 100%  320/s ][0m features: [ 1.7M 187k/s ] 105M  blocks: [  540 100%   57/s ]
+    cpus: [34m3.9[0m gc:  2% heap: 966M/5.3G direct: 66M postGC: [34m818M[0m relInfo: 933k mpGeoms: 2.4M 
+    read( -%) ->    (0/15) -> process( -%  -%  -%  -%) ->   (0/55k) -> write( -%)
+[m[0m0:01:09 DEB [osm_pass2] - Processed 540 blocks:
+[m[0m0:01:09 DEB [osm_pass2] -   nodes: 3,656,130 (2.3M/s) in 2s cpu:6s avg:3.9
+[m[0m0:01:09 DEB [osm_pass2] -   ways: 640,217 (92k/s) in 7s cpu:27s avg:3.9
+[m[0m0:01:09 DEB [osm_pass2] -   relations: 2,999 (5.1k/s) in 0.6s cpu:2s avg:3.9
+[m[0m0:01:09 INF [osm_pass2] - Finished in 9s cpu:36s avg:3.9
+[m[0m0:01:09 INF [osm_pass2] -   read     1x(0% 0s wait:8s done:2s)
+[m[0m0:01:09 INF [osm_pass2] -   process  4x(60% 6s)
+[m[0m0:01:09 INF [osm_pass2] -   write    1x(5% 0.4s wait:9s)
+[m[0m0:01:09 INF [ne_lakes] - 
+[m[0m0:01:09 INF [ne_lakes] - Starting...
+[m[0m0:01:09 INF [ne_lakes] - Finished in 0s cpu:0s avg:0
+[m[0m0:01:09 INF [boundaries] - 
+[m[0m0:01:09 INF [boundaries] - Starting...
+[m[0m0:01:09 INF [boundaries] - Creating polygons for 2 boundaries
+[m[33m0:01:09 WAR [boundaries] - Unable to form closed polygon for OSM relation 192307 (likely missing edges)
+[m[33m0:01:09 WAR [boundaries] - Unable to form closed polygon for OSM relation 174737 (likely missing edges)
+[m[0m0:01:09 INF [boundaries] - Finished creating 0 country polygons
+[m[0m0:01:09 INF [boundaries] - Finished in 0s cpu:0.1s avg:3.1
+[m[0m0:01:09 INF [agg_stop] - 
+[m[0m0:01:09 INF [agg_stop] - Starting...
+[m[0m0:01:09 INF [agg_stop] - Processing 0 agg_stop sets
+[m[0m0:01:09 INF [agg_stop] - Finished in 0s cpu:0s avg:0
+[m[0m0:01:09 INF [agg_stop] - Deleting node.db to make room for output file
+[m[0m0:01:09 INF [sort] - 
+[m[0m0:01:09 INF [sort] - Starting...
+[m[0m0:01:09 INF [sort] - Grouped 8 chunks into 1
+[m[0m0:01:11 INF [sort] -  chunks: [   1 /   1 100% ] 105M 
+    cpus: [34m3.6[0m gc:  1% heap: 309M/5.3G direct: 66M postGC: [34m283M[0m
+    ->     (0/3) -> worker( -%)
+[m[0m0:01:11 INF [sort] - Finished in 1s cpu:4s avg:3.6
+[m[0m0:01:11 INF [sort] -   worker  1x(33% 0.4s)
+[m[0m0:01:11 INF [sort] - read:0s write:0s sort:0s
+[m[0m0:01:11 INF [archive] - 
+[m[0m0:01:11 INF [archive] - Starting...
+[m[0m0:01:12 INF [archive:write] - Starting z0
+[m[0m0:01:12 INF [archive:write] - Finished z0 in 0s cpu:0s avg:0, now starting z1
+[m[0m0:01:12 INF [archive:write] - Finished z1 in 0s cpu:0s avg:1.9, now starting z2
+[m[0m0:01:12 INF [archive:write] - Finished z2 in 0s cpu:0s avg:0, now starting z3
+[m[0m0:01:12 INF [archive:write] - Finished z3 in 0s cpu:0s avg:0, now starting z4
+[m[0m0:01:12 INF [archive:write] - Finished z4 in 0s cpu:0s avg:0, now starting z5
+[m[0m0:01:12 INF [archive:write] - Finished z5 in 0s cpu:0s avg:0, now starting z6
+[m[0m0:01:12 INF [archive:write] - Finished z6 in 0.3s cpu:1s avg:3.9, now starting z7
+[m[0m0:01:12 INF [archive:write] - Finished z7 in 0s cpu:0s avg:0, now starting z8
+[m[0m0:01:12 INF [archive:write] - Finished z8 in 0s cpu:0.1s avg:4.1, now starting z9
+[m[0m0:01:13 INF [archive:write] - Finished z9 in 0.1s cpu:0.5s avg:3.9, now starting z10
+[m[0m0:01:13 INF [archive:write] - Finished z10 in 0.3s cpu:1s avg:4, now starting z11
+[m[0m0:01:13 INF [archive:write] - Finished z11 in 0.1s cpu:0.4s avg:3.9, now starting z12
+[m[0m0:01:14 INF [archive:write] - Finished z12 in 1s cpu:4s avg:4, now starting z13
+[m[0m0:01:22 INF [archive] -  features: [32m[ 608k  35%  60k/s ][0m 105M  tiles: [  756   75/s ] 5.5M 
+    cpus: [34m3.9[0m gc:  5% heap: 568M/5.3G direct: 67M postGC: [34m544M[0m
+    read( -%) -> (113/273) -> encode(57% 52% 56% 62%) -> (123/270) -> write( 0%)
+    last tile: 13/4715/3147 (z13 84%) https://onthegomap.github.io/planetiler-demo/#13.5/38.42777/27.22412
+[m[0m0:01:29 INF [archive:write] - Finished z13 in 15s cpu:57s avg:3.9, now starting z14
+[m[0m0:01:29 INF [archive:write] - Finished z14 in 0.8s cpu:3s avg:3.8
+[m[0m0:01:29 INF [archive:write] - Writing metadata and leaf directories...
+[m[0m0:01:29 INF [archive:write] - Writing header...
+[m[0m0:01:29 INF [archive:write] - # addressed tiles: 4539
+[m[0m0:01:29 INF [archive:write] - # of tile entries: 4297
+[m[0m0:01:29 INF [archive:write] - # of tile contents: 4159
+[m[0m0:01:29 INF [archive:write] - Root directory: 9.2kB
+[m[0m0:01:29 INF [archive:write] - # leaves: 0
+[m[0m0:01:29 INF [archive:write] - Total dir bytes: 9.2kB
+[m[0m0:01:29 INF [archive:write] - Average bytes per addressed tile: 2.044943820224719
+[m[0m0:01:29 INF [archive] -  features: [32m[ 1.7M 100% 147k/s ][0m 105M  tiles: [ 4.5k  485/s ] 22M  
+    cpus: [34m3.9[0m gc:  5% heap: 1.2G/5.3G direct: 66M postGC: [34m513M[0m
+    read( -%) ->   (0/273) -> encode( -%  -%  -%  -%) ->   (0/270) -> write( -%)
+    last tile: 14/9398/6269 (z14 84%) https://onthegomap.github.io/planetiler-demo/#14.5/38.86537/26.51001
+[m[0m0:01:29 DEB [archive] - Tile stats:
+[m[0m0:01:29 DEB [archive] - Biggest tiles (gzipped)
+1. 14/9427/6295 (210k) https://onthegomap.github.io/planetiler-demo/#14.5/38.41917/27.14722 (building:196k)
+2. 14/9426/6296 (168k) https://onthegomap.github.io/planetiler-demo/#14.5/38.40195/27.12524 (building:160k)
+3. 14/9426/6297 (160k) https://onthegomap.github.io/planetiler-demo/#14.5/38.38473/27.12524 (building:185k)
+4. 14/9428/6295 (153k) https://onthegomap.github.io/planetiler-demo/#14.5/38.41917/27.16919 (building:184k)
+5. 14/9429/6294 (152k) https://onthegomap.github.io/planetiler-demo/#14.5/38.43638/27.19116 (building:152k)
+6. 14/9428/6292 (136k) https://onthegomap.github.io/planetiler-demo/#14.5/38.47079/27.16919 (building:126k)
+7. 14/9427/6296 (135k) https://onthegomap.github.io/planetiler-demo/#14.5/38.40195/27.14722 (building:139k)
+8. 14/9426/6295 (135k) https://onthegomap.github.io/planetiler-demo/#14.5/38.41917/27.12524 (poi:125k)
+9. 14/9425/6292 (134k) https://onthegomap.github.io/planetiler-demo/#14.5/38.47079/27.10327 (building:85k)
+10. 14/9427/6294 (127k) https://onthegomap.github.io/planetiler-demo/#14.5/38.43638/27.14722 (poi:143k)
+[m[0m0:01:29 INF [archive] - Other tiles with large layers
+12/2357/1573 (103k) https://onthegomap.github.io/planetiler-demo/#12.5/38.44498/27.20215 (transportation:103k)
+[m[0m0:01:29 DEB [archive] - Max tile sizes
+                      z0    z1    z2    z3    z4    z5    z6    z7    z8    z9   z10   z11   z12   z13   z14   all
+              water 7.7k  3.3k  6.4k  3.3k  2.3k  7.8k   11k   16k  6.8k  7.2k  6.5k    8k  5.3k  3.9k  4.9k   16k
+           boundary    0    98   110   133   289   512   769   944  1.2k  7.8k  3.7k  7.9k  5.6k  2.9k    2k  7.9k
+              place    0     0   261   261  1.3k  1.3k  1.9k  2.2k  5.1k   14k   25k   18k   12k   14k   10k   25k
+               park    0     0     0     0    51   742  1.1k  1.2k  1.9k  1.7k    1k   806   723   499   508  1.9k
+     transportation    0     0     0     0   393  1.3k  2.2k  5.5k  8.7k   26k   21k   22k [33m 103k[0m   51k   22k [33m 103k[0m
+            landuse    0     0     0     0     0   128   743  1.8k  5.3k   11k  9.8k  7.7k    7k  4.3k  4.3k   11k
+transportation_name    0     0     0     0     0     0   923   903  2.3k  3.2k  7.2k  4.3k  2.6k  2.5k   38k   38k
+          landcover    0     0     0     0     0     0     0  7.1k   17k   16k  9.8k  9.2k  7.2k  7.6k   23k   23k
+      mountain_peak    0     0     0     0     0     0     0  2.2k  3.6k  4.3k    4k  3.8k  2.3k  2.9k  1.8k  4.3k
+    aerodrome_label    0     0     0     0     0     0     0     0  1.4k  1.4k  1.8k  1.7k  1.7k  1.4k  1.4k  1.8k
+         water_name    0     0     0     0     0     0     0     0     0   880  1.3k  1.3k  1.1k   984  1.1k  1.3k
+           waterway    0     0     0     0     0     0     0     0     0   874   758   638  1.4k  3.6k  2.5k  3.6k
+            aeroway    0     0     0     0     0     0     0     0     0     0  1.3k  2.4k  2.8k  3.2k  3.8k  3.8k
+                poi    0     0     0     0     0     0     0     0     0     0     0     0  2.5k  1.2k [33m 143k[0m [33m 143k[0m
+           building    0     0     0     0     0     0     0     0     0     0     0     0     0   52k [33m 196k[0m [33m 196k[0m
+        housenumber    0     0     0     0     0     0     0     0     0     0     0     0     0     0  6.7k  6.7k
+          full tile 7.7k  3.4k  6.7k  3.7k  4.4k   11k   19k   39k   52k   95k   87k   68k  134k  129k  365k  365k
+            gzipped   6k  2.9k  5.1k    3k  3.5k  8.8k   13k   28k   39k   70k   62k   50k   92k   95k  210k  210k
+[m[0m0:01:29 DEB [archive] -    Max tile: 365k (gzipped: 210k)
+[m[0m0:01:29 DEB [archive] -    Avg tile: 43k (gzipped: 30k) using weighted average based on OSM traffic
+[m[0m0:01:29 DEB [archive] -     # tiles: 4,539
+[m[0m0:01:29 DEB [archive] -  # features: 1,755,242
+[m[0m0:01:29 INF [archive] - Finished in 19s cpu:1m12s gc:1s avg:3.8
+[m[0m0:01:29 INF [archive] -   read    1x(1% 0.1s done:18s)
+[m[0m0:01:29 INF [archive] -   encode  4x(61% 12s done:1s)
+[m[0m0:01:29 INF [archive] -   write   1x(0% 0.1s wait:18s done:1s)
+[m[0m0:01:29 INF [archive] - Finished in 1m30s cpu:2m50s gc:2s avg:1.9
+[m[0m0:01:29 INF [archive] - FINISHED!
+[m[0m0:01:29 INF [archive] - 
+[m[0m0:01:29 INF [archive] - ----------------------------------------
+[m[0m0:01:29 INF [archive] - data errors:
+[m[0m0:01:29 INF [archive] - 	render_snap_fix_input	2,849
+[m[0m0:01:29 INF [archive] - 	osm_multipolygon_missing_way	246
+[m[0m0:01:29 INF [archive] - 	feature_polygon_osm_invalid_multipolygon_empty_after_fix	8
+[m[0m0:01:29 INF [archive] - 	feature_point_on_surface_osm_invalid_multipolygon_empty_after_fix	4
+[m[0m0:01:29 INF [archive] - 	merge_snap_fix_input	3
+[m[0m0:01:29 INF [archive] - 	omt_water_osm_invalid_multipolygon_empty_after_fix	2
+[m[0m0:01:29 INF [archive] - 	omt_place_island_poly_osm_invalid_multipolygon_empty_after_fix	1
+[m[0m0:01:29 INF [archive] - ----------------------------------------
+[m[0m0:01:29 INF [archive] - 	overall          1m30s cpu:2m50s gc:2s avg:1.9
+[m[0m0:01:29 INF [archive] - 	download         31s cpu:11s avg:0.4
+[m[0m0:01:29 INF [archive] - 	lake_centerlines 3s cpu:4s avg:1.6
+[m[0m0:01:29 INF [archive] - 	  read     1x(15% 0.4s done:2s)
+[m[0m0:01:29 INF [archive] - 	  process  4x(0% 0s done:2s)
+[m[0m0:01:29 INF [archive] - 	  write    1x(0% 0s done:2s)
+[m[0m0:01:29 INF [archive] - 	water_polygons   10s cpu:15s avg:1.5
+[m[0m0:01:29 INF [archive] - 	  read     1x(49% 5s done:5s)
+[m[0m0:01:29 INF [archive] - 	  process  4x(4% 0.4s wait:5s done:5s)
+[m[0m0:01:29 INF [archive] - 	  write    1x(0% 0s wait:5s done:5s)
+[m[0m0:01:29 INF [archive] - 	natural_earth    14s cpu:19s avg:1.4
+[m[0m0:01:29 INF [archive] - 	  read     1x(66% 9s done:4s)
+[m[0m0:01:29 INF [archive] - 	  process  4x(4% 0.6s wait:9s done:4s)
+[m[0m0:01:29 INF [archive] - 	  write    1x(0% 0s wait:9s done:4s)
+[m[0m0:01:29 INF [archive] - 	osm_pass1        2s cpu:6s avg:3.3
+[m[0m0:01:29 INF [archive] - 	  read     1x(1% 0s wait:2s)
+[m[0m0:01:29 INF [archive] - 	  parse    4x(31% 0.6s)
+[m[0m0:01:29 INF [archive] - 	  process  1x(56% 1s)
+[m[0m0:01:29 INF [archive] - 	osm_pass2        9s cpu:36s avg:3.9
+[m[0m0:01:29 INF [archive] - 	  read     1x(0% 0s wait:8s done:2s)
+[m[0m0:01:29 INF [archive] - 	  process  4x(60% 6s)
+[m[0m0:01:29 INF [archive] - 	  write    1x(5% 0.4s wait:9s)
+[m[0m0:01:29 INF [archive] - 	ne_lakes         0s cpu:0s avg:0
+[m[0m0:01:29 INF [archive] - 	boundaries       0s cpu:0.1s avg:3.1
+[m[0m0:01:29 INF [archive] - 	agg_stop         0s cpu:0s avg:0
+[m[0m0:01:29 INF [archive] - 	sort             1s cpu:4s avg:3.6
+[m[0m0:01:29 INF [archive] - 	  worker  1x(33% 0.4s)
+[m[0m0:01:29 INF [archive] - 	archive          19s cpu:1m12s gc:1s avg:3.8
+[m[0m0:01:29 INF [archive] - 	  read    1x(1% 0.1s done:18s)
+[m[0m0:01:29 INF [archive] - 	  encode  4x(61% 12s done:1s)
+[m[0m0:01:29 INF [archive] - 	  write   1x(0% 0.1s wait:18s done:1s)
+[m[0m0:01:29 INF [archive] - ----------------------------------------
+[m[0m0:01:29 INF [archive] - 	archive	22MB
+[m[0m0:01:29 INF [archive] - 	features	105MB
+[m[0m0:01:29 INF [archive] - Acknowledgments
+Generated vector tiles are produced work of OpenStreetMap data.
+Such tiles are reusable under CC-BY license granted by OpenMapTiles team:
+- https://github.com/openmaptiles/openmaptiles/#license
+Maps made with these vector tiles must display a visible credit:
+- © OpenMapTiles © OpenStreetMap contributors
+Thanks to all free, open source software developers and Open Data Contributors!
+
+[mlight style: 55 layers
+dark style: 47 layers
+fonts Noto Sans Italic, Noto Sans Regular, Noto Sans Bold | sprites ofm_f384_ofm
+total 22008
+drwxr-xr-x 4 runner runner     4096 Dec  1 00:29 .
+drwxr-xr-x 3 runner runner     4096 Dec  1 00:17 ..
+drwxr-xr-x 5 runner runner     4096 Dec  1 00:29 fonts
+-rw-r--r-- 1 runner runner 22464016 Dec  1 00:29 izmir.pmtiles
+drwxr-xr-x 2 runner runner     4096 Dec  1 00:29 sprites
+-rw-r--r-- 1 runner runner    20855 Dec  1 00:29 style-dark.json
+-rw-r--r-- 1 runner runner    25097 Dec  1 00:29 style-light.json
