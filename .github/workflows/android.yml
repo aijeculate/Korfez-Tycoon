@@ -1,0 +1,82 @@
+# Builds Körfez Tycoon as an Android app and puts the APK on the "android" release page:
+# https://github.com/<owner>/<repo>/releases/tag/android
+# Runs when the game changes, or by hand from the Actions tab ("Run workflow").
+name: Build the Android app
+on:
+  push:
+    branches: [main]
+    paths: ["index.html", "js/**", "data/**", "icons/**", "app/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Which month
+        id: month
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Offline map from last time
+        id: mapcache
+        uses: actions/cache@v4
+        with:
+          path: build/mappack
+          key: mappack-v1-${{ steps.month.outputs.m }}
+      - name: Make the offline map (OpenStreetMap, OpenMapTiles format, once a month)
+        if: steps.mapcache.outputs.cache-hit != 'true'
+        run: |
+          set -eo pipefail
+          mkdir -p build/mappack /tmp/pl logs
+          (
+            sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+            cd /tmp/pl
+            curl -fsSL --retry 5 --retry-delay 20 -o turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+            osmium extract -b 26.45,37.90,27.85,38.92 turkey.osm.pbf -o izmir.osm.pbf --overwrite
+            curl -fsSL --retry 5 -o planetiler.jar https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar
+            java -Xmx5g -jar planetiler.jar --osm-path=izmir.osm.pbf --output="$GITHUB_WORKSPACE/build/mappack/izmir.pmtiles" \
+              --download --force --maxzoom=14 --bounds=26.5,37.94,27.8,38.88
+            cd "$GITHUB_WORKSPACE/app" && node map-pack.mjs ../build/mappack
+            ls -la "$GITHUB_WORKSPACE/build/mappack"
+          ) 2>&1 | tee logs/map.log
+      - name: Build the app
+        run: |
+          set -eo pipefail
+          mkdir -p logs
+          (cd app && bash build-android.sh "${{ github.run_number }}") 2>&1 | tee logs/build.log
+      - name: Put it on the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Körfez Tycoon for Android, build ${{ github.run_number }} ($(date -u +%Y-%m-%d)). Download korfez-tycoon.apk on your phone and open it to install; Android will ask you to allow installs from your browser or files app the first time. Updates install over the old version and keep your game."
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Körfez Tycoon for Android" --notes "$notes"
+          gh release upload android korfez-tycoon.apk --clobber
+          gh release edit android --notes "$notes"
+      - name: Keep a copy of the app's files for testing
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp -r app/www /tmp/www && cd /tmp/www && git init -q -b app-www && git add -A && git commit -qm "App files, build ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" app-www
+      - name: Keep the log if something went wrong
+        if: failure()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p /tmp/l && cp -r logs/. /tmp/l/ 2>/dev/null || true
+          git fetch origin ci-logs 2>/dev/null && git checkout ci-logs || git checkout --orphan ci-logs
+          git rm -rq --cached . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r /tmp/l/. . 2>/dev/null || echo "no log" > build.log
+          git add -A && git commit -qm "Android build ${{ github.run_number }} failed: logs" && git push -f origin ci-logs

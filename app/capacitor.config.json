@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.aijeculate.korfeztycoon",
+  "appName": "Körfez Tycoon",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#1d2733",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -4,6 +4,7 @@ import { World, MODES, STOPS, CFG, INDUSTRY, BOOK, AIRPORT, CITIES, PLANE, ADS, 
 import { TEXT } from "./i18n.js";
 import { loadTerrain, DEM_TILES } from "./terrain.js";
 import { initPad } from "./pad.js";
+import { NATIVE, APP, makeStore, offlineStyles, onBack, onPause, exitApp } from "./native.js";
 
 const STYLES = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
 const THEME = {
@@ -23,7 +24,9 @@ const ICON = {
 };
 const $ = (id) => document.getElementById(id);
 const EV_COL = { match: "#6d3a99", fair: "#6d3a99", concert: "#6d3a99", storm: "#3f5468" };
-const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
+const store = await makeStore();   // a file inside the app, or the browser's storage on the web
+const OFFLINE = await offlineStyles();   // the app carries its own map of İzmir
+const styleFor = (th) => OFFLINE?.[th] || STYLES[th];
 
 let lang = store.get("izh-lang") || "tr";
 let theme = store.get("izh-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -247,7 +250,7 @@ function drawIndustry(type) {
 function initMap() {
   if (!window.maplibregl) { $("map").textContent = "MapLibre could not load."; return; }
   const b = data.bbox;
-  map = new maplibregl.Map({ container: "map", style: STYLES[theme], center: [27.135, 38.425], zoom: 13, minZoom: 9, maxZoom: 17,
+  map = new maplibregl.Map({ container: "map", style: styleFor(theme), center: [27.135, 38.425], zoom: 13, minZoom: 9, maxZoom: 17,
     maxBounds: [[b[0] - 0.3, b[1] - 0.2], [b[2] + 0.3, b[3] + 0.2]],
     attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 0,
     doubleClickZoom: false });   // quick taps place stops one after another; they must never zoom
@@ -1163,7 +1166,7 @@ $("b-look").onclick = () => {
 };
 $("b-theme").onclick = () => {
   theme = theme === "light" ? "dark" : "light"; store.set("izh-theme", theme); applyTheme(); applyTexts();
-  if (map) { mapReady = false; map.setStyle(fallback ? fallbackStyle() : STYLES[theme], { diff: false }); }
+  if (map) { mapReady = false; map.setStyle(fallback ? fallbackStyle() : styleFor(theme), { diff: false }); }
 };
 addEventListener("keydown", (e) => {
   if (!started || $("s-menu").classList.contains("show")) return;
@@ -1180,12 +1183,22 @@ function padBack() {
   if (sel || tool) { sel = null; tool = null; openRoute = null; renderTools(true); return redraw(); }
   closeSheet();
 }
+// Android back button: close what's open; with nothing open, the menu (which pauses). A controller's B can also
+// arrive as a back press, so one that comes right after B was handled is ignored.
+onBack(() => {
+  if (performance.now() - (window.__padB || 0) < 350) return;
+  if (!started) return;
+  if ($("s-menu").classList.contains("show") || !$("finder").hidden || draft.length || roadA || sel || tool || !$("sheet").hidden) return padBack();
+  $("b-menu").click();
+});
+onPause(() => { if (started) save(); store.flush?.(); });
+if (APP) { const b = $("b-exit"); b.hidden = false; b.onclick = () => { save(); store.flush?.(); setTimeout(exitApp, 150); }; }
 function setupPad() {
   if (pad || !("getGamepads" in navigator)) return;
   pad = initPad({
     map, t, toast: (m) => toast(m), unlock: unlockAudio,
     tapMap: ([x, y]) => onMapClick({ point: { x, y }, lngLat: map.unproject([x, y]) }),
-    back: padBack,
+    back: () => { window.__padB = performance.now(); padBack(); },
     menu: () => { if (!started) return; $("s-menu").classList.contains("show") ? $("b-menu-x").click() : $("b-menu").click(); },
     pause: () => started && $("b-play").click(), speed: () => started && $("b-speed").click(), mode: () => started && $("b-mode").click(),
     cycleTool: (d) => { if (!started || document.querySelector(".screen.show")) return; const b = [...document.querySelectorAll("#toolset [data-tool]")], i = b.findIndex((x) => x.classList.contains("on")); b[((i < 0 ? (d > 0 ? -1 : 0) : i) + d + b.length) % b.length]?.click(); },
@@ -1258,7 +1271,7 @@ const standalone = () => matchMedia("(display-mode: standalone)").matches || nav
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let installEvt = null;
 function refreshInstall() {
-  const can = !standalone() && (installEvt || isIOS);
+  const can = !APP && !standalone() && (installEvt || isIOS);
   document.querySelectorAll(".b-install").forEach((b) => { b.hidden = !can; b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${t("install")}`; });
 }
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; refreshInstall(); });
@@ -1267,7 +1280,7 @@ document.querySelectorAll(".b-install").forEach((b) => (b.onclick = async () => 
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; refreshInstall(); return; }
   document.querySelectorAll(".ios-tip").forEach((p) => { p.hidden = false; p.textContent = t("iosTip"); });   // iPhone and iPad: Safari has no install prompt
 }));
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+if (!APP && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
   // a newer version just took over: reload once, but only while the title screen is up so no play is lost
   const hadSW = !!navigator.serviceWorker.controller;

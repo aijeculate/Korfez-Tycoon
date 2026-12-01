@@ -1,0 +1,22 @@
+{
+  "name": "korfez-tycoon-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Körfez Tycoon packaged as an Android app. Built by .github/workflows/android.yml.",
+  "type": "module",
+  "scripts": {
+    "www": "node build-www.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/filesystem": "^7.0.0",
+    "maplibre-gl": "4.7.1",
+    "pmtiles": "3.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^7.0.0"
+  }
+}
