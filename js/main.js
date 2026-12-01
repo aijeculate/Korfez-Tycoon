@@ -249,14 +249,15 @@ function initMap() {
   const b = data.bbox;
   map = new maplibregl.Map({ container: "map", style: STYLES[theme], center: [27.135, 38.425], zoom: 13, minZoom: 9, maxZoom: 17,
     maxBounds: [[b[0] - 0.3, b[1] - 0.2], [b[2] + 0.3, b[3] + 0.2]],
-    attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 0 });
+    attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 0,
+    doubleClickZoom: false });   // quick taps place stops one after another; they must never zoom
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation?.();
   // map credits live in a small "i" in the corner (see #credits), not in a strip that moves with the panel
   map.on("mousedown", () => openCredits(false)); map.on("touchstart", () => openCredits(false));
   const toFallback = () => { if (mapReady || fallback) return; fallback = true; map.setStyle(fallbackStyle()); toast(t("tFallback")); };
   map.on("error", toFallback);
   setTimeout(toFallback, 7000);
-  map.on("style.load", async () => { await fontsReady; mapReady = true; addLayers(); });
+  map.on("style.load", async () => { await fontsReady; mapReady = true; addLayers(); if (w) refreshGoal(); });
   map.on("dragstart", () => { const sh = $("sheet"); if (!sh.hidden && sh.offsetHeight > 200) setPeek(true); });   // moving the map tucks a tall panel away
   map.on("styleimagemissing", (e) => { if (e.id.startsWith("L~")) { const [, kind, text] = e.id.split("~"); addImg(e.id, drawLabel(kind, text)); } });
   map.on("click", onMapClick);
@@ -272,7 +273,7 @@ const byZoom = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
 
 function addLayers() {
   const c = THEME[theme], round = { "line-cap": "round", "line-join": "round" };
-  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse", "evs", "grow", "indlinks"]) map.addSource(id, { type: "geojson", data: emptyFC() });
+  for (const id of ["net", "built", "roofs", "roofpts", "dtint", "catch", "routes", "selroute", "draft", "draftpts", "piers", "apsite", "ind", "stops", "veh", "dist", "desire", "dpts", "wish", "planes", "pulse", "goal", "evs", "grow", "indlinks"]) map.addSource(id, { type: "geojson", data: emptyFC() });
   map.addSource("dem", { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 13,
     attribution: "Yükseklik: Terrain Tiles (Mapzen, AWS)" });
   map.addLayer({ id: "relief", type: "hillshade", source: "dem", layout: { visibility: "none" }, paint: {
@@ -337,6 +338,8 @@ function addLayers() {
   label("lbl-rail", "stops", ["match", ["get", "kind"], ["road", "truck"], false, true], 10.5, 24, ["-", 0, ["get", "n"]], 11);
   map.addLayer({ id: "wish", type: "symbol", source: "wish", layout: { visibility: "none", "icon-image": "W~metro", "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-size": byZoom(10, 0.8, 14, 1.1) } });
   map.addLayer({ id: "lbl-want", type: "symbol", source: "dpts", layout: { visibility: "none", "icon-image": ["concat", "L~", ["get", "lk"], "~", ["get", "label"]], "icon-anchor": "top", "icon-offset": [0, 10], "icon-padding": 2 } });
+  map.addLayer({ id: "goal-line", type: "line", source: "goal", filter: ["==", ["geometry-type"], "LineString"], layout: round, paint: { "line-color": WANT, "line-width": 2.5, "line-dasharray": [1.5, 1.5], "line-opacity": 0.85 } });
+  map.addLayer({ id: "goal-ring", type: "circle", source: "goal", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 16, "circle-color": "rgba(194,65,12,0.12)", "circle-stroke-color": WANT, "circle-stroke-width": 3 } });
   map.addLayer({ id: "pulse", type: "circle", source: "pulse", paint: { "circle-radius": ["get", "r"], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2.5, "circle-stroke-opacity": ["get", "o"] } });
   map.addLayer({ id: "veh", type: "circle", source: "veh", paint: {
     "circle-radius": byZoom(10, ["*", ["get", "r"], 0.6], 15, ["*", ["get", "r"], 1.3]), "circle-color": ["get", "color"], "circle-stroke-color": c.paper, "circle-stroke-width": 1.4 } });
@@ -688,7 +691,7 @@ function setTool(next) {
 }
 function redraw() {
   document.querySelectorAll("#toolset button").forEach((b) => b.classList.toggle("on", b.dataset.tool === tool));
-  applyLayers(); refreshRoutes(); refreshStops(); refreshDraft(); renderSheet();
+  applyLayers(); refreshRoutes(); refreshStops(); refreshDraft(); renderSheet(); if (goal && !goalAlive()) refreshGoal();
 }
 function changed(stopsChanged) { // something was built or removed
   w.step(0.001); if (stopsChanged) { refreshCatch(); refreshXfer(); refreshBlocks(); }
@@ -922,10 +925,28 @@ function subsHtml() {
   let h = `<p class="quiet">${t("subsHelp", { m: CFG.subMult })}</p>`;
   if (!w.subs.length) return h + `<p class="quiet">${t("noSubs")}</p>`;
   const left = (x) => Math.max(1, Math.round((x.until - w.t) / 60));
-  return h + [...w.subs].sort((a, b) => b.won - a.won).map((x) => `<div class="row wrap" data-sub="${x.id}"><div class="what"><b>${subName(x)}</b>
-    <span class="${x.won ? "pos" : ""}">${t(x.won ? "subWon" : "subOpen", { m: CFG.subMult, h: left(x) })}, ${km(x.km * 1000)} km</span>${subNeed(x)}</div></div>`).join("");
+  const on = (x) => goal?.kind === "sub" && goal.id === x.id;
+  return h + [...w.subs].sort((a, b) => b.won - a.won).map((x) => `<div class="row wrap${on(x) ? " sel" : ""}" data-sub="${x.id}"><div class="what"><b>${subName(x)}</b>
+    <span class="${x.won ? "pos" : ""}">${t(x.won ? "subWon" : "subOpen", { m: CFG.subMult, h: left(x) })}, ${km(x.km * 1000)} km</span>${subNeed(x)}</div></div>
+    ${on(x) ? `<div class="acts more"><button class="primary" data-act="goal-build">${t("goalBuild")}</button></div>` : ""}`).join("");
 }
 function subNeed(x) { const i = x.kind === "cargo" && w.industries[x.a]; return i && w.starved(i) ? `<span class="need">${t("subNeed", { x: cargoOr(INDUSTRY[i.type].in), a: esc(indName(i)) })}</span>` : ""; }
+// ---- a target the player picked (a subsidy or a request): it stays on the map in both modes until it's done or cleared
+let goal = null, goalAt = 0;
+function goalFrom(kind, x) {
+  if (kind === "want") return { kind, id: x.id, cargo: false, ends: [x.a, x.b].map((z) => [z.lon, z.lat, z.name]), label: `${x.a.name} – ${x.b.name}` };
+  const P = x.kind === "pax" ? (x.zone ? w.zones : w.districts) : w.industries, nm = (o) => (x.kind === "pax" ? o.name : indName(o));
+  return { kind, id: x.id, cargo: x.kind !== "pax", ends: [P[x.a], P[x.b]].map((o) => [o.lon, o.lat, nm(o)]), label: `${nm(P[x.a])} → ${nm(P[x.b])}` };
+}
+function setGoal(g) { goal = g; refreshGoal(); }
+$("goal-x").onclick = () => { setGoal(null); if (mode === "people") renderSheet(); };
+$("goal-t").onclick = () => goal && fit(goal.ends.map((p) => p.slice(0, 2)), 13.5);
+function goalAlive() { if (!goal || !w) return false; return goal.kind === "sub" ? w.subs.some((o) => o.id === goal.id && !o.won) : wantList().some((o) => o.id === goal.id); }
+function refreshGoal() {
+  if (goal && !goalAlive()) goal = null;
+  const e = goal?.ends; src("goal")?.setData(fc(e ? [feat({ type: "LineString", coordinates: e.map((p) => p.slice(0, 2)) }, {}), ...e.map((p) => point(p[0], p[1], {}))] : []));
+  const c = $("goalchip"); c.hidden = !goal; if (goal) $("goal-t").textContent = t("goalTag", { x: goal.label });
+}
 function subEnds(x) { const o = x.kind === "pax" ? (x.zone ? [w.zones[x.a], w.zones[x.b]] : [w.districts[x.a], w.districts[x.b]]) : [w.industries[x.a], w.industries[x.b]]; return o.map((q) => [q.lon, q.lat]); }
 function routeRow(r) {
   const open = openRoute === r.id;
@@ -1022,6 +1043,7 @@ $("sheet").addEventListener("click", (e) => {
   if (q("[data-need]")) { const [a, b] = q("[data-need]").dataset.need.split(",").map((i) => w.districts[+i]); return fit([[a.lon, a.lat], [b.lon, b.lat]], 13.5); }
   if (q("[data-ind]")) { sel = { t: "ind", id: +q("[data-ind]").dataset.ind }; return redraw(); }
   if (q("[data-want]")) { const id = q("[data-want]").dataset.want, x = wantList().find((o) => o.id === id); wantSel = wantSel === id ? null : id; refreshPeople(); renderSheet();
+    setGoal(x && wantSel ? goalFrom("want", x) : goal?.id === id ? null : goal);
     if (x && wantSel) { fit([[x.a.lon, x.a.lat], [x.b.lon, x.b.lat]], 13.5); ring(x.a.lon, x.a.lat, WANT); ring(x.b.lon, x.b.lat, WANT); } return; }
   if (act === "connect") { const a = w.zones[+q("[data-act]").dataset.a], b = w.zones[+q("[data-act]").dataset.b];
     setMode("build"); tool = "line"; renderTools(false); redraw(); fit([[a.lon, a.lat], [b.lon, b.lat]], 14); ring(a.lon, a.lat, WANT); ring(b.lon, b.lat, WANT); return toast(t("connectHint")); }
@@ -1032,7 +1054,9 @@ $("sheet").addEventListener("click", (e) => {
   if (act === "plane-add" || act === "plane-rem") { const c = q("[data-city]").dataset.city; if (act === "plane-add" ? !w.addPlane(c) : !w.removePlane(c)) return err(act === "plane-add" ? "money" : "planeBusy"); renderSheet(); return save(); }
   if (act === "borrow") { w.borrow(); coAt = 0; refreshHud(); save(); return refreshSheetStats(performance.now()); }
   if (act === "repay") { w.repay(); coAt = 0; refreshHud(); save(); return refreshSheetStats(performance.now()); }
-  if (q("[data-sub]")) { const x = w.subs.find((o) => o.id === +q("[data-sub]").dataset.sub); return x && fit(subEnds(x), 13); }
+  if (act === "goal-build") { const g = goal; if (!g) return; setMode("build"); tool = "stop"; stopKind = g.cargo ? "truck" : "road"; renderTools(false); redraw(); fit(g.ends.map((p) => p.slice(0, 2)), 13.5); return toast(t("goalHint")); }
+  if (q("[data-sub]")) { const x = w.subs.find((o) => o.id === +q("[data-sub]").dataset.sub); if (!x) return;
+    setGoal(goal?.kind === "sub" && goal.id === x.id || x.won ? null : goalFrom("sub", x)); renderSheet(); return goal && fit(subEnds(x), 13); }
   if (q("[data-golist]")) { const id = +q("[data-golist]").dataset.golist; tool = "list"; sel = { t: "route", id }; openRoute = id; redraw(); return fit(w.routes.get(id).coords); }
   if (act === "shut") { // close a selection first; otherwise close the tool's panel
     if (sel) sel = null; else tool = null;
@@ -1176,9 +1200,10 @@ addEventListener("resize", () => { if (w) renderSheet(); });
 function newWorld(saved) {
   vehKey = ""; w = new World(data); w.opt = { ...optPref }; if (saved) { w.restore(saved); w.free = !!saved.free; }
   if (terrainFn) w.setTerrain(terrainFn);
-  sel = null; tool = null; openRoute = null; lastStop = null; mode = "build"; wantSel = null; cashShown = null; cashSeen = null; resetDraft(); renderTools(false);
+  sel = null; tool = null; openRoute = null; lastStop = null; mode = "build"; wantSel = null; goal = null; cashShown = null; cashSeen = null; resetDraft(); renderTools(false);
   w.step(0.001);
   if (mapReady) { refreshBuilt(); refreshBlocks(); refreshRoutes(); refreshStops(); refreshXfer(); refreshEvents(); }
+  refreshGoal();
   redraw(); applyTexts();
 }
 let prev = 0, slow = 0, saveAt = 0, evAt = 0, owed = 0, lastDay = null;
@@ -1203,6 +1228,8 @@ function frameBody(now) {
     const t0 = performance.now(); while (owed > 0.01 && performance.now() - t0 < 9) { const h = Math.min(owed, 0.5); w.step(h); owed -= h; }
   }
   refreshVehicles(now); animateMap(now); tickCash(); if (tweens.size) runTweens(now);
+  if (goal && mapReady && map.getLayer("goal-ring")) { const k = (now % 1600) / 1600; map.setPaintProperty("goal-ring", "circle-stroke-opacity", 1 - 0.6 * k); map.setPaintProperty("goal-ring", "circle-radius", 13 + 9 * k);
+    if (now - goalAt > 1000) { goalAt = now; if (!goalAlive()) refreshGoal(); } }
   if (now - slow > 500) {
     slow = now; refreshHud(); refreshStops(); cashDelta();
     if (mode === "people" && now - peopleAt > 2500) { peopleAt = now; refreshPeople(); }

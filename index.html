@@ -243,6 +243,14 @@
   .mhelp p { margin: 0 0 10px; color: var(--ink-2); line-height: 1.5; max-width: 70ch; }
   #opts > p.quiet { margin-top: 8px; }
 
+  /* ---- the picked target (subsidy or request), shown under the top bar */
+  #goalchip { position: absolute; z-index: 5; top: calc(72px + env(safe-area-inset-top, 0px)); left: 8px; max-width: calc(100% - 64px); display: flex; align-items: stretch;
+    background: var(--board); border: 1px solid #c2410c; border-radius: 999px; box-shadow: 0 2px 10px rgba(0,0,0,.25); overflow: hidden; }
+  #goalchip[hidden] { display: none; }
+  #goal-t { padding: 7px 4px 6px 14px; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #goal-t::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; border: 2px solid #c2410c; vertical-align: -1px; }
+  #goal-x { width: 38px; display: grid; place-items: center; color: var(--ink-2); flex: 0 0 auto; }
+
   /* ---- controller cursor */
   #pcur { position: fixed; left: 0; top: 0; width: 40px; height: 40px; z-index: 50; pointer-events: none; opacity: 0; transition: opacity .15s; will-change: transform; }
   #pcur.on { opacity: 1; }
@@ -317,6 +325,7 @@
     #sheet .grab { display: none; }
     #credits { top: auto; bottom: 14px; flex-direction: column-reverse; }
     #topbar { left: 8px; right: auto; width: 520px; }
+    #goalchip { top: 18px; left: 540px; max-width: calc(100% - 620px); }
     #finder { left: 8px; right: auto; width: 520px; }
     #sheet.enter { animation-name: sheetInSide; }
     @keyframes sheetInSide { from { transform: translateX(-16px); opacity: 0; } }
@@ -337,6 +346,7 @@
   @media (orientation: landscape) and (max-height: 519px) and (min-width: 560px) {
     #topbar { top: 8px; left: calc(8px + env(safe-area-inset-left, 0px)); width: 360px; height: 46px; }
     #cash { font-size: 21px; }
+    #goalchip { top: 14px; left: calc(380px + env(safe-area-inset-left, 0px)); max-width: calc(100% - 480px); }
     #finder { top: 8px; left: calc(8px + env(safe-area-inset-left, 0px)); width: 360px; max-height: calc(100dvh - 16px); }
     #sheet { top: 62px; bottom: 8px; left: calc(8px + env(safe-area-inset-left, 0px)); width: min(340px, 44vw); }
     #tools { left: auto; right: calc(8px + env(safe-area-inset-right, 0px)); top: 8px; bottom: 8px; transform: none; width: 66px; flex-direction: column; padding: 0;
@@ -382,6 +392,7 @@
 <section id="sheet" hidden></section>
 <div id="toast" hidden></div>
 
+<div id="goalchip" hidden><button id="goal-t"></button><button id="goal-x" aria-label="×"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <nav id="tools"><button id="b-mode" class="mode"></button><div id="toolset"></div></nav>
 
 <div id="s-title" class="screen show"><div class="inner">
