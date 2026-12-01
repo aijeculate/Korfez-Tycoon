@@ -1,0 +1,17 @@
+{
+  "name": "Körfez Tycoon",
+  "short_name": "Körfez",
+  "description": "İzmir'in gerçek sokaklarında otobüs, metro ve vapur hatları kurduğun bir strateji oyunu.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#151b22",
+  "theme_color": "#1d2733",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
