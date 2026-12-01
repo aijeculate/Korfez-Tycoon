@@ -253,7 +253,8 @@ function initMap() {
   map = new maplibregl.Map({ container: "map", style: styleFor(theme), center: [27.135, 38.425], zoom: 13, minZoom: 9, maxZoom: 17,
     maxBounds: [[b[0] - 0.3, b[1] - 0.2], [b[2] + 0.3, b[3] + 0.2]],
     attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0, fadeDuration: 0,
-    doubleClickZoom: false });   // quick taps place stops one after another; they must never zoom
+    doubleClickZoom: false, pixelRatio: Math.min(devicePixelRatio || 1, 2) });   // past 2x the extra pixels cost far more than they show   // quick taps place stops one after another; they must never zoom
+  window.__mapgl = map;   // for the performance tests
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation?.();
   // map credits live in a small "i" in the corner (see #credits), not in a strip that moves with the panel
   map.on("mousedown", () => openCredits(false)); map.on("touchstart", () => openCredits(false));
@@ -283,7 +284,7 @@ function addLayers() {
     "hillshade-exaggeration": 0.35, "hillshade-shadow-color": theme === "dark" ? "rgba(0,0,0,0.55)" : "rgba(29,39,51,0.32)",
     "hillshade-highlight-color": "rgba(255,255,255,0.12)", "hillshade-accent-color": "rgba(0,0,0,0)" } });
   map.addSource("xfer", { type: "geojson", data: emptyFC() });
-  map.addLayer({ id: "net", type: "line", source: "net", layout: { ...round, visibility: "none" }, paint: { "line-color": c.net, "line-width": byZoom(10, 0.5, 15, 2), "line-opacity": 0.45 } });
+  map.addLayer({ id: "net", type: "line", source: "net", minzoom: 12.5, layout: { ...round, visibility: "none" }, paint: { "line-color": c.net, "line-width": byZoom(10, 0.5, 15, 2), "line-opacity": 0.45 } });
   map.addLayer({ id: "built", type: "line", source: "built", layout: round, paint: { "line-color": c.ink, "line-width": byZoom(10, 1.5, 15, 4) } });
   // the city: one home picture and one workplace picture per neighbourhood, sized by how many people; the biggest win space when zoomed out
   map.addLayer({ id: "dtint", type: "fill", source: "dtint", layout: { visibility: "none" }, paint: { "fill-color": ["interpolate", ["linear"], ["get", "rep"], -1000, "#b3261e", -200, "#d9822b", 200, "#e3c454", 600, "#7cbf6b", 1000, "#2e9e5b"], "fill-opacity": 0.32 } });
@@ -295,7 +296,10 @@ function addLayers() {
   // zoomed out, only a few roofs per neighbourhood; the rest appear at street level
   map.addLayer({ id: "roofs-far", type: "symbol", source: "roofpts", maxzoom: 13, filter: ["==", ["get", "m"], 1], layout: roofLayout, paint: roofPaint });
   map.addLayer({ id: "roofs", type: "symbol", source: "roofpts", minzoom: 13, layout: roofLayout, paint: roofPaint });
-  map.addLayer({ id: "bld", type: "symbol", source: "roofs", layout: { visibility: look === "zones" ? "visible" : "none",
+  // no overlap checks (they ran for thousands of icons on every move and made icons pop in and out):
+  // each icon has a fixed rank by size, and zoomed out only the bigger ones show
+  map.addLayer({ id: "bld", type: "symbol", source: "roofs", filter: ["<=", ["get", "r"], ["step", ["zoom"], 0.2, 11, 0.35, 12, 0.6, 13, 1.01]],
+    layout: { visibility: look === "zones" ? "visible" : "none", "icon-allow-overlap": true, "icon-ignore-placement": true,
     "icon-image": ["concat", "B~", ["get", "k"], "~", ["get", "tier"]], "icon-anchor": "bottom", "icon-padding": 0,
     "icon-size": byZoom(9, 0.45, 12, 0.62, 14, 0.85, 16, 1.15), "symbol-sort-key": ["-", 0, ["get", "v"]] },
     paint: { "icon-opacity": ["case", ["==", ["get", "s"], 1], 1, 0.5] } });
@@ -356,7 +360,7 @@ const vis = (id, on) => setLayer(id, "visibility", on ? "visible" : "none", true
 // which map layers each tool needs; everything else stays off so the map stays calm
 function applyLayers() {
   const people = mode === "people";
-  vis("relief", mode === "build" && !!tool && tool !== "list");
+  vis("relief", mode === "build" && (tool === "stop" && stopKind === "metro" || tool === "line" && lineMode === "METRO"));   // height only matters for metro
   vis("desire-case", false);
   for (const id of ["desire", "dpts", "dpts-pulse", "lbl-want"]) vis(id, people && (tool === "wants" || tool === "subs"));
   vis("wish", people && tool === "wants" && w.opt.metroWish);
@@ -435,6 +439,8 @@ function zoneIcons() { // a home picture and a workplace picture per block, nudg
     if (ht) f.push(point(b.lon - (both ? dx : 0), b.lat, { k: "h", tier: ht, v: b.pop, s }));
     if (jt) f.push(point(b.lon + (both ? dx : 0), b.lat, { k: "j", tier: jt, v: b.jobs * 2.2, s }));
   }
+  const order = f.map((x, i) => [x.properties.v, i]).sort((a, b) => b[0] - a[0]);   // 0 = the biggest place, 1 = the smallest
+  order.forEach(([, i], k) => { f[i].properties.r = k / Math.max(1, order.length - 1); });
   src("roofs")?.setData(fc(f));
 }
 function refreshCatch() {
@@ -1238,7 +1244,8 @@ function frameBody(now) {
   const dt = Math.min(0.1, (now - prev) / 1000 || 0); prev = now;
   if (running && started && !document.hidden) {
     owed = Math.min(owed + dt * SPEEDS[speedIdx] * GAME_MIN_PER_SEC, 6);   // never more than 6 game minutes behind
-    const t0 = performance.now(); while (owed > 0.01 && performance.now() - t0 < 9) { const h = Math.min(owed, 0.5); w.step(h); owed -= h; }
+    const budget = mapReady && map.isMoving() ? 3 : 9;   // while a finger moves the map, the map gets the time; the game catches up after
+    const t0 = performance.now(); while (owed > 0.01 && performance.now() - t0 < budget) { const h = Math.min(owed, 0.5); w.step(h); owed -= h; }
   }
   refreshVehicles(now); animateMap(now); tickCash(); if (tweens.size) runTweens(now);
   if (goal && mapReady && map.getLayer("goal-ring")) { const k = (now % 1600) / 1600; map.setPaintProperty("goal-ring", "circle-stroke-opacity", 1 - 0.6 * k); map.setPaintProperty("goal-ring", "circle-radius", 13 + 9 * k);
