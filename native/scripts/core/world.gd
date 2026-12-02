@@ -1797,3 +1797,13 @@ func _items_from_log(arr: Array) -> Array:
 		if it is Array: out.append(geo.xy(it[0], it[1]))
 		else: out.append(int(it))
 	return out
+
+
+## The nearest live stop of this kind within r metres, or -1.
+func stops_near(p: Vector2, kind: String, r: float) -> int:
+	var best := -1; var bd := r
+	for s: Stop in stops:
+		if s.dead or s.kind != kind: continue
+		var d := s.pos.distance_to(p)
+		if d < bd: bd = d; best = s.id
+	return best

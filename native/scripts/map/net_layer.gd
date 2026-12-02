@@ -1,0 +1,121 @@
+class_name NetLayer
+extends Node3D
+## The player's network on the map: lines in their colours, stops as little posts, the line being drawn, the
+## selected line glowing. Rebuilt only when the network changes; widths follow the zoom in the shader.
+
+const STOP_COL := {"road": Color("#f2f2f2"), "truck": Color("#c58a3a"), "metro": Color("#4f7bd6"), "rail": Color("#a070c8"),
+	"pier": Color("#5aa7e0"), "airport": Color("#ffb020")}
+
+var map: MapView
+var w: World
+var _lines: MeshInstance3D
+var _sel: MeshInstance3D
+var _draft: MeshInstance3D
+var _stops: MultiMeshInstance3D
+var _mat: ShaderMaterial
+var _sel_mat: ShaderMaterial
+var _key := ""
+var selected_route := -1
+var highlight_stop := -1
+
+
+func _ready() -> void:
+	_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/ribbon.gdshader"); _mat.set_shader_parameter("lift", 2.5)
+	_sel_mat = ShaderMaterial.new(); _sel_mat.shader = _mat.shader; _sel_mat.set_shader_parameter("lift", 3.0)
+	_lines = MeshInstance3D.new(); _lines.material_override = _mat; add_child(_lines)
+	_sel = MeshInstance3D.new(); _sel.material_override = _sel_mat; add_child(_sel)
+	_draft = MeshInstance3D.new(); _draft.material_override = _sel_mat; add_child(_draft)
+	_stops = MultiMeshInstance3D.new(); add_child(_stops)
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
+	var cyl := CylinderMesh.new(); cyl.top_radius = 1; cyl.bottom_radius = 1; cyl.height = 1; cyl.radial_segments = 12; cyl.rings = 1
+	var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.vertex_color_use_as_albedo = true
+	cyl.material = sm; mm.mesh = cyl; _stops.multimesh = mm
+
+
+func bind(m: MapView, world: World) -> void:
+	map = m; w = world; _key = ""
+
+
+func _process(_d: float) -> void:
+	if w == null or map == null: return
+	var mpp := map.mpp()
+	_mat.set_shader_parameter("mpp", mpp); _sel_mat.set_shader_parameter("mpp", mpp)
+	var k := "%d|%d|%d|%d" % [w.version, w.routes.size(), w.stops.size(), selected_route]
+	if k != _key: _key = k; rebuild()
+	_place_stops(mpp)
+	if selected_route >= 0:
+		var g := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 260.0)
+		_sel.transparency = 0.0
+		_sel.visible = true
+		_sel_mat.set_shader_parameter("lift", 3.0 + g * 0.01)
+
+
+func rebuild() -> void:
+	var vs := PackedVector3Array(); var cs := PackedColorArray(); var cu := PackedFloat32Array(); var ix := PackedInt32Array()
+	# lines sharing a street sit side by side, so each gets its own little offset
+	var n := 0
+	for r: World.Route in w.routes.values():
+		var col := Defs.color(r.mode)
+		var px := 4.0 if r.mode in ["METRO", "TRAIN"] else 3.0
+		MapChunk.ribbon(_offset(r.coords, (n % 3 - 1) * 0.0), 0.0, col.darkened(0.05), px, 8.0, vs, cs, cu, ix)
+		n += 1
+	_lines.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
+	var svs := PackedVector3Array(); var scs := PackedColorArray(); var scu := PackedFloat32Array(); var six := PackedInt32Array()
+	var r: World.Route = w.routes.get(selected_route)
+	if r:
+		MapChunk.ribbon(r.coords, 0.3, Color.WHITE, 8.0, 16.0, svs, scs, scu, six)
+		MapChunk.ribbon(r.coords, 0.6, Defs.color(r.mode).lightened(0.15), 5.0, 10.0, svs, scs, scu, six)
+	_sel.mesh = MapChunk.mesh_from([svs, scs, scu, six], "line")
+
+
+func _offset(pts: PackedVector2Array, _d: float) -> PackedVector2Array:
+	return pts
+
+
+## The line being drawn: solid where it is planned, dashed-looking thin where the finger is.
+func show_draft(coords: PackedVector2Array, mode: String, ok := true) -> void:
+	if coords.size() < 2: _draft.mesh = null; return
+	var vs := PackedVector3Array(); var cs := PackedColorArray(); var cu := PackedFloat32Array(); var ix := PackedInt32Array()
+	var col := Defs.color(mode) if ok else Color("#e0484b")
+	MapChunk.ribbon(coords, 0.2, Color("#ffffff"), 7.0, 14.0, vs, cs, cu, ix)
+	MapChunk.ribbon(coords, 0.4, col, 4.5, 9.0, vs, cs, cu, ix)
+	_draft.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
+
+
+func _place_stops(mpp: float) -> void:
+	var live: Array = []
+	for s: World.Stop in w.stops:
+		if not s.dead: live.append(s)
+	var mm := _stops.multimesh
+	if mm.instance_count != live.size(): mm.instance_count = live.size()
+	var rad := maxf(6.0, mpp * 5.5); var h := maxf(4.0, mpp * 3.0)
+	for i in live.size():
+		var s: World.Stop = live[i]
+		var big := 1.5 if s.id == highlight_stop else (1.25 if s.kind in ["metro", "rail", "pier", "airport"] else 1.0)
+		var tr := Transform3D(Basis().scaled(Vector3(rad * big, h, rad * big)), Vector3(s.pos.x, h / 2 + 2, -s.pos.y))
+		mm.set_instance_transform(i, tr)
+		var c: Color = STOP_COL.get(s.kind, Color.WHITE)
+		if s.routes.is_empty(): c = c.darkened(0.45)
+		mm.set_instance_color(i, c)
+
+
+## The stop nearest a point within `px` pixels on screen, or -1.
+func stop_at(p: Vector2, px := 22.0) -> int:
+	var best := -1; var bd := px * map.mpp()
+	for s: World.Stop in w.stops:
+		if s.dead: continue
+		var d := s.pos.distance_to(p)
+		if d < bd: bd = d; best = s.id
+	return best
+
+
+## The line nearest a point within `px` pixels, or -1.
+func route_at(p: Vector2, px := 14.0) -> int:
+	var best := -1; var bd := px * map.mpp()
+	for r: World.Route in w.routes.values():
+		for i in range(1, r.coords.size()):
+			var a := r.coords[i - 1]; var v := r.coords[i] - a; var l2 := v.length_squared()
+			var f := clampf((p - a).dot(v) / l2, 0, 1) if l2 > 0 else 0.0
+			var d := p.distance_to(a + v * f)
+			if d < bd: bd = d; best = r.id
+	return best

@@ -1,0 +1,777 @@
+class_name Hud
+extends Control
+## The game screen's interface: the top board (money, date, time controls), the toolbar, and one panel that slides in
+## with whatever is in hand: building stops, drawing a line, the line list, a stop, the city's wishes and requests.
+
+signal open_menu
+
+var main: Node
+var map: MapView
+var net: NetLayer
+var w: World
+
+var mode := "build"            # build | people
+var tool := ""                 # stop | line | list | road | wants | districts | inds | subs
+var stop_kind := "road"
+var line_mode := "BUS"
+var draft: Array = []          # stop ids and bend points (Vector2)
+var draft_undo: Array = []
+var draft_plan := {}
+var editing := -1
+var open_route := -1
+var sel := {}                  # {t: "stop"|"ind"|"district", id}
+var road_a = null
+
+var top: PanelContainer
+var cash: Label
+var when: Label
+var city_btn: Button
+var pause_btn: Button
+var speed_btn: Button
+var tools_bar: PanelContainer
+var tool_row: HBoxContainer
+var mode_btn: Button
+var tool_btns := {}
+var chips: PanelContainer
+var chip_row: HBoxContainer
+var sheet: PanelContainer
+var sheet_box: VBoxContainer
+var sheet_scroll: ScrollContainer
+var toast_box: VBoxContainer
+var _cash_shown := 0.0
+var _sheet_key := ""
+var _slow := 0.0
+var _wide := false
+var _safe := Rect2()
+var _sheet_tw: Tween
+var _sheet_open := false
+var _last_day := -1
+var _live: Array = []          # little updaters for numbers on the panel, run twice a second
+
+const TOOLS := {"build": ["stop", "line", "list"], "people": ["wants", "districts", "inds", "subs"]}
+const STOP_KINDS := ["road", "metro", "rail", "pier", "truck", "airport"]
+const LINE_MODES := ["BUS", "TRAM", "METRO", "TRAIN", "FERRY", "TRUCK"]
+
+
+func _ready() -> void:
+	theme = UI.build()
+	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_top(); _build_tools(); _build_sheet()
+	toast_box = VBoxContainer.new(); toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	toast_box.add_theme_constant_override("separation", 6); add_child(toast_box)
+	get_viewport().size_changed.connect(layout)
+	layout()
+
+
+func bind(world: World) -> void:
+	w = world; draft = []; draft_plan = {}; editing = -1; open_route = -1; sel = {}; net.selected_route = -1
+	_cash_shown = Game.company.money; _sheet_key = ""; city_btn.text = Defs.CITIES[w.city]["name"]
+	refresh_all()
+
+
+# ---------------------------------------------------------------- building the pieces
+func _build_top() -> void:
+	top = PanelContainer.new(); add_child(top)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 0); top.add_child(row)
+	var readout := Button.new(); readout.flat = true; readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL; readout.custom_minimum_size.y = 56
+	readout.pressed.connect(func(): set_tool("money"))
+	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 0); rv.alignment = BoxContainer.ALIGNMENT_CENTER
+	rv.set_anchors_preset(Control.PRESET_FULL_RECT); rv.offset_left = 14; rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cash = UI.label("₺0", "Dots", 25); cash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	when = UI.label("", "Quiet", 12); when.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rv.add_child(cash); rv.add_child(when); readout.add_child(rv); row.add_child(readout)
+	city_btn = _top_btn("", ""); city_btn.add_theme_font_override("font", UI.sans_bold); city_btn.add_theme_font_size_override("font_size", 14)
+	city_btn.custom_minimum_size.x = 0; city_btn.pressed.connect(func(): open_menu.emit())
+	row.add_child(city_btn)
+	pause_btn = _top_btn("", "pause"); pause_btn.pressed.connect(_toggle_pause); row.add_child(pause_btn)
+	speed_btn = _top_btn("1×", ""); speed_btn.add_theme_font_override("font", UI.dots); speed_btn.add_theme_font_size_override("font_size", 19)
+	speed_btn.add_theme_color_override("font_color", UI.AMBER); speed_btn.pressed.connect(_cycle_speed); row.add_child(speed_btn)
+	var menu := _top_btn("", "menu"); menu.pressed.connect(func(): open_menu.emit()); row.add_child(menu)
+
+
+func _top_btn(text: String, icon: String) -> Button:
+	var b := UI.button(text); b.custom_minimum_size = Vector2(52, 56)
+	if icon != "": Icon.attach(b, icon, 22, UI.AMBER)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sep := StyleBoxFlat.new(); sep.bg_color = Color(0, 0, 0, 0); sep.border_color = UI.RULE; sep.border_width_left = 1
+	sep.content_margin_left = 10; sep.content_margin_right = 10
+	b.add_theme_stylebox_override("normal", sep)
+	var h: StyleBoxFlat = sep.duplicate(); h.bg_color = UI.PRESS; b.add_theme_stylebox_override("hover", h); b.add_theme_stylebox_override("pressed", h)
+	return b
+
+
+func _build_tools() -> void:
+	tools_bar = PanelContainer.new(); add_child(tools_bar)
+	var sb := UI.box(UI.BOARD, 0, UI.RULE, 0); sb.border_width_top = 1; tools_bar.add_theme_stylebox_override("panel", sb)
+	tool_row = HBoxContainer.new(); tool_row.add_theme_constant_override("separation", 0); tools_bar.add_child(tool_row)
+	chips = PanelContainer.new(); add_child(chips); chips.visible = false
+	var cb := UI.box(UI.BOARD, 10, UI.RULE, 1, 4); chips.add_theme_stylebox_override("panel", cb)
+	var sc := ScrollContainer.new(); sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	chips.add_child(sc)
+	chip_row = HBoxContainer.new(); chip_row.add_theme_constant_override("separation", 2); sc.add_child(chip_row)
+	_fill_tools()
+
+
+func _fill_tools() -> void:
+	for c in tool_row.get_children(): c.queue_free()
+	tool_btns = {}
+	mode_btn = _tool_button("build" if mode == "build" else "people", T.t("mode_" + mode))
+	var ms := UI.box(UI.AMBER, 0, UI.AMBER, 0); mode_btn.add_theme_stylebox_override("normal", ms); mode_btn.add_theme_stylebox_override("hover", ms)
+	mode_btn.add_theme_stylebox_override("pressed", UI.box(UI.AMBER.darkened(0.1), 0, UI.AMBER, 0))
+	mode_btn.add_theme_color_override("font_color", UI.AMBER_INK); mode_btn.add_theme_color_override("font_hover_color", UI.AMBER_INK)
+	mode_btn.add_theme_color_override("font_pressed_color", UI.AMBER_INK); mode_btn.add_theme_color_override("font_focus_color", UI.AMBER_INK)
+	mode_btn.icon = Icon.tex("build" if mode == "build" else "people", 22, UI.AMBER_INK)
+	mode_btn.size_flags_stretch_ratio = 0.8
+	mode_btn.pressed.connect(func(): mode = "people" if mode == "build" else "build"; set_tool(""); _fill_tools())
+	tool_row.add_child(mode_btn)
+	for k in TOOLS[mode]:
+		var b := _tool_button(k, T.t("tool_" + k)); b.pressed.connect(set_tool.bind(k)); tool_row.add_child(b); tool_btns[k] = b
+	_mark_tools()
+
+
+func _tool_button(icon: String, text: String) -> Button:
+	var b := UI.button(text); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y = 60
+	b.icon = Icon.tex(icon, 22, UI.INK); b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.add_theme_font_size_override("font_size", 12); b.add_theme_constant_override("h_separation", 2)
+	var n := UI.box(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0); n.content_margin_top = 8; n.content_margin_bottom = 6
+	b.add_theme_stylebox_override("normal", n); var h: StyleBoxFlat = n.duplicate(); h.bg_color = UI.PRESS
+	b.add_theme_stylebox_override("hover", h); b.add_theme_stylebox_override("pressed", h)
+	return b
+
+
+func _mark_tools() -> void:
+	for k in tool_btns:
+		var on: bool = k == tool
+		var b: Button = tool_btns[k]
+		b.add_theme_color_override("font_color", UI.AMBER if on else UI.INK)
+		b.icon = Icon.tex(k, 22, UI.AMBER if on else UI.INK)
+		var n: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate(); n.bg_color = UI.PRESS if on else Color(0, 0, 0, 0)
+		n.border_color = UI.AMBER; n.border_width_top = 3 if on else 0
+		b.add_theme_stylebox_override("normal", n)
+
+
+func _build_sheet() -> void:
+	sheet = PanelContainer.new(); add_child(sheet); sheet.theme_type_variation = "Paper"; sheet.visible = false
+	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	sheet_scroll = ScrollContainer.new(); sheet_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sheet.add_child(sheet_scroll)
+	var m := MarginContainer.new(); m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right"]: m.add_theme_constant_override("margin_" + side, 14)
+	m.add_theme_constant_override("margin_top", 10); m.add_theme_constant_override("margin_bottom", 12)
+	sheet_scroll.add_child(m)
+	sheet_box = VBoxContainer.new(); sheet_box.add_theme_constant_override("separation", 8); sheet_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m.add_child(sheet_box)
+
+
+# ---------------------------------------------------------------- layout: phone portrait, phone landscape, tablet, PC
+func layout() -> void:
+	var vs := get_viewport_rect().size
+	var sa := DisplayServer.get_display_safe_area(); var ws := DisplayServer.window_get_size()
+	var k := vs.x / maxf(1, ws.x)
+	_safe = Rect2(Vector2(sa.position) * k, Vector2(sa.size) * k) if sa.size.x > 0 and OS.has_feature("mobile") else Rect2(Vector2.ZERO, vs)
+	var L := maxf(8, _safe.position.x + 8); var R := maxf(8, vs.x - _safe.end.x + 8); var Tm := maxf(8, _safe.position.y + 8)
+	var B := maxf(0, vs.y - _safe.end.y)
+	_wide = vs.x >= 820 and vs.x > vs.y * 1.15
+	var land_phone := vs.y < 520
+	top.position = Vector2(L, Tm); top.size = Vector2((minf(vs.x - L - R, 760) if _wide else vs.x - L - R), 56)
+	var th := 60.0 + B
+	if _wide:
+		tools_bar.position = Vector2(vs.x - R - 520, vs.y - th - 8 - B * 0); tools_bar.size = Vector2(520, 60)
+		var sb := UI.box(UI.BOARD, 10, UI.RULE, 1); tools_bar.add_theme_stylebox_override("panel", sb)
+		tools_bar.position.y = vs.y - 60 - maxf(8, B)
+	else:
+		tools_bar.position = Vector2(0, vs.y - th); tools_bar.size = Vector2(vs.x, th)
+		var sb := UI.box(UI.BOARD, 0, UI.RULE, 0); sb.border_width_top = 1; sb.content_margin_bottom = B; tools_bar.add_theme_stylebox_override("panel", sb)
+	var top_end := top.position.y + 56 + 8
+	if _wide:
+		var sw := minf(420, vs.x * 0.36)
+		sheet.position = Vector2(L, top_end); sheet.size = Vector2(sw, 0)
+		sheet.custom_minimum_size = Vector2(sw, 0)
+		_sheet_max = vs.y - top_end - (8 if land_phone else 16)
+		chips.position = Vector2(tools_bar.position.x, tools_bar.position.y - 58)
+		chips.size = Vector2(tools_bar.size.x, 52)
+	else:
+		sheet.position.x = 0; sheet.size.x = vs.x; sheet.custom_minimum_size = Vector2(vs.x, 0)
+		_sheet_max = (vs.y - top_end - th) * (0.62 if land_phone else 0.5)
+		chips.position = Vector2(8, tools_bar.position.y - 58); chips.size = Vector2(vs.x - 16, 52)
+	toast_box.position = Vector2(L, top_end); toast_box.size = Vector2(top.size.x, 10)
+	_fit_sheet()
+
+
+var _sheet_max := 400.0
+
+
+func _fit_sheet() -> void:
+	if not sheet.visible: return
+	var want := minf(sheet_box.get_combined_minimum_size().y + 26, _sheet_max)
+	sheet_scroll.custom_minimum_size.y = want - 2
+	sheet.size.y = want
+	var vs := get_viewport_rect().size
+	if _wide: sheet.position.y = top.position.y + 56 + 8
+	else:
+		var bottom := chips.position.y - 6 if chips.visible else tools_bar.position.y
+		sheet.position.y = bottom - want + (0 if _sheet_open else 40)
+	map_bottom_inset()
+
+
+## How much of the bottom of the screen the interface covers, so the map can keep things in view.
+func map_bottom_inset() -> float:
+	if not sheet.visible or _wide: return get_viewport_rect().size.y - tools_bar.position.y
+	return get_viewport_rect().size.y - sheet.position.y
+
+
+# ---------------------------------------------------------------- every frame
+func _process(delta: float) -> void:
+	if w == null: return
+	var m := Game.company.money
+	_cash_shown = lerpf(_cash_shown, m, 1 - pow(0.001, delta)) if absf(m - _cash_shown) > 2000 else m
+	cash.text = UI.money(_cash_shown); cash.add_theme_color_override("font_color", UI.BAD if m < 0 else UI.AMBER)
+	_slow += delta
+	if _slow > 0.5:
+		_slow = 0; refresh_hud(); _events()
+		for f in _live: f.call()
+	_fit_sheet()
+
+
+func refresh_hud() -> void:
+	var c := w.clock()
+	when.text = T.t("when", {"d": w.day(), "h": "%02d:%02d" % [c.x, c.y]}) + ("  ·  " + T.t("rush") if w.rush() else "")
+	speed_btn.text = "%d×" % Game.SPEEDS[Game.speed_idx]
+	Icon.attach(pause_btn, "play" if not Game.running else "pause", 22, UI.AMBER)
+
+
+func refresh_all() -> void:
+	refresh_hud(); _fill_tools(); render_sheet()
+
+
+func _toggle_pause() -> void:
+	Game.running = not Game.running; refresh_hud(); Sfx.play("tick")
+
+
+func _cycle_speed() -> void:
+	Game.set_speed((Game.speed_idx + 1) % Game.SPEEDS.size()); refresh_hud(); Sfx.play("tick")
+
+
+# ---------------------------------------------------------------- tools
+func set_tool(k: String) -> void:
+	if tool == k and k != "": k = ""
+	if tool == "line" and k != "line": _reset_draft()
+	tool = k; sel = {}; net.highlight_stop = -1
+	if k != "list": open_route = -1; net.selected_route = -1
+	_mark_tools(); _fill_chips(); render_sheet(true)
+	Sfx.play("tick")
+
+
+func _fill_chips() -> void:
+	for c in chip_row.get_children(): c.queue_free()
+	chips.visible = tool in ["stop", "line"]
+	if not chips.visible: return
+	var keys: Array = STOP_KINDS if tool == "stop" else LINE_MODES
+	for k in keys:
+		var on: bool = (k == stop_kind) if tool == "stop" else (k == line_mode)
+		var col: Color = NetLayer.STOP_COL.get(k, UI.INK) if tool == "stop" else Defs.color(k).lightened(0.25)
+		var b := UI.button(T.t(("kind_" if tool == "stop" else "mode_") + k))
+		b.icon = Icon.tex(k, 20, UI.AMBER_INK if on else col); b.add_theme_font_size_override("font_size", 13)
+		b.custom_minimum_size = Vector2(0, 44)
+		if on:
+			b.add_theme_stylebox_override("normal", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10)); b.add_theme_stylebox_override("hover", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10))
+			b.add_theme_color_override("font_color", UI.AMBER_INK); b.add_theme_color_override("font_hover_color", UI.AMBER_INK)
+		b.pressed.connect(func():
+			if tool == "stop": stop_kind = k
+			else:
+				if line_mode != k: _reset_draft()
+				line_mode = k
+			_fill_chips(); render_sheet(true); Sfx.play("tick"))
+		chip_row.add_child(b)
+
+
+# ---------------------------------------------------------------- taps on the map
+func on_tap(p: Vector2, _sp: Vector2) -> void:
+	if w == null: return
+	match tool:
+		"stop":
+			var r := w.place_stop(stop_kind, p)
+			if r.has("err"): _err(r)
+			else:
+				Sfx.play("build"); haptic(12); main.ring(r["stop"].pos, NetLayer.STOP_COL.get(stop_kind, Color.WHITE))
+				toast(T.t("tBuilt", {"what": T.t("kind_" + stop_kind), "name": r["stop"].name, "c": UI.money(Defs.STOPS[stop_kind]["cost"])}))
+			render_sheet(true)
+		"line": _line_tap(p)
+		_:
+			var s := net.stop_at(p)
+			if s >= 0: select_stop(s); return
+			var r := net.route_at(p)
+			if r >= 0: show_route(r); return
+			if not sel.is_empty() or tool == "": sel = {}; net.highlight_stop = -1; render_sheet(true)
+
+
+func on_long_press(p: Vector2, _sp: Vector2) -> void:
+	var s := net.stop_at(p, 30)
+	if s >= 0: select_stop(s)
+
+
+func select_stop(id: int) -> void:
+	sel = {"t": "stop", "id": id}; net.highlight_stop = id
+	if tool in ["stop", "line"]: pass
+	else: tool = ""; _mark_tools(); chips.visible = false
+	render_sheet(true); Sfx.play("tick")
+
+
+func show_route(id: int) -> void:
+	tool = "list"; open_route = id; net.selected_route = id; sel = {}; _mark_tools(); chips.visible = false
+	render_sheet(true); main.fit(w.routes[id].coords)
+
+
+# ---------------------------------------------------------------- drawing a line
+func _bends_ok(mode_: String) -> bool:
+	return not Defs.on_road(Defs.MODES[mode_]["stop"])
+
+
+func _line_tap(p: Vector2) -> void:
+	var kind: String = Defs.MODES[line_mode]["stop"]
+	var sid := -1
+	var best := 26.0 * map.mpp()
+	for s: World.Stop in w.stops:
+		if s.dead or s.kind != kind: continue
+		var d := s.pos.distance_to(p)
+		if d < best: best = d; sid = s.id
+	if sid < 0:
+		if _bends_ok(line_mode) and draft.size() > 0 and w.stops_near(p, kind, 60 * map.mpp()) < 0 and not Input.is_key_pressed(KEY_SHIFT):
+			_draft_add(p); return   # an empty spot on a rail or ferry line: a bend
+		var r := w.place_stop(kind, p)   # no stop there yet: build one and take it
+		if r.has("err"): _err(r); return
+		sid = r["stop"].id; main.ring(r["stop"].pos, NetLayer.STOP_COL.get(kind, Color.WHITE)); Sfx.play("build")
+	if editing >= 0 and not draft.has(sid): _draft_insert(sid); return
+	_draft_add(sid)
+
+
+func _draft_add(it) -> void:
+	var before := draft.duplicate(); draft.append(it)
+	if not _plan_ok(): draft = before; return
+	draft_undo.append(before); Sfx.play("draft"); haptic(6); _show_plan(); render_sheet(true)
+
+
+func _draft_insert(id: int) -> void:
+	var before := draft.duplicate(); draft.insert(_insert_at(draft, id), id)
+	if not _plan_ok(): draft = before; return
+	draft_undo.append(before); Sfx.play("draft"); haptic(8); toast(T.t("tInserted", {"name": w.stops[id].name})); _show_plan(); render_sheet(true)
+
+
+## Where a stop adds the least detour: between two neighbours, or at either end of a line that isn't a loop.
+func _insert_at(items: Array, id: int) -> int:
+	var P := func(it): return w.stops[int(it)].pos if World.is_stop_item(it) else it
+	var x: Vector2 = w.stops[id].pos
+	var nums := items.filter(World.is_stop_item)
+	var ring: bool = nums.size() >= 4 and nums[0] == nums[nums.size() - 1]
+	var best := INF; var at := items.size()
+	for i in range(0, items.size() - 1):
+		var a: Vector2 = P.call(items[i]); var b: Vector2 = P.call(items[i + 1])
+		var c := a.distance_to(x) + x.distance_to(b) - a.distance_to(b)
+		if c < best: best = c; at = i + 1
+	if not ring and items.size():
+		var c0: float = x.distance_to(P.call(items[0])); var c1: float = (P.call(items[items.size() - 1]) as Vector2).distance_to(x)
+		if c0 < best: best = c0; at = 0
+		if c1 < best: at = items.size()
+	return at
+
+
+func _plan_ok() -> bool:
+	if draft.filter(World.is_stop_item).size() < 2: draft_plan = {}; return true
+	var p := w.reshape_plan(editing, draft, true) if editing >= 0 else w.route_plan(line_mode, draft, true)
+	if p.has("err"): _err(p); return false
+	draft_plan = p; return true
+
+
+func _show_plan() -> void:
+	if draft_plan.has("coords"): net.show_draft(draft_plan["coords"], line_mode)
+	else:
+		var pts := PackedVector2Array()
+		for it in draft: pts.append(w.stops[int(it)].pos if World.is_stop_item(it) else it)
+		net.show_draft(pts, line_mode)
+
+
+func _reset_draft() -> void:
+	draft = []; draft_undo = []; draft_plan = {}; editing = -1; net.show_draft(PackedVector2Array(), line_mode)
+
+
+func _confirm_line() -> void:
+	var r := w.reshape_route(editing, draft) if editing >= 0 else w.create_route(line_mode, draft)
+	if r.has("err"): _err(r); return
+	var route: World.Route = r["route"]
+	Sfx.play("line"); haptic(20)
+	toast(T.t("tReshaped" if editing >= 0 else "tLine", {"name": route.name}))
+	_reset_draft(); tool = "list"; open_route = route.id; net.selected_route = route.id; _mark_tools(); chips.visible = false
+	main.grow_line(route); render_sheet(true)
+
+
+func start_edit(r: World.Route) -> void:
+	_reset_draft(); tool = "line"; line_mode = r.mode; editing = r.id; open_route = -1; net.selected_route = -1
+	for it in r.shape: draft.append(it)
+	_plan_ok(); _show_plan(); _mark_tools(); _fill_chips(); render_sheet(true)
+
+
+# ---------------------------------------------------------------- the panel
+func render_sheet(fresh := false) -> void:
+	if w == null: return
+	var key := "%s|%s|%s|%d|%d|%d" % [tool, mode, str(sel), open_route, draft.size(), editing]
+	if fresh or key != _sheet_key: _sheet_key = key
+	var keep := sheet_scroll.scroll_vertical
+	_live = []
+	for c in sheet_box.get_children(): sheet_box.remove_child(c); c.queue_free()
+	var has := true
+	if sel.get("t") == "stop": _sheet_stop(w.stops[sel["id"]])
+	elif tool == "stop": _sheet_build_stop()
+	elif tool == "line": _sheet_line()
+	elif tool == "list": _sheet_list()
+	elif tool == "money": _sheet_money()
+	elif tool == "wants": _sheet_wants()
+	elif tool == "districts": _sheet_districts()
+	elif tool == "inds": _sheet_inds()
+	elif tool == "subs": _sheet_subs()
+	else: has = false
+	_show_sheet(has, fresh)
+	_restore_scroll.call_deferred(keep)
+
+
+func _restore_scroll(v: int) -> void:
+	await get_tree().process_frame
+	sheet_scroll.scroll_vertical = v
+
+
+func _show_sheet(on: bool, fresh: bool) -> void:
+	if on == _sheet_open and not fresh: return
+	if on and not sheet.visible:
+		sheet.visible = true; sheet.modulate.a = 0.0; _sheet_open = true; _fit_sheet()
+		if _sheet_tw: _sheet_tw.kill()
+		_sheet_tw = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_sheet_tw.tween_property(sheet, "modulate:a", 1.0, 0.2)
+	elif not on and sheet.visible:
+		_sheet_open = false
+		if _sheet_tw: _sheet_tw.kill()
+		_sheet_tw = create_tween(); _sheet_tw.tween_property(sheet, "modulate:a", 0.0, 0.14); _sheet_tw.tween_callback(func(): sheet.visible = false)
+	_sheet_open = on
+
+
+func _add(c: Control) -> Control:
+	sheet_box.add_child(c); return c
+
+
+func _title(text: String, sub := "") -> void:
+	var h := HBoxContainer.new(); var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 0)
+	v.add_child(UI.label(text, "Title"))
+	if sub != "":
+		var q := UI.label(sub, "Quiet"); q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(q)
+	h.add_child(v)
+	var x := UI.button(""); Icon.attach(x, "close", 20, UI.INK2); x.custom_minimum_size = Vector2(44, 44)
+	x.pressed.connect(func(): sel = {}; net.highlight_stop = -1; set_tool("") if tool != "" else render_sheet(true))
+	h.add_child(x); _add(h)
+
+
+func _text(t: String, variation := "Quiet") -> Label:
+	var l := UI.label(t, variation); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 120
+	return _add(l)
+
+
+func _acts(buttons: Array) -> void:
+	var f := HFlowContainer.new(); f.add_theme_constant_override("h_separation", 8); f.add_theme_constant_override("v_separation", 8)
+	for b in buttons: f.add_child(b)
+	_add(f)
+
+
+func _sheet_build_stop() -> void:
+	_title(T.t("kind_" + stop_kind), T.t("hint_stop_" + stop_kind, {"c": UI.money(Defs.STOPS[stop_kind]["cost"])}))
+
+
+func _sheet_line() -> void:
+	_title(T.t("editing", {"name": w.routes[editing].name}) if editing >= 0 else T.t("newLine", {"mode": T.t("mode_" + line_mode)}))
+	if draft.is_empty():
+		_text(T.t("hint_line_" + ("bends" if _bends_ok(line_mode) else "road"))); return
+	var names: Array = []
+	for it in draft:
+		if World.is_stop_item(it): names.append(w.stops[int(it)].name)
+	var path := UI.label(" → ".join(names), "Dots", 16); path.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; path.custom_minimum_size.x = 120; _add(path)
+	if draft_plan.has("len"):
+		var n: int = draft_plan["ids"].size() - (1 if draft_plan["ring"] else 0)
+		_text(T.t("planInfo", {"n": n, "km": "%.1f" % (draft_plan["len"] / 1000.0), "c": UI.money(draft_plan["cost"]), "min": roundi(2 * draft_plan["len"] / Defs.MODES[line_mode]["speed"])}))
+	if editing >= 0: _text(T.t("hint_insert"))
+	elif names.size() >= 3 and not draft_plan.get("ring", false): _text(T.t("hint_ring"))
+	var ok := UI.button(T.t("saveShape") if editing >= 0 else T.t("build_line", {"c": UI.money(draft_plan.get("cost", 0))}), "Primary")
+	ok.disabled = draft.filter(World.is_stop_item).size() < 2
+	ok.pressed.connect(_confirm_line)
+	var undo := UI.button(T.t("undo"), "Plain", "undo"); undo.disabled = draft.is_empty()
+	undo.pressed.connect(func():
+		if draft_undo.size(): draft = draft_undo.pop_back()
+		else: draft.pop_back()
+		_plan_ok(); _show_plan(); render_sheet(true))
+	var cancel := UI.button(T.t("cancel"), "Plain"); cancel.pressed.connect(func(): _reset_draft(); render_sheet(true))
+	_acts([ok, undo, cancel])
+
+
+func plate(r: World.Route) -> Control:
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", UI.box(Defs.color(r.mode), 5, Defs.color(r.mode), 0, 6))
+	p.custom_minimum_size = Vector2(44, 26)
+	var l := UI.label(r.name, "Bold", 13); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.add_theme_color_override("font_color", Color.WHITE)
+	p.add_child(l); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+func ends(r: World.Route) -> String:
+	var a: String = w.stops[r.sid[0]].name; var b: String = w.stops[r.sid[r.sid.size() - 1]].name
+	return "%s ↻ %s" % [a, T.t("loop")] if r.ring else "%s – %s" % [a, b]
+
+
+func _sheet_list() -> void:
+	_title(T.t("tool_list"), T.t("listSub", {"n": w.routes.size()}))
+	if w.routes.is_empty(): _text(T.t("noLines")); return
+	for r: World.Route in w.routes.values():
+		var row := Button.new(); row.custom_minimum_size.y = 54; row.focus_mode = Control.FOCUS_ALL
+		row.add_theme_stylebox_override("normal", UI.box(UI.PRESS if open_route == r.id else Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0))
+		row.add_theme_stylebox_override("hover", UI.box(UI.PRESS, 8, Color(0, 0, 0, 0), 0))
+		var h := HBoxContainer.new(); h.set_anchors_preset(Control.PRESET_FULL_RECT); h.offset_left = 6; h.offset_right = -6
+		h.add_theme_constant_override("separation", 10); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pl := plate(r); pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(pl)
+		var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_theme_constant_override("separation", -2)
+		var nm := UI.label(ends(r), "Bold", 14); nm.clip_text = true; nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; v.add_child(nm)
+		var loop: float = (r.len if r.ring else 2 * r.len) / r.m["speed"]
+		v.add_child(UI.label(T.t("rowSub", {"n": r.vehicles.size(), "h": roundi(loop / maxf(1, r.vehicles.size()))}) + _starved_note(r), "Quiet", 12))
+		h.add_child(v)
+		var fill := UI.label("", "Dots", 17); fill.custom_minimum_size.x = 40; fill.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; h.add_child(fill)
+		var prof := UI.label("", "Dots", 15); prof.custom_minimum_size.x = 104; prof.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; h.add_child(prof)
+		var upd := func():
+			fill.text = "%d" % roundi(r.load_ema * 100); fill.add_theme_color_override("font_color", UI.BAD if r.load_ema > 0.95 else UI.AMBER)
+			var pr := w.line_profit(r)
+			prof.text = ("+" if pr["net"] >= 0 else "") + UI.money(pr["net"]); prof.add_theme_color_override("font_color", UI.GOOD if pr["net"] >= 0 else UI.BAD)
+		upd.call(); _live.append(upd)
+		row.add_child(h)
+		row.pressed.connect(func():
+			open_route = -1 if open_route == r.id else r.id; net.selected_route = open_route
+			if open_route >= 0: main.fit(r.coords)
+			render_sheet(true); Sfx.play("tick"))
+		_add(row)
+		if open_route == r.id: _route_detail(r)
+
+
+func _starved_note(r: World.Route) -> String:
+	var i = w.idle_freight(r)
+	return "  ·  " + T.t("starved", {"x": i.town}) if i else ""
+
+
+func _route_detail(r: World.Route) -> void:
+	var box := VBoxContainer.new(); box.add_theme_constant_override("separation", 6)
+	var info := UI.label(T.t("lineInfo", {"mode": T.t("mode_" + r.mode), "n": r.sid.size() - (1 if r.ring else 0), "km": "%.1f" % (r.len / 1000.0), "c": UI.money(r.m["veh"])}), "Quiet")
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; info.custom_minimum_size.x = 120; box.add_child(info)
+	var p := w.line_profit(r); var d := w.line_days(r)
+	var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 18)
+	for cell in [[T.t("last24"), p["net"]], [T.t("perVeh"), p["net"] / maxf(1, r.vehicles.size())], [T.t("week"), d["week"]]]:
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", -2)
+		v.add_child(UI.label(cell[0], "Quiet", 11))
+		var val = cell[1]
+		var l := UI.label("–" if val == null else (("+" if val >= 0 else "") + UI.money(val)), "Dots", 15)
+		if val != null: l.add_theme_color_override("font_color", UI.GOOD if val >= 0 else UI.BAD)
+		v.add_child(l); g.add_child(v)
+	box.add_child(g)
+	if d["days"].size(): box.add_child(_bars(d["days"]))
+	var cnt := HBoxContainer.new(); cnt.add_theme_constant_override("separation", 0)
+	var minus := UI.button("", "Plain", "minus"); minus.custom_minimum_size = Vector2(46, 44)
+	var n := UI.label(str(r.vehicles.size()), "Dots", 20); n.custom_minimum_size.x = 40; n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var plus := UI.button("", "Plain", "plus"); plus.custom_minimum_size = Vector2(46, 44)
+	minus.pressed.connect(func():
+		if w.remove_vehicle(r.id): Sfx.play("removed"); haptic(8); _bump(n, -1)
+		render_sheet(true))
+	plus.pressed.connect(func():
+		if not w.add_vehicle(r.id): _err({"err": "money"})
+		else: Sfx.play("vehicle"); haptic(8); _bump(n, 1)
+		render_sheet(true))
+	cnt.add_child(minus); cnt.add_child(n); cnt.add_child(plus)
+	var svc := UI.button(T.t("svc_" + r.svc), "Plain"); svc.pressed.connect(func():
+		var nx: String = {"day": "night", "night": "all", "all": "day"}[r.svc]; w.set_service(r.id, nx); toast(T.t("tSvc_" + nx, {"name": r.name})); render_sheet(true))
+	var reshape := UI.button(T.t("reshape"), "Plain"); reshape.pressed.connect(start_edit.bind(r))
+	var del := UI.button(T.t("delLine"), "Danger"); del.pressed.connect(func():
+		w.delete_route(r.id); open_route = -1; net.selected_route = -1; Sfx.play("removed"); render_sheet(true))
+	var f := HFlowContainer.new(); f.add_theme_constant_override("h_separation", 8); f.add_theme_constant_override("v_separation", 8)
+	for b in [cnt, svc, reshape, del]: f.add_child(b)
+	box.add_child(f)
+	var m := MarginContainer.new(); m.add_theme_constant_override("margin_left", 8); m.add_theme_constant_override("margin_bottom", 6); m.add_child(box)
+	_add(m)
+	box.modulate.a = 0; create_tween().tween_property(box, "modulate:a", 1.0, 0.22)
+
+
+func _bump(l: Label, dir: int) -> void:
+	l.pivot_offset = l.size / 2
+	var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	l.scale = Vector2(1.3, 1.3); l.position.y += 6 * dir
+	tw.tween_property(l, "scale", Vector2.ONE, 0.25)
+
+
+func _bars(days: Array) -> Control:
+	var c := Control.new(); c.custom_minimum_size = Vector2(200, 42)
+	c.draw.connect(func():
+		var mx := 1.0
+		for x in days: mx = maxf(mx, absf(x))
+		var n := days.size(); var bw := minf(14.0, c.size.x / maxf(1, n)); var mid := c.size.y / 2
+		for i in n:
+			var h: float = days[i] / mx * (mid - 2)
+			c.draw_rect(Rect2(i * bw + 1, mid - maxf(h, 0), bw - 2, absf(h)), UI.GOOD if days[i] >= 0 else UI.BAD)
+		c.draw_line(Vector2(0, mid), Vector2(c.size.x, mid), UI.RULE, 1))
+	return c
+
+
+func _sheet_stop(s: World.Stop) -> void:
+	if s.dead: sel = {}; return
+	_title(s.name, T.t("kind_" + s.kind) + "  ·  " + w.districts[s.d].name)
+	var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 18)
+	var vals: Array = []
+	for cap in [T.t("waiting"), T.t("rating"), T.t("catch")]:
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", -2)
+		var l := UI.label("", "Dots", 17); vals.append(l)
+		v.add_child(UI.label(cap, "Quiet", 11)); v.add_child(l); g.add_child(v)
+	var upd := func():
+		vals[0].text = str(s.wait_n); vals[1].text = "%d%%" % roundi(s.rating * 100); vals[2].text = UI.num(s.pop)
+	upd.call(); _live.append(upd)
+	_add(g)
+	if Defs.freight_stop(s.kind):
+		var acc: Array = s.accepts.keys().map(func(c): return T.t("cargo_" + c))
+		var have: Array = []
+		for c in s.cargo:
+			if s.cargo[c] >= 1: have.append("%s %d" % [T.t("cargo_" + c), roundi(s.cargo[c])])
+		_text(T.t("accepts", {"x": ", ".join(acc) if acc.size() else "–"}) + "\n" + T.t("stock", {"x": ", ".join(have) if have.size() else "–"}))
+	if not s.routes.is_empty():
+		for id in s.routes:
+			var r: World.Route = w.routes[id]
+			var b := UI.button("  " + ends(r), "Plain"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.icon = Icon.tex(r.mode, 18, Defs.color(r.mode).lightened(0.3)); b.pressed.connect(show_route.bind(r.id)); _add(b)
+	var acts: Array = []
+	var mode_for := ""
+	for m in Defs.MODE_ORDER:
+		if Defs.MODES[m]["stop"] == s.kind: mode_for = m; break
+	if mode_for != "":
+		var go := UI.button(T.t("lineHere"), "Primary"); go.pressed.connect(func():
+			sel = {}; tool = "line"; line_mode = mode_for; _reset_draft(); draft = [s.id]; _mark_tools(); _fill_chips(); render_sheet(true))
+		acts.append(go)
+	var rm := UI.button(T.t("rmStop"), "Danger"); rm.disabled = not s.routes.is_empty()
+	rm.pressed.connect(func():
+		if w.remove_stop(s.id): sel = {}; net.highlight_stop = -1; Sfx.play("removed"); render_sheet(true))
+	acts.append(rm); _acts(acts)
+
+
+func _sheet_money() -> void:
+	var co := Game.company
+	_title(T.t("money"), T.t("moneySub", {"loan": UI.money(co.loan)}))
+	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 20)
+	var total := 0.0
+	for k in Defs.BOOK:
+		var v: float = w.today.get(k, 0.0)
+		if absf(v) < 1: continue
+		total += v
+		g.add_child(UI.label(T.t("book_" + k), "Quiet", 13))
+		var l := UI.label(("+" if v >= 0 else "") + UI.money(v), "Dots", 15); l.add_theme_color_override("font_color", UI.GOOD if v >= 0 else UI.BAD); g.add_child(l)
+	_add(UI.label(T.t("today", {"city": Defs.CITIES[w.city]["name"]}), "Head")); _add(g)
+	var y = w.hist.back() if w.hist.size() else null
+	if y:
+		var sum := 0.0
+		for k in Defs.BOOK: sum += y.get(k, 0.0)
+		_text(T.t("yesterday", {"x": ("+" if sum >= 0 else "") + UI.money(sum)}))
+	var bor := UI.button(T.t("borrow", {"c": UI.money(Defs.CFG["loanStep"])}), "Plain", "loan")
+	bor.disabled = co.loan >= Defs.CFG["maxLoan"]; bor.pressed.connect(func(): co.borrow(); Sfx.play("money"); render_sheet(true))
+	var rep := UI.button(T.t("repay", {"c": UI.money(Defs.CFG["loanStep"])}), "Plain"); rep.disabled = co.loan <= 0 or co.money < Defs.CFG["loanStep"]
+	rep.pressed.connect(func(): co.repay(); Sfx.play("money"); render_sheet(true))
+	_acts([bor, rep])
+
+
+func _sheet_wants() -> void:
+	_title(T.t("tool_wants"), T.t("wantsSub"))
+	var n := w.needs(10)
+	if n.is_empty(): _text(T.t("noWants")); return
+	for x in n:
+		var b := UI.button("%s ⇄ %s   %d/sa" % [x["a"].name, x["b"].name, roundi(x["perHour"])], "Plain"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func(): main.fit(PackedVector2Array([x["a"].pos, x["b"].pos])); main.show_wish(x["a"].pos, x["b"].pos))
+		_add(b)
+
+
+func _sheet_districts() -> void:
+	_title(T.t("tool_districts"), T.t("districtsSub"))
+	var ds := w.districts.duplicate(); ds.sort_custom(func(a, b): return a.pop > b.pop)
+	for d in ds.slice(0, 40):
+		var h := HBoxContainer.new()
+		var nm := UI.label(d.name, "Bold", 14); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.clip_text = true; h.add_child(nm)
+		h.add_child(UI.label(UI.num(d.pop), "Quiet", 12))
+		var rp := UI.label(T.t("rep_" + Defs.rep_band(d.rep)), "Quiet", 12); rp.custom_minimum_size.x = 110; rp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		rp.add_theme_color_override("font_color", UI.GOOD if d.rep >= 400 else (UI.BAD if d.rep < 0 else UI.INK2)); h.add_child(rp)
+		_add(h)
+
+
+func _sheet_inds() -> void:
+	_title(T.t("tool_inds"), T.t("indsSub"))
+	for i: World.Industry in w.industries:
+		if not i.active: continue
+		var sp: Dictionary = Defs.INDUSTRY[i.type]
+		var io := ", ".join(sp.get("in", []).map(func(c): return T.t("cargo_" + c))) + " → " + ", ".join(sp.get("out", []).map(func(c): return T.t("cargo_" + c)))
+		var b := UI.button("%s · %s\n%s" % [T.t("ind_" + i.type), i.town, io], "Plain"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 13)
+		if w.starved(i): b.add_theme_color_override("font_color", UI.WARN)
+		b.pressed.connect(func(): main.fly(i.pos, 4000))
+		_add(b)
+
+
+func _sheet_subs() -> void:
+	_title(T.t("tool_subs"), T.t("subsSub"))
+	if w.subs.is_empty(): _text(T.t("noSubs")); return
+	for x in w.subs:
+		var name := _sub_name(x)
+		var left := roundi((x["until"] - w.t) / 60.0)
+		var b := UI.button("%s\n%s" % [name, T.t("subWon" if x["won"] else "subOpen", {"h": left})], "Plain"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 13)
+		if x["won"]: b.add_theme_color_override("font_color", UI.GOOD)
+		b.pressed.connect(func():
+			var a: Vector2; var c: Vector2
+			if x["kind"] == "pax": a = w.zones[x["a"]].pos; c = w.zones[x["b"]].pos
+			else: a = w.industries[x["a"]].pos; c = w.industries[x["b"]].pos
+			main.fit(PackedVector2Array([a, c])); main.show_wish(a, c))
+		_add(b)
+
+
+func _sub_name(x: Dictionary) -> String:
+	if x["kind"] == "pax": return T.t("subPax", {"a": w.zones[x["a"]].name, "b": w.zones[x["b"]].name})
+	return T.t("subCargo", {"c": T.t("cargo_" + x["cargo"]), "a": w.industries[x["a"]].town, "b": w.industries[x["b"]].town})
+
+
+# ---------------------------------------------------------------- messages
+func _err(r: Dictionary) -> void:
+	var e: String = r["err"]
+	toast(T.t("err_" + e, {"d": r["d"].name if r.has("d") else ""}), true); Sfx.play("error"); haptic(30)
+
+
+func toast(text: String, bad := false) -> void:
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 8, UI.BAD if bad else UI.RULE, 1, 12))
+	var l := UI.label(text, "", 14); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 200
+	p.add_child(l); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.add_child(p)
+	if toast_box.get_child_count() > 3: toast_box.get_child(0).queue_free()
+	p.modulate.a = 0; var tw := create_tween(); tw.tween_property(p, "modulate:a", 1.0, 0.18)
+	tw.tween_interval(3.2 if not bad else 4.2); tw.tween_property(p, "modulate:a", 0.0, 0.3); tw.tween_callback(p.queue_free)
+
+
+func haptic(ms: int) -> void:
+	if Game.settings.get("haptics", true) and OS.has_feature("mobile"): Input.vibrate_handheld(ms)
+
+
+func _events() -> void:
+	if w.day() != _last_day:
+		if _last_day >= 0 and Game.running: Sfx.play("day")
+		_last_day = w.day()
+	for e in w.events:
+		match e["type"]:
+			"subOffer": toast(T.t("tSubOffer", {"x": _sub_name(e["sub"])}))
+			"subWon": toast(T.t("tSubWon", {"x": _sub_name(e["sub"])})); Sfx.play("won")
+			"grow": toast(T.t("tGrow", {"d": e["d"].name, "n": UI.num(e["n"])})); main.ring(e["d"].pos, UI.GOOD)
+			"ad": toast(T.t("tAd", {"d": e["d"].name}))
+			"shift":
+				if e["h"] == 1:
+					toast(T.t("tShift1"))
+			"evSoon": toast(T.t("tEvSoon_" + e["ev"]["kind"], {"name": e["ev"]["name"]})); Sfx.play("event")
+			"evStart":
+				if e["ev"]["kind"] == "storm":
+					toast(T.t("tStormOn"), true)
+			"indOpen": toast(T.t("tIndOpen", {"x": T.t("ind_" + e["i"].type), "t": e["i"].town}))
+			"indClose": toast(T.t("tIndClose", {"x": T.t("ind_" + e["i"].type), "t": e["i"].town}), true)
+	w.events.clear()

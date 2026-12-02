@@ -38,7 +38,7 @@ jobs:
           (cd native && for f in $(find scripts tests -name "*.gd"); do echo "== $f"; timeout 60 $G --headless --path . --check-only --script "res://$f" 2>&1 | grep -E "ERROR|error|Parse|at:" | head -40; done) > check/scripts.txt 2>&1 || true
           (timeout 900 $G --headless --path native -s res://tests/run.gd 2>&1 | tail -200) > check/test.txt || true
           if [ -f native/tests/shots.gd ]; then
-            (timeout 600 xvfb-run -a -s "-screen 0 1600x900x24" $G --path native --rendering-driver opengl3 -s res://tests/shots.gd 2>&1 | tail -120) > check/shots.txt || true
+            (timeout 600 xvfb-run -a -s "-screen 0 2000x1400x24" $G --path native --rendering-driver opengl3 -s res://tests/shots.gd 2>&1 | tail -120) > check/shots.txt || true
             cp -r native/check-shots/. check/ 2>/dev/null || true
           fi
           cat check/scripts.txt; cat check/test.txt

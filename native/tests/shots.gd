@@ -1,0 +1,88 @@
+extends SceneTree
+## Screenshots for checking the look on GitHub's computers (software rendering under xvfb):
+## godot --path native --rendering-driver opengl3 -s res://tests/shots.gd  ->  native/check-shots/*.png
+
+var out := ""
+var main: Node
+
+
+func _initialize() -> void:
+	out = ProjectSettings.globalize_path("res://check-shots"); DirAccess.make_dir_recursive_absolute(out)
+	DisplayServer.window_set_size(Vector2i(1600, 900))
+	change_scene_to_file("res://scenes/main.tscn")
+	run()
+
+
+func frames(n: int) -> void:
+	for i in n: await process_frame
+
+
+func shot(name: String) -> void:
+	await frames(3)
+	var img := root.get_viewport().get_texture().get_image()
+	img.save_png(out + "/" + name + ".png")
+	print("shot ", name, " ", img.get_size())
+
+
+func settle(map: MapView, secs := 8.0) -> void:
+	var t0 := Time.get_ticks_msec()
+	await frames(10)
+	while map.loading() > 0 and Time.get_ticks_msec() - t0 < secs * 1000: await frames(5)
+	await frames(30)
+
+
+func run() -> void:
+	await frames(20)
+	main = current_scene
+	var map: MapView = main.map
+	await settle(map, 25)
+	await shot("01-menu")
+	if not Game.city_available("izmir"): print("no izmir data"); quit(); return
+	Game.new_game("izmir"); main.menu.visible = false
+	await frames(10)
+	var w := Game.world(); w.rng.seed = 3
+	# a few lines through busy places, like a player would make
+	var bl := w.blocks.duplicate(); bl.sort_custom(func(a, b): return a.pop + a.jobs > b.pop + b.jobs)
+	var made := 0
+	for k in 3:
+		var ids: Array = []
+		for b in bl.slice(k * 40, k * 40 + 400):
+			if ids.size() >= 6: break
+			if ids.any(func(i): return w.stops[i].pos.distance_to(b.pos) < 1300): continue
+			if ids.size() and w.stops[ids.back()].pos.distance_to(b.pos) > 4500: continue
+			var r := w.place_stop("road", b.pos)
+			if r.has("stop"): ids.append(r["stop"].id)
+		var rr := w.create_route(["BUS", "TRAM", "BUS"][k], ids)
+		if rr.has("route"):
+			made += 1
+			for v in 3: w.add_vehicle(rr["route"].id)
+	print("lines made ", made)
+	w.step(120)
+	var pts := PackedVector2Array()
+	for s: World.Stop in w.stops: pts.append(s.pos)
+	main.fit(pts)
+	await frames(60); await settle(map)
+	await shot("02-city")
+	var r0: World.Route = w.routes.values()[0]
+	map.look_at_point(w.point_at(r0, r0.len * 0.4), 1500); map.yaw = 0.6
+	await settle(map, 30)
+	await shot("03-iso")
+	map.look_at_point(w.point_at(r0, r0.len * 0.4), 500); map.yaw = 0.9
+	await settle(map, 20)
+	await shot("04-close")
+	main.hud.set_tool("list"); main.hud.open_route = r0.id; main.hud.net.selected_route = r0.id; main.hud.render_sheet(true)
+	map.look_at_point(w.point_at(r0, r0.len * 0.5), 5000); map.yaw = 0
+	await settle(map)
+	await shot("05-list")
+	main.hud.set_tool("line"); main.hud.line_mode = "METRO"; main.hud._fill_chips(); main.hud.render_sheet(true)
+	await shot("06-line-tool")
+	DisplayServer.window_set_size(Vector2i(540, 1170)); await frames(20)
+	main.hud.set_tool("list"); await settle(map)
+	await shot("07-phone")
+	main.menu.open_pause(); await frames(30)
+	await shot("08-pause")
+	main.menu.show_page("new"); await frames(20)
+	await shot("09-new")
+	DisplayServer.window_set_size(Vector2i(1170, 540)); await frames(20); main.menu.close(); await frames(20)
+	await shot("10-landscape")
+	quit()

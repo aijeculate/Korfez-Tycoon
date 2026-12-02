@@ -1,0 +1,120 @@
+class_name MapOverlay
+extends Control
+## Drawn over the 3D map in screen space: place names that don't overlap, stop names up close, rings where something
+## happened, a new line drawing itself, and the arc of a wish between two places.
+
+var map: MapView
+var w: World
+var _rings: Array = []      # [pos, colour, start ms]
+var _grow: Array = []       # [coords, colour, start ms]
+var _wish: Array = []       # [a, b, start ms]
+var _font: Font
+var _bold: Font
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.fonts(); _font = UI.sans_bold; _bold = UI.sans_black
+
+
+func ring(p: Vector2, c: Color) -> void:
+	_rings.append([p, c, Time.get_ticks_msec()])
+
+
+func grow(coords: PackedVector2Array, c: Color) -> void:
+	_grow = [[coords, c, Time.get_ticks_msec()]]
+
+
+func wish(a: Vector2, b: Vector2) -> void:
+	_wish = [[a, b, Time.get_ticks_msec()]]
+
+
+func _process(_d: float) -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	if map == null: return
+	var now := Time.get_ticks_msec()
+	var taken: Array = []
+	var vs := size
+	# place names: bigger places first, then smaller ones where there is room
+	if Game.settings.get("labels", true):
+		var lim := 0
+		if map.size < 60000: lim = 1
+		if map.size < 26000: lim = 2
+		if map.size < 9000: lim = 3
+		if map.size < 3500: lim = 4
+		var n := 0
+		for l in map.labels:
+			var rank: int = l[1]
+			if rank > lim: continue
+			var sp := map.ground_to_screen(Vector2(l[2], l[3]))
+			if sp.x < -100 or sp.y < -40 or sp.x > vs.x + 100 or sp.y > vs.y + 40: continue
+			var fs := [22, 17, 14, 13, 12][rank]
+			var f: Font = _bold if rank <= 1 else _font
+			var text: String = l[0].to_upper() if rank <= 2 else l[0]
+			var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var r := Rect2(sp - Vector2(tw.x / 2, fs * 0.8), Vector2(tw.x, fs * 1.1)).grow(6)
+			if taken.any(func(o): return o.intersects(r)): continue
+			taken.append(r)
+			var col := Color(0.92, 0.94, 0.96, 0.92 if rank <= 1 else 0.72)
+			draw_string_outline(f, r.position + Vector2(6, fs * 0.95 + 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.04, 0.05, 0.06, 0.85))
+			draw_string(f, r.position + Vector2(6, fs * 0.95 + 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			n += 1
+			if n > 60: break
+	# stop names up close
+	if w and map.size < 4500:
+		for s: World.Stop in w.stops:
+			if s.dead: continue
+			var sp := map.ground_to_screen(s.pos, 6)
+			if sp.x < 0 or sp.y < 0 or sp.x > vs.x or sp.y > vs.y: continue
+			var tw := _font.get_string_size(s.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+			var r := Rect2(sp + Vector2(10, -16), tw + Vector2(10, 6))
+			if taken.any(func(o): return o.intersects(r)): continue
+			taken.append(r)
+			draw_rect(r, Color(UI.BOARD, 0.85)); draw_rect(r, UI.RULE, false, 1)
+			draw_string(_font, r.position + Vector2(5, 14), s.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UI.INK)
+			if s.wait_n > 0:
+				var wt := str(s.wait_n); var ww := UI.dots.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+				var c := UI.BAD if s.wait_n > 500 else UI.AMBER
+				draw_string(UI.dots, Vector2(r.end.x + 4, r.position.y + 14), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, c)
+	# rings
+	var keep: Array = []
+	for g in _rings:
+		var k: float = (now - g[2]) / 900.0
+		if k >= 1: continue
+		keep.append(g)
+		var c: Color = g[1]; c.a = 1 - k
+		draw_arc(map.ground_to_screen(g[0]), 10 + 46 * k, 0, TAU, 40, c, 3 - 2 * k, true)
+	_rings = keep
+	# a new line drawing itself along its route
+	if _grow.size():
+		var g: Array = _grow[0]; var k := clampf((now - g[2]) / 900.0, 0, 1); var pts: PackedVector2Array = g[0]
+		if k >= 1 and now - g[2] > 1400: _grow = []
+		else:
+			var cum := 0.0; var total := Geo.path_len(pts); var lim := total * (1 - pow(1 - k, 3))
+			var sc := PackedVector2Array([map.ground_to_screen(pts[0])])
+			for i in range(1, pts.size()):
+				var d := pts[i - 1].distance_to(pts[i])
+				if cum + d >= lim:
+					sc.append(map.ground_to_screen(pts[i - 1].lerp(pts[i], (lim - cum) / maxf(d, 0.01)))); break
+				cum += d; sc.append(map.ground_to_screen(pts[i]))
+			var a := 1.0 if k < 1 else 1.0 - (now - g[2] - 900) / 500.0
+			if sc.size() > 1:
+				draw_polyline(sc, Color(1, 1, 1, 0.9 * a), 9, true); draw_polyline(sc, Color(g[1], a), 5, true)
+				draw_circle(sc[sc.size() - 1], 8, Color(1, 1, 1, a))
+	# a wish: an arc from where people are to where they want to go
+	if _wish.size():
+		var g: Array = _wish[0]; var age := (now - g[2]) / 1000.0
+		if age > 6: _wish = []
+		else:
+			var a := map.ground_to_screen(g[0]); var b := map.ground_to_screen(g[1])
+			var mid := (a + b) / 2 + (b - a).orthogonal().normalized() * a.distance_to(b) * 0.18
+			var pts := PackedVector2Array()
+			for i in 33:
+				var t := i / 32.0; pts.append(a.lerp(mid, t).lerp(mid.lerp(b, t), t))
+			var al := minf(1, (6 - age) / 0.8)
+			draw_polyline(pts, Color(UI.WARN, 0.9 * al), 4, true)
+			var head := int(fposmod(age * 20, 32))
+			draw_circle(pts[head], 6, Color(UI.AMBER, al)); draw_circle(a, 7, Color(UI.WARN, al)); draw_circle(b, 7, Color(UI.WARN, al))
