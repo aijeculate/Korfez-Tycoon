@@ -538,7 +538,7 @@ func shore_at(p: Vector2) -> Vector2:
 	var best := Vector2.INF; var bd := INF
 	for r in [0.0, 60.0, 120.0, 200.0, 300.0]:
 		for i in (1 if r == 0 else 16):
-			var q := p + Vector2(cos(TAU * i / 16.0), sin(TAU * i / 16.0)) * r
+			var q: Vector2 = p + Vector2(cos(TAU * i / 16.0), sin(TAU * i / 16.0)) * float(r)
 			if elev(q) < Defs.SEA: continue
 			var wet := 0
 			for j in 12:
