@@ -77,15 +77,15 @@ def classify(t, area):
     if lu == "quarry":
         res = t.get("resource", "")
         return ("coalmine" if "coal" in res else "oremine" if any(k in res for k in ("ore", "iron", "copper", "metal")) else "quarry", 30000)
-    if lu == "vineyard": return ("vineyard", 150000)
+    if lu == "vineyard": return ("vineyard", 40000)
     if lu == "orchard":
         tr = t.get("trees", "") + t.get("produce", "")
-        return ("olive" if "olive" in tr or (city == "izmir" and not tr) else "farm", 200000)
-    if lu == "greenhouse_horticulture": return ("greenhouse", 40000)
+        return ("olive" if "olive" in tr or (city == "izmir" and not tr) else "farm", 50000)
+    if lu == "greenhouse_horticulture": return ("greenhouse", 15000)
     if lu == "aquaculture": return ("fishery", 5000)
     if lu == "farmland":
         crop = t.get("crop", "")
-        return ("cotton" if "cotton" in crop else "farm", 1500000)
+        return ("cotton" if "cotton" in crop else "farm", 250000)
     if lu == "farmyard" and ("süt" in name or "mandıra" in name or t.get("produce") == "milk"): return ("dairy", 5000)
     if lu == "port" or t.get("harbour") == "yes" or t.get("seamark:type") == "harbour" or ind == "port":
         return ("fishery" if "balık" in name or t.get("seamark:harbour:category") == "fishing" else "port", 60000)
@@ -134,7 +134,7 @@ for typ, nm, c, A in cand:
     placed.append((typ, p)); new.append([typ, nm, c])
 # not too many of one kind: farmland and logistics are everywhere
 per = collections.Counter(); keep = []
-CAP = {"farm": 30, "logistics": 18, "factory": 30, "olive": 20, "quarry": 16, "greenhouse": 14, "vineyard": 12}
+CAP = {"farm": 28, "logistics": 14, "factory": 20, "olive": 20, "quarry": 14, "greenhouse": 14, "vineyard": 12, "scrapyard": 10, "port": 8}
 for n in new:
     if per[n[0]] >= CAP.get(n[0], 14): continue
     per[n[0]] += 1; keep.append(n)

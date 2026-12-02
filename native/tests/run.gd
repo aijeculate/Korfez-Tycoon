@@ -30,6 +30,7 @@ func city(id: String) -> void:
 	var co := Company.new()
 	var t0 := Time.get_ticks_msec()
 	var w := load_world(id, co)
+	if w == null: ok(false, id + " world could not be made (script error)"); return
 	print("load ms ", Time.get_ticks_msec() - t0, " nodes ", w.gn_pos.size(), " edges ", w.ge.size(), " blocks ", w.blocks.size(), " districts ", w.districts.size(), " dem ", w.geo.has_dem())
 	ok(w.blocks.size() > 100 and w.ge.size() > 100, id + " world loaded")
 
