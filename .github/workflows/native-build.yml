@@ -59,6 +59,10 @@ jobs:
           G=~/godot-cache/Godot_v${GV}-stable_linux.x86_64
           mkdir -p logs native/export/windows native/export/linux
           (timeout 600 $G --headless --path native --import || true) 2>&1 | tail -20 > logs/import.txt
+          # never publish a game that doesn't load: the simulation tests must pass with no script errors
+          (timeout 900 $G --headless --path native -s res://tests/run.gd 2>&1 || true) | tee logs/test.txt | tail -5
+          grep -q "RESULT: PASS" logs/test.txt
+          ! grep -q "SCRIPT ERROR" logs/test.txt
           $G --headless --path native --export-release "Android" export/korfez-tycoon.apk 2>&1 | tee logs/android.txt
           $G --headless --path native --export-release "Windows" export/windows/KorfezTycoon.exe 2>&1 | tee logs/windows.txt
           $G --headless --path native --export-release "Linux" export/linux/KorfezTycoon.x86_64 2>&1 | tee logs/linux.txt
