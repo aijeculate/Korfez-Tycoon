@@ -10,6 +10,7 @@ var active := false
 var _fine := false
 var _held_a := false
 var _hint_t := 0.0
+var _dev := 0          # the controller last used
 
 
 func _ready() -> void:
@@ -19,6 +20,7 @@ func _ready() -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.3):
+		_dev = e.device
 		if not active: active = true; pos = get_viewport_rect().size / 2; queue_redraw()
 	elif e is InputEventScreenTouch or (e is InputEventMouseMotion and not e.has_meta("pad")):
 		if active and not e.has_meta("pad"): active = false; queue_redraw()
@@ -52,15 +54,21 @@ func _cycle_tool(d: int) -> void:
 	var i := (list.find(h.tool) + d + list.size()) % list.size(); h.set_tool(list[i])
 
 
+## The cursor lives in the interface's (scaled) coordinates; events fed to Input are in window pixels, so convert,
+## or on a phone, where the interface is scaled up, every click lands far from the cursor.
+func _win(p: Vector2) -> Vector2:
+	return get_viewport().get_final_transform() * p
+
+
 func _click(down: bool) -> void:
-	var m := InputEventMouseButton.new(); m.button_index = MOUSE_BUTTON_LEFT; m.pressed = down; m.position = pos; m.global_position = pos
+	var m := InputEventMouseButton.new(); m.button_index = MOUSE_BUTTON_LEFT; m.pressed = down; m.position = _win(pos); m.global_position = _win(pos)
 	m.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0; m.set_meta("pad", true)
 	Input.parse_input_event(m)
 
 
 func _process(delta: float) -> void:
 	if not active: return
-	var dev := 0
+	var dev := _dev
 	var l := Vector2(Input.get_joy_axis(dev, JOY_AXIS_LEFT_X), Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y))
 	var r := Vector2(Input.get_joy_axis(dev, JOY_AXIS_RIGHT_X), Input.get_joy_axis(dev, JOY_AXIS_RIGHT_Y))
 	var lt := Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT); var rt := Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT)
@@ -69,9 +77,11 @@ func _process(delta: float) -> void:
 		var sp: float = (190.0 + 860.0 * mag * mag) * float(Game.settings.get("pad_speed", 1.0)) * (0.25 if _fine else 1.0)
 		var over := get_viewport().gui_get_hovered_control() != null and not (get_viewport().gui_get_hovered_control() is Hud)
 		if over: sp *= 0.6
+		var before := pos
 		pos += l.normalized() * (mag - 0.15) / 0.85 * sp * delta
 		var vs := get_viewport_rect().size; pos = pos.clamp(Vector2.ZERO, vs)
-		var mv := InputEventMouseMotion.new(); mv.position = pos; mv.global_position = pos; mv.set_meta("pad", true)
+		var mv := InputEventMouseMotion.new(); mv.position = _win(pos); mv.global_position = _win(pos); mv.set_meta("pad", true)
+		mv.relative = _win(pos) - _win(before)
 		mv.button_mask = MOUSE_BUTTON_MASK_LEFT if Input.is_joy_button_pressed(dev, JOY_BUTTON_A) else 0
 		Input.parse_input_event(mv)
 		# at the edge of the screen the map scrolls

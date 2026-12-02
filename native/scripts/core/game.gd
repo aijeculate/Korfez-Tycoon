@@ -24,7 +24,7 @@ var slot := ""              # the manual slot this game was last saved to or loa
 var play_seconds := 0.0
 var settings := {
 	"lang": "tr", "sound": true, "music": true, "haptics": true, "quality": "high", "pad_speed": 1.0, "ui_scale": 1.0,
-	"autosave_min": 2, "labels": true, "edge_pan": true, "terrain_shade": true,
+	"autosave_min": 2, "labels": true, "edge_pan": true, "terrain_shade": true, "orientation": "auto",
 }
 var _autosave_at := 0.0
 var _saved_key := ""

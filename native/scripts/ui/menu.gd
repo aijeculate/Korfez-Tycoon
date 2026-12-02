@@ -293,6 +293,7 @@ func _settings() -> void:
 	_head(T.t("settings"))
 	var onoff := [[true, T.t("on")], [false, T.t("off")]]
 	_choice("set_lang", "lang", [["tr", "Türkçe"], ["en", "English"]])
+	_choice("set_orientation", "orientation", [["auto", T.t("or_auto")], ["landscape", T.t("or_landscape")], ["portrait", T.t("or_portrait")]])
 	_choice("set_sound", "sound", onoff)
 	_choice("set_music", "music", onoff)
 	_choice("set_haptics", "haptics", onoff)

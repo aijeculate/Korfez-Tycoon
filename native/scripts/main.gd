@@ -73,6 +73,10 @@ func _apply_settings() -> void:
 	var low: bool = Game.settings.get("quality", "high") == "low"
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
 	Engine.max_fps = 30 if low else 0
+	if OS.has_feature("mobile"):
+		var o: String = Game.settings.get("orientation", "auto")
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE if o == "landscape" else
+			(DisplayServer.SCREEN_SENSOR_PORTRAIT if o == "portrait" else DisplayServer.SCREEN_SENSOR))
 
 
 func _on_city(id: String) -> void:

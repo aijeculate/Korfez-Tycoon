@@ -41,7 +41,8 @@ jobs:
             (timeout 600 xvfb-run -a -s "-screen 0 2000x1400x24" $G --path native --rendering-driver opengl3 -s res://tests/shots.gd 2>&1 | tail -120) > check/shots.txt || true
             cp -r native/check-shots/. check/ 2>/dev/null || true
           fi
-          cat check/scripts.txt; cat check/test.txt
+          (timeout 900 $G --headless --path native -s res://tests/bash.gd 2>&1 | grep -vE "ALSA|libpulse|audio" | tail -300) > check/bash.txt || true
+          cat check/scripts.txt; cat check/test.txt; grep -E "STEP|SCRIPT ERROR|  at:|BASH" check/bash.txt | head -120
       - name: Keep the results
         if: always()
         run: |
