@@ -119,8 +119,16 @@ func back() -> void:
 	elif in_game: close()
 
 
+## Pages change after the current input event has been handled (see Hud.render_sheet): the row that was pressed
+## must not be removed while the touch is still being delivered to it.
 func show_page(p: String) -> void:
-	page = p; stack.append(p)
+	page = p
+	_show_page_now.call_deferred(p)
+
+
+func _show_page_now(p: String) -> void:
+	if page != p: return
+	stack.append(p)
 	for c in page_box.get_children(): page_box.remove_child(c); c.queue_free()
 	match p:
 		"main": _main()

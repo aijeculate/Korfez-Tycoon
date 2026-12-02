@@ -436,7 +436,22 @@ func start_edit(r: World.Route) -> void:
 
 
 # ---------------------------------------------------------------- the panel
+var _render_queued := false
+var _render_fresh := false
+
+
+## The panel is rebuilt after the current input event has been handled, never during it: rebuilding removes the
+## button that was just pressed, and on a phone the same touch is still being delivered to it as a mouse click,
+## which crashed the game.
 func render_sheet(fresh := false) -> void:
+	_render_fresh = _render_fresh or fresh
+	if _render_queued: return
+	_render_queued = true
+	_render_now.call_deferred()
+
+
+func _render_now() -> void:
+	_render_queued = false; var fresh := _render_fresh; _render_fresh = false
 	if w == null: return
 	var key := "%s|%s|%s|%d|%d|%d" % [tool, mode, str(sel), open_route, draft.size(), editing]
 	if fresh or key != _sheet_key: _sheet_key = key

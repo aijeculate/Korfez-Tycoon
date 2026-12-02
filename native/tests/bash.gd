@@ -23,6 +23,22 @@ func step(what: String) -> void:
 	n += 1; print("STEP %d %s" % [n, what])
 
 
+## A finger on a button, as a phone delivers it: a touch, which Godot also turns into a mouse click.
+func touch(c: Control) -> void:
+	if c == null or not c.is_visible_in_tree(): print("  (nothing to touch)"); return
+	var p := c.get_global_rect().get_center()
+	for down in [true, false]:
+		var t := InputEventScreenTouch.new(); t.index = 0; t.position = p; t.pressed = down
+		Input.parse_input_event(t); await frames(1)
+	await frames(3)
+
+
+func find_button(root: Node, text_part: String, variation := "") -> Button:
+	for c in root.find_children("*", "Button", true, false):
+		if c.is_visible_in_tree() and (text_part == "" or c.text.contains(text_part)) and (variation == "" or c.theme_type_variation == variation): return c
+	return null
+
+
 func tap(p: Vector2) -> void:
 	hud.on_tap(p, map.ground_to_screen(p)); await frames(2)
 
@@ -74,6 +90,31 @@ func run() -> void:
 	await tap(bus[4].pos)
 	hud._confirm_line(); await frames(5)
 	print("  lines ", w.routes.size())
+	step("TOUCH: a long bus line confirmed with the real button (crashed on a phone)")
+	hud.set_tool("line"); hud.line_mode = "BUS"; hud._fill_chips()
+	for s in bus.slice(0, 6): await tap(s.pos)
+	await tap(bus[0].pos)   # back to the start: a loop
+	await frames(3)
+	var nl := w.routes.size()
+	await touch(find_button(hud.sheet_box, "", "Primary")); await frames(5)
+	print("  lines ", nl, " -> ", w.routes.size())
+	step("TOUCH: stop-kind chips, tool buttons, the panel's close button")
+	hud.set_tool("stop"); await frames(3)
+	for kname in ["Metro", "Tren", "Otobüs"]:
+		await touch(find_button(hud.chip_row, kname))
+		await tap(bus[3].pos + Vector2(40, 0))
+	for tb in hud.tool_btns.values(): await touch(tb)
+	await touch(hud.mode_btn); await touch(hud.mode_btn)
+	hud.set_tool("list"); await frames(3)
+	for b in hud.sheet_box.find_children("*", "Button", true, false).slice(0, 4): await touch(b)
+	await touch(find_button(hud.sheet_box, "+")); await touch(find_button(hud.sheet_box, "Gündüz")); await frames(3)
+	step("TOUCH: menu rows")
+	main.menu.open_pause(); await frames(4)
+	await touch(find_button(main.menu.page_box, "")); await frames(4)   # back to the game
+	main.menu.open_pause(); await frames(4)
+	for row in ["Ayarlar", "Şehirler", "Kaydet"]:
+		await touch(find_button(main.menu.page_box, row)); await frames(4); main.menu.back(); await frames(4)
+	main.menu.close(); await frames(4)
 	step("metro line between metro stations, with a bend")
 	var metros := w.stops.filter(func(s): return s.kind == "metro" and not s.dead)
 	hud.set_tool("line"); hud.line_mode = "METRO"; hud._fill_chips()
