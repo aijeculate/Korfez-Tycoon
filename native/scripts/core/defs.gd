@@ -31,7 +31,7 @@ const CFG := {
 	"trips": 170.0,           # trip wishes per game minute across a city at peak factor 1 (the web game had 700)
 	"patience": 90.0, "fareBase": 2.5, "fareKm": 0.6,
 	"group": 8, "served": 0.6,
-	"roadKm": 28000, "roadSnap": 120.0, "walk": 350.0, "dwell": 0.4,
+	"roadKm": 28000, "roadSnap": 170.0, "walk": 350.0, "dwell": 0.4,
 	"goodsJobs": 600, "staffPerJob": 0.2,
 	"holdMax": 12.0, "processRate": 1.2, "storeCap": 300.0,
 	"maxLoan": 2000000, "loanStep": 100000, "interestDay": 0.004,
