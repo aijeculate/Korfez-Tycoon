@@ -73,10 +73,12 @@ func run() -> void:
 	map.look_at_point(w.point_at(r0, r0.len * 0.4), 500); map.yaw = 0.9
 	await settle(map, 20)
 	await shot("04-close")
+	G.running = false
 	var v0: World.Vehicle = r0.vehicles[0]
-	map.look_at_point(w.point_at(r0, v0.pos), 230); map.yaw = 1.2
+	map.look_at_point(w.point_at(r0, v0.pos), 160); map.yaw = 1.2
 	await settle(map, 20)
 	await shot("04b-vehicle")
+	G.running = true
 	main.hud.set_tool("list"); main.hud.open_route = r0.id; main.hud.net.selected_route = r0.id; main.hud.render_sheet(true)
 	map.look_at_point(w.point_at(r0, r0.len * 0.5), 5000); map.yaw = 0
 	await settle(map)
@@ -104,4 +106,18 @@ func run() -> void:
 		map.look_at_point(wi.geo.xy(29.0, 41.03), 40000); map.yaw = 0
 		await settle(map, 20)
 		await shot("12-istanbul-wide")
+	# save, load and export through the same paths the menus use
+	var before: int = 0
+	for c in G.cities.values(): before += c.routes.size()
+	print("save ", G.save_to("check"))
+	print("export ", G.export_save(ProjectSettings.globalize_path("user://check-export.json")))
+	print("load ", G.load_slot("check")); await frames(5)
+	while G.busy: await frames(5)
+	var after: int = 0
+	for c in G.cities.values(): after += c.routes.size()
+	print("cities after load ", G.cities.keys(), " lines ", before, " -> ", after, " current ", G.current)
+	print("import ", G.import_save(ProjectSettings.globalize_path("user://check-export.json"))); await frames(5)
+	while G.busy: await frames(5)
+	print("after import cities ", G.cities.keys(), " money ", roundi(G.company.money))
+	print("saves ", G.list_saves().map(func(x): return x["slot"]))
 	quit()
