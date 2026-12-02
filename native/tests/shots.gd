@@ -101,7 +101,7 @@ func run() -> void:
 	main.pad.active = true; main.pad.pos = Vector2(main.pad.get_viewport().get_visible_rect().size.x * 0.5, 100)
 	print("pad expects a tap at ", map.screen_to_ground(main.pad.pos).round())
 	print("pad pos ", main.pad.pos, " window ", main.pad._win(main.pad.pos), " visible ", main.pad.get_viewport().get_visible_rect().size, " win ", DisplayServer.window_get_size(), " ground back ", map.screen_to_ground(main.pad.pos), " target ", target_p)
-	var k0 := w.stops.size(); main.pad._click(true); await frames(2); main.pad._click(false); await frames(5)
+	var k0 := w.stops.size(); main.pad._click(true); main.pad._click(false); await frames(5)   # same frame: software rendering is slow enough to make two frames a long press
 	print("pad click: ", ("stop %d m from the cursor" % roundi(w.stops.back().pos.distance_to(target_p))) if w.stops.size() > k0 else "no stop made")
 	await shot("06d-pad")
 	main.pad.active = false; G.set_setting("ui_scale", 1.0); await frames(10)
