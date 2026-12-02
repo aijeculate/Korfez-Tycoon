@@ -16,6 +16,7 @@ const TOP_SIZE := 9000.0         # straight down above this
 const ISO_SIZE := 1600.0         # fully tilted below this
 const ISO_PITCH := 38.0
 const MAX_LOADED := 90
+const MAX_BLD := 14             # squares with buildings in memory at once
 
 var city := ""
 var meta := {}
@@ -274,6 +275,21 @@ func _stream() -> void:
 		var c: Dictionary = _chunks[k]
 		if c.get("node"): c["node"].visible = want.has(k) or size <= DETAIL_SIZE
 		if c.get("bld"): c["bld"].visible = show_b and want.has(k)
+	# buildings only for the squares nearest the middle of the view, and only close in
+	if size <= BUILD_SIZE * 1.25:
+		var mid := target
+		var near: Array = want.keys(); near.sort_custom(func(a, b): return _dist(a, mid, ch) < _dist(b, mid, ch))
+		for k in near.slice(0, MAX_BLD):
+			var c: Dictionary = _chunks[k]
+			if c.get("bstate", 0) == 0:
+				c["bstate"] = 1; _tasks.append(WorkerThreadPool.add_task(_load_bld.bind(k), false, "buildings"))
+		var have_b: Array = _chunks.keys().filter(func(k): return _chunks[k].get("bstate", 0) == 2)
+		if have_b.size() > MAX_BLD:
+			have_b.sort_custom(func(a, b): return _dist(a, mid, ch) > _dist(b, mid, ch))
+			for k in have_b.slice(0, have_b.size() - MAX_BLD):
+				var c: Dictionary = _chunks[k]
+				if c.get("bld"): c["bld"].queue_free()
+				c.erase("bld"); c["bstate"] = 0
 	if _chunks.size() > MAX_LOADED:   # forget the squares looked at longest ago
 		var ks: Array = _chunks.keys().filter(func(k): return _chunks[k]["state"] == 2 and not want.has(k))
 		ks.sort_custom(func(a, b): return _chunks[a]["used"] < _chunks[b]["used"])
@@ -283,6 +299,10 @@ func _stream() -> void:
 			_chunks.erase(ks[i])
 
 
+func _dist(k: Vector2i, p: Vector2, ch: float) -> float:
+	return ((Vector2(k) + Vector2(0.5, 0.5)) * ch).distance_squared_to(p)
+
+
 func _load(k: Vector2i) -> void:
 	var path := "%s/c_%d_%d.bin" % [_dir, k.x, k.y]
 	var d := MapChunk.parse(FileAccess.get_file_as_bytes(path))
@@ -290,7 +310,13 @@ func _load(k: Vector2i) -> void:
 	if not d.is_empty():
 		out["area"] = MapChunk.area_arrays(d["areas"])
 		out["line"] = MapChunk.line_arrays(d["lines"])
-		out["bld"] = MapChunk.building_arrays(d["blds"])
+	_mutex.lock(); _done.append(out); _mutex.unlock()
+
+
+func _load_bld(k: Vector2i) -> void:
+	var d := MapChunk.parse(FileAccess.get_file_as_bytes("%s/c_%d_%d.bin" % [_dir, k.x, k.y]))
+	var out := {"k": k, "city": city, "only_bld": true}
+	if not d.is_empty(): out["bld"] = MapChunk.building_arrays(d["blds"])
 	_mutex.lock(); _done.append(out); _mutex.unlock()
 
 
@@ -307,19 +333,24 @@ func _finish_loads() -> void:
 			else: still.append(t)
 		_tasks = still
 	if _done.is_empty(): return
-	_mutex.lock(); var batch := _done.slice(0, 2); _done = _done.slice(2); _mutex.unlock()   # two per frame keeps frames smooth
+	_mutex.lock(); var batch := _done.slice(0, 1); _done = _done.slice(1); _mutex.unlock()   # one per frame keeps frames smooth
 	for o in batch:
 		if o["city"] != city or not _chunks.has(o["k"]): continue
+		var c0: Dictionary = _chunks[o["k"]]
+		if o.has("only_bld"):
+			if c0.get("bstate", 0) != 1 or not c0.get("node"): c0["bstate"] = 0; continue
+			c0["bstate"] = 2
+			if o.has("bld") and not o["bld"][0].is_empty():
+				var bm := MeshInstance3D.new(); bm.mesh = MapChunk.mesh_from(o["bld"], "bld"); bm.material_override = _bld_mat
+				bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; c0["node"].add_child(bm); c0["bld"] = bm
+				bm.visible = size <= BUILD_SIZE
+			continue
 		var node := Node3D.new(); add_child(node)
 		if o.has("area"):
 			var a := MeshInstance3D.new(); a.mesh = MapChunk.mesh_from(o["area"], "area"); a.material_override = _ground_mat; node.add_child(a)
 			var l := MeshInstance3D.new(); l.mesh = MapChunk.mesh_from(o["line"], "line"); l.material_override = _line_mat; node.add_child(l)
-		var c: Dictionary = _chunks[o["k"]]; c["state"] = 2; c["node"] = node
-		if o.has("bld") and not o["bld"][0].is_empty():
-			var b := MeshInstance3D.new(); b.mesh = MapChunk.mesh_from(o["bld"], "bld"); b.material_override = _bld_mat
-			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; node.add_child(b); c["bld"] = b
-			b.visible = size <= BUILD_SIZE
-	if not _done.is_empty(): set_process(true)
+		c0["state"] = 2; c0["node"] = node
+	if size <= BUILD_SIZE * 1.25: _dirty = true   # ground in: ask for its buildings
 
 
 func loading() -> int:

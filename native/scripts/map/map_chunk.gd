@@ -103,9 +103,14 @@ static func ribbon(pts: PackedVector2Array, y: float, col: Color, px: float, wm:
 			ix.append(a + 1); ix.append(a + 3); ix.append(a + 2)
 
 
-## Buildings: walls and roofs with normals for the fixed sun. [vertices, normals, colours, indices]
+const SUN := Vector3(-0.45, 0.8, 0.4)
+
+
+## Buildings: walls and roofs, the fixed sun's light baked into the colours (no normals: less memory on phones).
+## [vertices, colours, indices]
 static func building_arrays(blds: Array) -> Array:
-	var vs := PackedVector3Array(); var ns := PackedVector3Array(); var cs := PackedColorArray(); var ix := PackedInt32Array()
+	var vs := PackedVector3Array(); var cs := PackedColorArray(); var ix := PackedInt32Array()
+	var sun := SUN.normalized()
 	for bl in blds:
 		var kind: int = bl[0]; var h = float(bl[1]); var p: PackedVector2Array = bl[2]; var n := p.size()
 		if n < 3: continue
@@ -118,15 +123,18 @@ static func building_arrays(blds: Array) -> Array:
 			if d.length_squared() < 0.01: continue
 			var nrm := Vector3(d.y, 0, d.x).normalized()   # outward for a counter-clockwise ring (x east, z south)
 			var k := vs.size()
+			var lit := wc * (0.58 + 0.42 * maxf(0.0, nrm.dot(sun))); lit.a = 1
+			var low := lit * 0.8; low.a = 1
 			vs.append(Vector3(a.x, 0, -a.y)); vs.append(Vector3(b.x, 0, -b.y)); vs.append(Vector3(b.x, h, -b.y)); vs.append(Vector3(a.x, h, -a.y))
-			for q in 4: ns.append(nrm); cs.append(wc)
+			cs.append(low); cs.append(low); cs.append(lit); cs.append(lit)
 			ix.append(k); ix.append(k + 2); ix.append(k + 1); ix.append(k); ix.append(k + 3); ix.append(k + 2)
 		var tri := Geometry2D.triangulate_polygon(p)
 		if tri.is_empty(): continue
 		var r0 := vs.size()
-		for q in p: vs.append(Vector3(q.x, h, -q.y)); ns.append(Vector3.UP); cs.append(rc)
+		var rl := rc * (0.58 + 0.42 * sun.y); rl.a = 1
+		for q in p: vs.append(Vector3(q.x, h, -q.y)); cs.append(rl)
 		for k in range(0, tri.size(), 3): ix.append(r0 + tri[k]); ix.append(r0 + tri[k + 2]); ix.append(r0 + tri[k + 1])
-	return [vs, ns, cs, ix]
+	return [vs, cs, ix]
 
 
 static func mesh_from(arr: Array, kind: String) -> ArrayMesh:
@@ -142,6 +150,6 @@ static func mesh_from(arr: Array, kind: String) -> ArrayMesh:
 			a[Mesh.ARRAY_COLOR] = arr[1]; a[Mesh.ARRAY_CUSTOM0] = arr[2]; a[Mesh.ARRAY_INDEX] = arr[3]
 			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		"bld":
-			a[Mesh.ARRAY_NORMAL] = arr[1]; a[Mesh.ARRAY_COLOR] = arr[2]; a[Mesh.ARRAY_INDEX] = arr[3]
+			a[Mesh.ARRAY_COLOR] = arr[1]; a[Mesh.ARRAY_INDEX] = arr[2]
 			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
