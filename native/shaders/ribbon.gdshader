@@ -1,6 +1,7 @@
 // Roads, railways and the player's lines: a centre line widened in the vertex shader, so a street keeps its real width
 // up close and never gets thinner than a hair's breadth when zoomed out. CUSTOM0 = (side x, side z, min width px, width m).
 shader_type spatial;
+#include "res://shaders/color.gdshaderinc"
 render_mode unshaded, cull_disabled, depth_draw_opaque, skip_vertex_transform;
 uniform float mpp = 1.0;      // metres per pixel at the current zoom
 uniform float lift = 0.0;     // raise everything a little (the player's lines sit above the streets)
@@ -14,5 +15,5 @@ void vertex() {
 	col = COLOR;
 }
 void fragment() {
-	ALBEDO = col.rgb;
+	ALBEDO = out_color(col.rgb);
 }

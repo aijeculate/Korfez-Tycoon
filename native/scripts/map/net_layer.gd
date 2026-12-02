@@ -31,7 +31,7 @@ func _ready() -> void:
 	_draft = MeshInstance3D.new(); _draft.material_override = _sel_mat; add_child(_draft)
 	_stops = MultiMeshInstance3D.new(); add_child(_stops)
 	_heat = MeshInstance3D.new(); add_child(_heat)
-	var hm := StandardMaterial3D.new(); hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; hm.vertex_color_use_as_albedo = true
+	var hm := StandardMaterial3D.new(); hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; hm.vertex_color_use_as_albedo = true; hm.vertex_color_is_srgb = true
 	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; hm.no_depth_test = false; hm.cull_mode = BaseMaterial3D.CULL_DISABLED; hm.render_priority = -1
 	_heat.material_override = hm; _heat.position.y = 0.55
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
