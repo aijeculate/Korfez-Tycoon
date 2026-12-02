@@ -1,0 +1,24 @@
+{
+  "izmir": {
+    "name": "İzmir", "bbox": [26.80, 38.14, 27.50, 38.68], "extract": [26.70, 38.05, 27.60, 38.75],
+    "world": "existing"
+  },
+  "istanbul": {
+    "name": "İstanbul", "bbox": [28.45, 40.80, 29.45, 41.32], "extract": [28.35, 40.72, 29.55, 41.40],
+    "world": "osm", "people": 6500000, "jobs": 980000,
+    "industries": [
+      ["port", "Ambarlı Limanı", 28.683, 40.968], ["port", "Haydarpaşa Limanı", 29.017, 40.998], ["port", "Pendik Limanı", 29.25, 40.865],
+      ["factory", "İkitelli OSB", 28.795, 41.070], ["factory", "Dudullu OSB", 29.165, 41.010], ["factory", "Hadımköy Sanayi", 28.615, 41.125],
+      ["factory", "Tuzla OSB", 29.355, 40.885], ["textile", "Merter Tekstil", 28.890, 41.010], ["textile", "Güngören Tekstil", 28.875, 41.020],
+      ["steel", "Tuzla Tersaneleri", 29.300, 40.833], ["scrapyard", "Kartal Hurdacılar", 29.200, 40.900], ["power", "Ambarlı Santrali", 28.690, 40.975],
+      ["food", "Esenyurt Gıda", 28.660, 41.040], ["food", "Ümraniye Gıda", 29.120, 41.025], ["logistics", "Bayrampaşa Hali", 28.905, 41.045],
+      ["logistics", "Ataşehir Lojistik", 29.140, 40.990], ["logistics", "Esenyurt Lojistik", 28.640, 41.030],
+      ["quarry", "Kemerburgaz Taş Ocağı", 28.920, 41.170], ["quarry", "Cebeci Taş Ocağı", 28.860, 41.090], ["cement", "Pendik Çimento", 29.290, 40.900],
+      ["forest", "Belgrad Ormanı", 28.980, 41.180], ["forest", "Aydos Ormanı", 29.250, 40.955], ["forest", "Ömerli Ormanı", 29.330, 41.050],
+      ["farm", "Çatalca Tarlaları", 28.470, 41.150], ["farm", "Arnavutköy Tarlaları", 28.720, 41.200], ["dairy", "Çatalca Mandıraları", 28.500, 41.100],
+      ["greenhouse", "Sultanbeyli Seraları", 29.270, 40.980], ["fishery", "Rumelifeneri Balıkçıları", 29.110, 41.230], ["fishery", "Tuzla Balıkçı Barınağı", 29.300, 40.815],
+      ["toys", "Bağcılar Oyuncak", 28.840, 41.040], ["hotel", "Sultanahmet Otelleri", 28.977, 41.006], ["hotel", "Taksim Otelleri", 28.985, 41.037],
+      ["hotel", "Ataköy Otelleri", 28.850, 40.980], ["hotel", "Kadıköy Otelleri", 29.025, 40.990]
+    ]
+  }
+}

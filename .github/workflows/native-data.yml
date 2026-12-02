@@ -1,0 +1,87 @@
+# Builds each city's map and game world for the native game from OpenStreetMap, and puts them on the
+# "native-data" release page as city-<id>.zip. The native app build downloads them from there.
+# Runs when the builders change, or by hand from the Actions tab ("Run workflow").
+name: Native game map data
+on:
+  push:
+    paths: ["tools/native/**", ".github/workflows/native-data.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: native-data
+  cancel-in-progress: true
+jobs:
+  city:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        city: [izmir, istanbul]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q osmium-tool gdal-bin
+          pip install -q shapely numpy mapbox_earcut rasterio scipy
+      - name: Build
+        id: build
+        run: |
+          set -eo pipefail
+          mkdir -p logs /tmp/src /tmp/out/${{ matrix.city }}
+          (
+            read W S E N < <(python -c "import json;print(*json.load(open('tools/native/cities.json'))['${{ matrix.city }}']['extract'])")
+            cd /tmp/src
+            curl -fsSL --retry 5 --retry-delay 20 -o turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+            osmium extract -b $W,$S,$E,$N turkey.osm.pbf -o city.osm.pbf --overwrite && rm turkey.osm.pbf
+            osmium tags-filter city.osm.pbf w/highway -o roads.pbf --overwrite
+            osmium tags-filter city.osm.pbf w/railway -o rail.pbf --overwrite
+            osmium tags-filter city.osm.pbf w/waterway -o ww.pbf --overwrite
+            osmium tags-filter city.osm.pbf wr/building -o bld.pbf --overwrite
+            osmium tags-filter city.osm.pbf wr/landuse wr/natural wr/leisure wr/water wr/waterway=riverbank,dock wr/place=square \
+              wr/amenity=parking,school,university,college,hospital,kindergarten,grave_yard w/highway=pedestrian -o area.pbf --overwrite
+            osmium tags-filter city.osm.pbf n/place -o places.pbf --overwrite
+            osmium tags-filter city.osm.pbf nwr/shop nwr/office nwr/craft nwr/healthcare nwr/amenity nwr/tourism -o poi.pbf --overwrite
+            osmium export roads.pbf --geometry-types=linestring -f geojsonseq -o roads.geojsonseq --overwrite
+            osmium export rail.pbf --geometry-types=linestring -f geojsonseq -o rail.geojsonseq --overwrite
+            osmium export ww.pbf --geometry-types=linestring -f geojsonseq -o waterways.geojsonseq --overwrite
+            osmium export bld.pbf --geometry-types=polygon -f geojsonseq -o bld.geojsonseq --overwrite
+            osmium export area.pbf --geometry-types=polygon -f geojsonseq -o area.geojsonseq --overwrite
+            osmium export places.pbf -f geojsonseq -o places.geojsonseq --overwrite
+            osmium export poi.pbf -f geojsonseq -o poi.geojsonseq --overwrite
+            curl -fsSL --retry 5 --retry-delay 20 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+            unzip -q land.zip && rm land.zip
+            ogr2ogr -f GeoJSON land.geojson -spat $W $S $E $N -clipsrc $W $S $E $N land-polygons-split-4326/land_polygons.shp
+            rm -rf land-polygons-split-4326
+            ls -la
+            cd "$GITHUB_WORKSPACE"
+            OUT=/tmp/out/${{ matrix.city }}
+            if [ "${{ matrix.city }}" = "izmir" ]; then
+              cp data/world.json data/dem.bin data/dem.json $OUT/
+            else
+              python -u tools/native/build_world_osm.py ${{ matrix.city }} /tmp/src $OUT
+              python -u tools/build_dem.py $OUT
+            fi
+            python -u tools/native/build_map.py ${{ matrix.city }} /tmp/src $OUT
+            cd /tmp/out && zip -qr "$GITHUB_WORKSPACE/city-${{ matrix.city }}.zip" ${{ matrix.city }}
+            ls -la "$GITHUB_WORKSPACE/city-${{ matrix.city }}.zip"
+          ) 2>&1 | tee logs/data-${{ matrix.city }}.log
+      - name: Put it on the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view native-data >/dev/null 2>&1 || gh release create native-data --title "Native game map data" --notes "Maps and game worlds for the native game, built from OpenStreetMap (© OpenStreetMap contributors, ODbL)." --prerelease
+          gh release upload native-data city-${{ matrix.city }}.zip --clobber
+      - name: Keep the log
+        if: always()
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p /tmp/l && cp logs/*.log /tmp/l/ 2>/dev/null || true
+          cd /tmp && rm -rf no && git clone -q --depth 1 --branch native-out "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" no 2>/dev/null || (mkdir no && cd no && git init -q -b native-out && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git")
+          cd /tmp/no && cp /tmp/l/* . 2>/dev/null; git add -A && git commit -qm "Map data log ${{ matrix.city }}" || true
+          for i in 1 2 3; do git pull -q --rebase origin native-out 2>/dev/null; git push -q origin HEAD:native-out && break; sleep 5; done
