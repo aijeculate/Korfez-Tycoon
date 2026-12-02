@@ -376,8 +376,24 @@ func _split_at(nr: Dictionary) -> int:
 	return id
 
 
-## A* over the street graph; the coordinates, or an empty array.
+var _paths := {}
+var _paths_sig := ""
+
+
+## A* over the street graph; the coordinates, or an empty array. Remembered until the street graph changes, so
+## drawing a long line doesn't search the whole city again on every tap.
 func find_path(from: int, to: int) -> PackedVector2Array:
+	var sig := "%d|%d" % [gn_pos.size(), ge.size()]
+	if sig != _paths_sig: _paths = {}; _paths_sig = sig
+	var key := Vector2i(from, to)
+	if _paths.has(key): return _paths[key]
+	var p := _find_path(from, to)
+	if _paths.size() > 300: _paths = {}
+	_paths[key] = p
+	return p
+
+
+func _find_path(from: int, to: int) -> PackedVector2Array:
 	if from == to: return PackedVector2Array([gn_pos[from]])
 	var n := gn_pos.size()
 	var g := PackedFloat64Array(); g.resize(n); g.fill(INF)

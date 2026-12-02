@@ -101,11 +101,11 @@ func _shade(id: String) -> void:
 	if _shade_node: _shade_node.queue_free(); _shade_node = null
 	var dir := "res://cities/" + id
 	if meta.is_empty() or not Game.settings.get("terrain_shade", true) or not FileAccess.file_exists(dir + "/dem.json"): return
+	var kx: float = meta["kx"]; var ky: float = meta["ky"]   # read here: the thread must not touch the map's fields
 	WorkerThreadPool.add_task(func():
 		var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/dem.json"))
 		var raw := FileAccess.get_file_as_bytes(dir + "/dem.bin")
 		var nx: int = m["nx"]; var ny: int = m["ny"]; var bb: Array = m["bbox"]
-		var kx: float = meta["kx"]; var ky: float = meta["ky"]
 		var cx: float = (bb[2] - bb[0]) * kx / nx; var cy: float = (bb[3] - bb[1]) * ky / ny
 		var img := Image.create(nx, ny, false, Image.FORMAT_RGBA8)
 		var L := Vector3(-0.5, 0.6, 0.62).normalized()   # light from the north-west, as on paper maps
@@ -340,7 +340,7 @@ func _stream() -> void:
 	for k in want:
 		if not _chunks.has(k):
 			_chunks[k] = {"state": 1, "used": now}
-			_tasks.append(WorkerThreadPool.add_task(_load.bind(k), false, "map square"))
+			_tasks.append(WorkerThreadPool.add_task(_load.bind(k, _dir, city), false, "map square"))
 		else: _chunks[k]["used"] = now
 	var show_b := size <= BUILD_SIZE
 	for k in _chunks:
@@ -354,7 +354,7 @@ func _stream() -> void:
 		for k in near.slice(0, MAX_BLD):
 			var c: Dictionary = _chunks[k]
 			if c.get("bstate", 0) == 0 and c["state"] == 2:
-				c["bstate"] = 1; _tasks.append(WorkerThreadPool.add_task(_load_bld.bind(k), false, "buildings"))
+				c["bstate"] = 1; _tasks.append(WorkerThreadPool.add_task(_load_bld.bind(k, _dir, city), false, "buildings"))
 		var have_b: Array = _chunks.keys().filter(func(k): return _chunks[k].get("bstate", 0) == 2)
 		if have_b.size() > MAX_BLD:
 			have_b.sort_custom(func(a, b): return _dist(a, mid, ch) > _dist(b, mid, ch))
@@ -375,19 +375,20 @@ func _dist(k: Vector2i, p: Vector2, ch: float) -> float:
 	return ((Vector2(k) + Vector2(0.5, 0.5)) * ch).distance_squared_to(p)
 
 
-func _load(k: Vector2i) -> void:
-	var path := "%s/c_%d_%d.bin" % [_dir, k.x, k.y]
-	var d := MapChunk.parse(FileAccess.get_file_as_bytes(path))
-	var out := {"k": k, "city": city}
+## Runs on a worker thread: it gets its own copies of the folder and city, and touches nothing else of the map's
+## except the locked list of finished work.
+func _load(k: Vector2i, dir: String, cid: String) -> void:
+	var d := MapChunk.parse(FileAccess.get_file_as_bytes("%s/c_%d_%d.bin" % [dir, k.x, k.y]))
+	var out := {"k": k, "city": cid}
 	if not d.is_empty():
 		out["area"] = MapChunk.area_arrays(d["areas"])
 		out["line"] = MapChunk.line_arrays(d["lines"])
 	_mutex.lock(); _done.append(out); _mutex.unlock()
 
 
-func _load_bld(k: Vector2i) -> void:
-	var d := MapChunk.parse(FileAccess.get_file_as_bytes("%s/c_%d_%d.bin" % [_dir, k.x, k.y]))
-	var out := {"k": k, "city": city, "only_bld": true}
+func _load_bld(k: Vector2i, dir: String, cid: String) -> void:
+	var d := MapChunk.parse(FileAccess.get_file_as_bytes("%s/c_%d_%d.bin" % [dir, k.x, k.y]))
+	var out := {"k": k, "city": cid, "only_bld": true}
 	if not d.is_empty(): out["bld"] = MapChunk.building_arrays(d["blds"])
 	_mutex.lock(); _done.append(out); _mutex.unlock()
 
