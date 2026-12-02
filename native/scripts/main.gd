@@ -42,6 +42,7 @@ func _ready() -> void:
 		map.open(first); var s: Array = Defs.CITIES[first]["start"]
 		map.look_at_point(map_geo(first).xy(s[0], s[1]), 2400); map.yaw = 0.5
 	menu.open_main()
+	if Game.crashed_last: menu.crash_note()
 
 
 func _tap(p: Vector2, sp: Vector2) -> void:
@@ -130,9 +131,12 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_GO_BACK_REQUEST: back()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			if Game.started: Game.save_to("auto")
-			get_tree().quit()
+			Game.running_flag(false); get_tree().quit()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			if Game.started: Game.save_to("auto")
+			Game.running_flag(false)
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			Game.running_flag(true)
 
 
 func back() -> void:

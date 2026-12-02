@@ -30,10 +30,17 @@ var _autosave_at := 0.0
 var _saved_key := ""
 var _data_cache := {}
 var busy := false            # a city is being read in the background
+var _data_lock := Mutex.new()
+
+
+const FLAG := "user://running.flag"
+var crashed_last := false    # the last session ended without the game closing itself: likely a crash
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	crashed_last = FileAccess.file_exists(FLAG)
+	running_flag(true)
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	load_settings()
 
@@ -55,9 +62,12 @@ func city_available(id: String) -> bool:
 
 
 func _city_data(id: String) -> Dictionary:
+	_data_lock.lock()
 	if not _data_cache.has(id):
 		_data_cache[id] = JSON.parse_string(FileAccess.get_file_as_string(city_dir(id) + "/world.json"))
-	return _data_cache[id]
+	var d: Dictionary = _data_cache[id]
+	_data_lock.unlock()
+	return d
 
 
 func _make_world(id: String, co: Company) -> World:
@@ -223,6 +233,38 @@ func import_save(path: String) -> bool:
 	var s = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (s is Dictionary): return false
 	return load_snapshot(s)
+
+
+# ---------------------------------------------------------------- crash reports
+## Set while the game is in front; cleared when it closes or goes to the background, so a flag left behind at start-up
+## means the last session crashed.
+func running_flag(on: bool) -> void:
+	if on:
+		var f := FileAccess.open(FLAG, FileAccess.WRITE)
+		if f: f.store_string(Time.get_datetime_string_from_system()); f.close()
+	else: DirAccess.remove_absolute(FLAG)
+
+
+## The log of an earlier session (Godot keeps the last few in user://logs), newest first; "" if there is none.
+func last_log() -> String:
+	var d := DirAccess.open("user://logs")
+	if d == null: return ""
+	var files: Array = Array(d.get_files()).filter(func(f): return f.ends_with(".log") and f != "godot.log")
+	if files.is_empty(): return ""
+	files.sort(); return "user://logs/" + files.back()
+
+
+func export_log(path: String) -> bool:
+	var src := last_log()
+	if src == "": return false
+	var out := "Körfez Tycoon " + ProjectSettings.get_setting("application/config/version", "") + " · " + OS.get_name() + " " + OS.get_model_name() + "\n"
+	out += "crashed last time: " + str(crashed_last) + "\n\n" + FileAccess.get_file_as_string(src)
+	var cur := FileAccess.get_file_as_string("user://logs/godot.log")
+	out += "\n\n---- this session ----\n" + cur
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null: return false
+	f.store_string(out); f.close()
+	return true
 
 
 # ---------------------------------------------------------------- settings

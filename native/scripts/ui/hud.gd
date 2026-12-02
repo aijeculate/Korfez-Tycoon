@@ -50,7 +50,7 @@ var _live: Array = []
 var compass: Button
 var _needle: Control          # little updaters for numbers on the panel, run twice a second
 
-const TOOLS := {"build": ["stop", "line", "road", "list"], "people": ["wants", "districts", "inds", "subs"]}
+const TOOLS := {"build": ["stop", "line", "list"], "people": ["wants", "districts", "inds", "subs"]}
 const STOP_KINDS := ["road", "metro", "rail", "pier", "truck", "airport"]
 const LINE_MODES := ["BUS", "TRAM", "METRO", "TRAIN", "FERRY", "SHIP", "TRUCK"]
 
@@ -311,14 +311,12 @@ func on_tap(p: Vector2, _sp: Vector2) -> void:
 	match tool:
 		"stop":
 			var r := w.place_stop(stop_kind, p)
-			main.overlay.hover = p
 			if r.has("err"): _err(r)
 			else:
 				Sfx.play("build"); haptic(12); main.ring(r["stop"].pos, NetLayer.STOP_COL.get(stop_kind, Color.WHITE))
 				toast(T.t("tBuilt", {"what": T.t("kind_" + stop_kind), "name": r["stop"].name, "c": UI.money(Defs.STOPS[stop_kind]["cost"])}))
 			render_sheet(true)
 		"line": _line_tap(p)
-		"road": _road_tap(p)
 		"districts":
 			var d := w.district_at(p); sel = {"t": "district", "id": d.id}; render_sheet(true); Sfx.play("tick")
 		_:
@@ -362,12 +360,10 @@ func _line_tap(p: Vector2) -> void:
 		if s.dead or s.kind != kind: continue
 		var d := s.pos.distance_to(p)
 		if d < best: best = d; sid = s.id
-	if sid < 0:
-		if _bends_ok(line_mode) and draft.size() > 0 and w.stops_near(p, kind, 60 * map.mpp()) < 0 and not Input.is_key_pressed(KEY_SHIFT):
-			_draft_add(p); return   # an empty spot on a rail or ferry line: a bend
-		var r := w.place_stop(kind, p)   # no stop there yet: build one and take it
-		if r.has("err"): _err(r); return
-		sid = r["stop"].id; main.ring(r["stop"].pos, NetLayer.STOP_COL.get(kind, Color.WHITE)); Sfx.play("build")
+	if sid < 0:   # the line tool never builds stops: an empty spot is a bend on rail and ferry lines, else nothing
+		if _bends_ok(line_mode) and draft.size() > 0: _draft_add(p)
+		else: toast(T.t("needStop", {"what": T.t("kind_" + kind)}))
+		return
 	if editing >= 0 and not draft.has(sid): _draft_insert(sid); return
 	_draft_add(sid)
 

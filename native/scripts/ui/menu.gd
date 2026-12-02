@@ -81,6 +81,15 @@ func _layout() -> void:
 	shade.queue_redraw()
 
 
+## The game closed unexpectedly last time: say so on the menu, with a way to send the log.
+func crash_note() -> void:
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 8, UI.WARN, 1, 12))
+	var v := VBoxContainer.new(); p.add_child(v)
+	var l := UI.label(T.t("crashed"), "", 14); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 200; v.add_child(l)
+	var b := UI.button(T.t("exportLog"), "Plain", "export"); b.pressed.connect(func(): _pick_path("log")); v.add_child(b)
+	page_box.add_child(p); page_box.move_child(p, 0)
+
+
 func page_is_main() -> bool:
 	return visible and page == "main"
 
@@ -312,6 +321,7 @@ func _settings() -> void:
 			cb.toggled.connect(func(v):
 				for c in Game.cities.values(): c.opt[k] = v; c.dirty = true)
 			page_box.add_child(cb)
+	if Game.last_log() != "": _row("info", T.t("exportLog"), T.t("exportLogSub"), func(): _pick_path("log"))
 	_row("export", T.t("exportSettings"), "", func(): _pick_path("settings"))
 	_row("import", T.t("importSettings"), "", func(): _pick_path("import_settings"))
 
@@ -334,12 +344,13 @@ func _pick_import() -> void:
 func _pick_path(what: String) -> void:
 	var saving := not what.begins_with("import")
 	var fname := "korfez-ayarlar.json" if what == "settings" else "korfez-%s.json" % what.trim_prefix("save:")
+	if what == "log": fname = "korfez-cokme-kaydi.txt"
 	var cb := func(ok: bool, paths: PackedStringArray, _f: int):
 		if not ok or paths.is_empty(): return
 		_file_done(what, paths[0])
 	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		DisplayServer.file_dialog_show("Körfez Tycoon", OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS), fname, false,
-			DisplayServer.FILE_DIALOG_MODE_SAVE_FILE if saving else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, PackedStringArray(["*.json"]), cb)
+			DisplayServer.FILE_DIALOG_MODE_SAVE_FILE if saving else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, PackedStringArray(["*.txt"] if what == "log" else ["*.json"]), cb)
 	else:
 		var d := FileDialog.new(); d.access = FileDialog.ACCESS_FILESYSTEM; d.use_native_dialog = false
 		d.file_mode = FileDialog.FILE_MODE_SAVE_FILE if saving else FileDialog.FILE_MODE_OPEN_FILE
@@ -356,6 +367,7 @@ func _file_done(what: String, path: String) -> void:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f: f.store_string(src); f.close(); ok = true
 	elif what == "settings": ok = Game.export_settings(path)
+	elif what == "log": ok = Game.export_log(path)
 	elif what == "import_settings": ok = Game.import_settings(path)
 	elif what == "import_save":
 		ok = Game.import_save(path)

@@ -15,8 +15,8 @@ const MAX_SIZE := 90000.0
 const TOP_SIZE := 9000.0         # straight down above this
 const ISO_SIZE := 1600.0         # fully tilted below this
 const ISO_PITCH := 38.0
-const MAX_LOADED := 90
-const MAX_BLD := 14             # squares with buildings in memory at once
+const MAX_LOADED := 60
+const MAX_BLD := 9              # squares with buildings in memory at once (phones run out of graphics memory)
 
 var city := ""
 var meta := {}
@@ -223,7 +223,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion:
 		if e.button_mask & MOUSE_BUTTON_MASK_LEFT and _touches.is_empty(): _drag(e.relative, e.position)
 		elif e.button_mask & MOUSE_BUTTON_MASK_MIDDLE: turn_at(get_viewport().get_visible_rect().size / 2, e.relative.x * 0.005)
-		else: hovered.emit(screen_to_ground(e.position))
+		elif e.button_mask == 0 and (e.has_meta("pad") or (e.device != InputEvent.DEVICE_ID_EMULATION and not OS.has_feature("mobile"))):
+			hovered.emit(screen_to_ground(e.position))   # a mouse or the controller cursor; never a finger
 	elif e is InputEventScreenTouch:
 		if e.pressed:
 			_touches[e.index] = e.position
@@ -403,7 +404,8 @@ func _finish_loads() -> void:
 			if WorkerThreadPool.is_task_completed(t): WorkerThreadPool.wait_for_task_completion(t)
 			else: still.append(t)
 		_tasks = still
-	if _done.is_empty(): return
+	_mutex.lock(); var empty := _done.is_empty(); _mutex.unlock()   # the list is shared with the loading threads
+	if empty: return
 	_mutex.lock(); var batch := _done.slice(0, 1); _done = _done.slice(1); _mutex.unlock()   # one per frame keeps frames smooth
 	for o in batch:
 		if o["city"] != city or not _chunks.has(o["k"]): continue

@@ -41,9 +41,14 @@ Working notes for the port. The web game (index.html, js/) stays as it is; this 
 - [x] save/load/export/import verified at run time (tests/shots.gd prints them)
 - [x] buildings only for the 14 squares nearest the view, light baked into vertex colours
 
-## Not ported yet from the web game
-road building tool, adverts (World.advertise exists, no button), finder/search, people heat maps and catchment
-circles, terrain shading, music, first-run hints. Not yet tried on a real phone: frame rate and memory unmeasured.
+## Round 2 (after first phone test: "beautiful, smooth")
+- two-finger twist fixed (sign, pivot at fingers, thresholds), compass resets north
+- coverage circles (stop tool, selected stop), cover_at() preview under cursor
+- piers anywhere on the shore (World.shore_at), piers are freight stops, SHIP cargo mode
+- road tool, district panel + adverts, search, people heat map (NetLayer._build_heat), hill shading, generated music
+- industries from OSM: tools/native/add_industries.py (İzmir 88 -> ~170, İstanbul 34 -> ~194)
+- native-build runs tests first and refuses to publish on failure; rebuilds after new map data
+Still open: first-run hints, battery measurement on a phone.
 
 ## Build/test loop
 push -> "Native game check" (~4 min) -> git fetch origin native-check; git show FETCH_HEAD:test.txt / shots.txt / NN-name.png

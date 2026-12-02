@@ -48,6 +48,9 @@ textures/vram_compression/import_etc2_astc=true
 
 [debug]
 
+file_logging/enable_file_logging=true
+file_logging/max_log_files=6
+
 gdscript/warnings/inference_on_variant=0
 gdscript/warnings/untyped_declaration=0
 gdscript/warnings/unsafe_property_access=0
