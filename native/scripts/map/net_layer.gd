@@ -20,16 +20,21 @@ var highlight_stop := -1
 
 
 func _ready() -> void:
-	_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/ribbon.gdshader"); _mat.set_shader_parameter("lift", 2.5)
-	_sel_mat = ShaderMaterial.new(); _sel_mat.shader = _mat.shader; _sel_mat.set_shader_parameter("lift", 3.0)
+	_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/ribbon.gdshader"); _mat.set_shader_parameter("lift", 2.5); _mat.set_shader_parameter("depth_bias", 60.0)
+	_sel_mat = ShaderMaterial.new(); _sel_mat.shader = _mat.shader; _sel_mat.set_shader_parameter("lift", 3.0); _sel_mat.set_shader_parameter("depth_bias", 62.0)
+	_mat.render_priority = 1; _sel_mat.render_priority = 2
 	_lines = MeshInstance3D.new(); _lines.material_override = _mat; add_child(_lines)
 	_sel = MeshInstance3D.new(); _sel.material_override = _sel_mat; add_child(_sel)
 	_draft = MeshInstance3D.new(); _draft.material_override = _sel_mat; add_child(_draft)
 	_stops = MultiMeshInstance3D.new(); add_child(_stops)
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
-	var cyl := CylinderMesh.new(); cyl.top_radius = 1; cyl.bottom_radius = 1; cyl.height = 1; cyl.radial_segments = 12; cyl.rings = 1
-	var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.vertex_color_use_as_albedo = true
-	cyl.material = sm; mm.mesh = cyl; _stops.multimesh = mm
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cyl := CylinderMesh.new(); cyl.top_radius = 1; cyl.bottom_radius = 1; cyl.height = 1; cyl.radial_segments = 16; cyl.rings = 1
+	st.append_from(cyl, 0, Transform3D()); var arr := st.commit_to_arrays()
+	var cols := PackedColorArray(); cols.resize(arr[Mesh.ARRAY_VERTEX].size()); cols.fill(Color(1, 1, 1, 1))
+	arr[Mesh.ARRAY_COLOR] = cols
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); mm.mesh = m; _stops.multimesh = mm
+	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/vehicle.gdshader"); sm.set_shader_parameter("depth_bias", 75.0); _stops.material_override = sm
 
 
 func bind(m: MapView, world: World) -> void:
@@ -88,7 +93,7 @@ func _place_stops(mpp: float) -> void:
 		if not s.dead: live.append(s)
 	var mm := _stops.multimesh
 	if mm.instance_count != live.size(): mm.instance_count = live.size()
-	var rad := maxf(6.0, mpp * 5.5); var h := maxf(4.0, mpp * 3.0)
+	var rad := maxf(5.0, mpp * 7.0); var h := maxf(4.0, mpp * 4.0)
 	for i in live.size():
 		var s: World.Stop = live[i]
 		var big := 1.5 if s.id == highlight_stop else (1.25 if s.kind in ["metro", "rail", "pier", "airport"] else 1.0)
@@ -96,7 +101,7 @@ func _place_stops(mpp: float) -> void:
 		mm.set_instance_transform(i, tr)
 		var c: Color = STOP_COL.get(s.kind, Color.WHITE)
 		if s.routes.is_empty(): c = c.darkened(0.45)
-		mm.set_instance_color(i, c)
+		mm.set_instance_custom_data(i, c)
 
 
 ## The stop nearest a point within `px` pixels on screen, or -1.

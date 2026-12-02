@@ -30,9 +30,17 @@ Working notes for the port. The web game (index.html, js/) stays as it is; this 
 - tests/run.gd (headless sim checks), tests/shots.gd (screenshots)
 
 ## Progress
-- [x] map/world data builder + workflow
-- [ ] core sim port
-- [ ] map renderer
-- [ ] vehicles
-- [ ] UI + menu + saves
-- [ ] Android export workflow
+- [x] map/world data builder + workflow (izmir built: 17 MB, 1450 squares; istanbul building)
+- [x] core sim port (tests/run.gd passes: bus, train freight, timetable spread, save/load)
+- [x] map renderer (map_view.gd, map_chunk.gd, shaders/), overlay labels/rings
+- [x] vehicles (vehicles.gd, MultiMesh per model, line colour via INSTANCE_CUSTOM)
+- [x] UI first cut (hud.gd, menu.gd, pad.gd, i18n.gd, sfx.gd, theme.gd, icon.gd)
+- [ ] screenshots reviewed and polished
+- [ ] Android export workflow (native-android.yml, release tag "native")
+
+## Gotchas found
+- `var x := <dictionary/array subscript>` is a hard parse error ("cannot infer"): give the type or use `=`.
+- `const D := Defs` is not a constant expression; write Defs.X.
+- -s scripts (tests) compile before autoloads exist: use root.get_node("Game"), not Game.
+- `--check-only` also reports "Identifier not found: Game" for every script using the autoload: ignore those.
+- No `if` after `;` or after a match pattern on the same line.

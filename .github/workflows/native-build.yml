@@ -1,0 +1,83 @@
+# Builds the native game (Godot) for Android, Windows and Linux and puts them on the "native" release page:
+# https://github.com/<owner>/<repo>/releases/tag/native
+# Runs when the native game changes, or by hand from the Actions tab ("Run workflow").
+name: Build the native game
+on:
+  push:
+    branches: [main]
+    paths: ["native/**", ".github/workflows/native-build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: native-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GV: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Godot and its export templates (kept between runs)
+        id: tpl
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-cache
+          key: godot-${{ env.GV }}-v1
+      - name: Download Godot
+        if: steps.tpl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-cache && cd ~/godot-cache
+          curl -fsSL -o g.zip https://github.com/godotengine/godot/releases/download/$GV-stable/Godot_v$GV-stable_linux.x86_64.zip && unzip -q g.zip && rm g.zip
+          curl -fsSL -o t.tpz https://github.com/godotengine/godot/releases/download/$GV-stable/Godot_v$GV-stable_export_templates.tpz
+          unzip -q t.tpz && rm t.tpz && ls
+      - name: Set up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/$GV.stable && cp -r ~/godot-cache/templates/. ~/.local/share/godot/export_templates/$GV.stable/
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.5.tres
+          mkdir -p /tmp/c native/cities
+          gh release download native-data -p 'city-*.zip' -D /tmp/c
+          for z in /tmp/c/*.zip; do unzip -q -o "$z" -d native/cities; done
+          du -sh native/cities/*
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"1.0.${{ github.run_number }}\"/" native/export_presets.cfg
+      - name: Export
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/app/keystore/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          set -o pipefail
+          G=~/godot-cache/Godot_v${GV}-stable_linux.x86_64
+          mkdir -p logs native/export/windows native/export/linux
+          (timeout 600 $G --headless --path native --import || true) 2>&1 | tail -20 > logs/import.txt
+          $G --headless --path native --export-release "Android" export/korfez-tycoon.apk 2>&1 | tee logs/android.txt
+          $G --headless --path native --export-release "Windows" export/windows/KorfezTycoon.exe 2>&1 | tee logs/windows.txt
+          $G --headless --path native --export-release "Linux" export/linux/KorfezTycoon.x86_64 2>&1 | tee logs/linux.txt
+          ls -la native/export native/export/*
+          test -f native/export/korfez-tycoon.apk
+          cd native/export && (cd windows && zip -qr ../KorfezTycoon-windows.zip .) && (cd linux && zip -qr ../KorfezTycoon-linux.zip .)
+      - name: Put it on the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Körfez Tycoon, native version (Godot), build ${{ github.run_number }} ($(date -u +%Y-%m-%d)). Android: download korfez-tycoon.apk on your phone and open it to install; it installs next to the older web-view app, so you can keep both while trying it. Windows: unzip KorfezTycoon-windows.zip and run KorfezTycoon.exe. Linux: unzip and run KorfezTycoon.x86_64."
+          gh release view native >/dev/null 2>&1 || gh release create native --title "Körfez Tycoon (native)" --notes "$notes" --prerelease
+          gh release upload native native/export/korfez-tycoon.apk native/export/KorfezTycoon-windows.zip native/export/KorfezTycoon-linux.zip --clobber
+          gh release edit native --notes "$notes"
+      - name: Keep the logs
+        if: always()
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p logs && echo "${{ github.sha }} ${{ job.status }}" > logs/commit.txt
+          cp -r logs /tmp/bl && cd /tmp/bl && git init -q -b native-build-log && git add -A && git commit -qm "Build log ${{ github.sha }}"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" native-build-log

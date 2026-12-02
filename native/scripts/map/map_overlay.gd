@@ -37,7 +37,7 @@ func _draw() -> void:
 	if map == null: return
 	var now := Time.get_ticks_msec()
 	var taken: Array = []
-	var vs := size
+	var vs := get_viewport_rect().size
 	# place names: bigger places first, then smaller ones where there is room
 	if Game.settings.get("labels", true):
 		var lim := 0

@@ -75,6 +75,7 @@ func open_main() -> void:
 
 func open_pause() -> void:
 	in_game = true; was_running = Game.running; Game.running = false; visible = true; stack = []; show_page("pause"); Sfx.play("menu")
+	main.hud.visible = false
 	modulate.a = 0; create_tween().tween_property(self, "modulate:a", 1.0, 0.18)
 
 

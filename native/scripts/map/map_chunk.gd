@@ -109,7 +109,9 @@ static func building_arrays(blds: Array) -> Array:
 	for bl in blds:
 		var kind: int = bl[0]; var h = float(bl[1]); var p: PackedVector2Array = bl[2]; var n := p.size()
 		if n < 3: continue
-		var wc: Color = BLD_COL[kind]; var rc: Color = ROOF_COL[kind]
+		var vary := 0.9 + 0.2 * fposmod(sin(p[0].x * 12.9898 + p[0].y * 78.233) * 43758.5453, 1.0)
+		var wc: Color = BLD_COL[kind] * vary; var rc: Color = ROOF_COL[kind] * vary
+		wc.a = 1; rc.a = 1
 		for i in n:
 			var a := p[i]; var b := p[(i + 1) % n]
 			var d := b - a

@@ -116,7 +116,7 @@ func _process(_d: float) -> void:
 func _xf(r: World.Route, pos: float, dir: int, mpp: float, len: float, side: float) -> Transform3D:
 	pos = clampf(pos, 0, r.len)
 	var p := w.point_at(r, pos); var d := w.seg_dir(r, pos) * dir
-	var s := maxf(1.0, 16.0 * mpp / len)
+	var s := maxf(1.0, 22.0 * mpp / len)
 	var right := Vector2(d.y, -d.x)
 	p += right * side * minf(s, 3.0)
 	var fwd := Vector3(d.x, 0, -d.y); var rt := Vector3(right.x, 0, -right.y)
@@ -130,7 +130,7 @@ func _one(put: Dictionary, k: String, r: World.Route, v: World.Vehicle, pos: flo
 
 ## A train: locomotive, then passenger coaches, then goods wagons when it has cargo on board.
 func _train(put: Dictionary, r: World.Route, v: World.Vehicle, col: Color, mpp: float) -> void:
-	var s := maxf(1.0, 16.0 * mpp / 19.0)
+	var s := maxf(1.0, 22.0 * mpp / 19.0)
 	var cars := ["loco", "coach", "coach", "coach"]
 	var wag := clampi(ceili(v.cn / 40.0), 0, 4)
 	if wag == 0 and r.m.get("cargo", false): wag = 1

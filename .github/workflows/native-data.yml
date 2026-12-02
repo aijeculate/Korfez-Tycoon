@@ -81,7 +81,5 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mkdir -p /tmp/l && cp logs/*.log /tmp/l/ 2>/dev/null || true
-          cd /tmp && rm -rf no && git clone -q --depth 1 --branch native-out "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" no 2>/dev/null || (mkdir no && cd no && git init -q -b native-out && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git")
-          cd /tmp/no && cp /tmp/l/* . 2>/dev/null; git add -A && git commit -qm "Map data log ${{ matrix.city }}" || true
-          for i in 1 2 3; do git pull -q --rebase origin native-out 2>/dev/null; git push -q origin HEAD:native-out && break; sleep 5; done
+          mkdir -p /tmp/l && cp logs/*.log /tmp/l/ 2>/dev/null; cd /tmp/l && git init -q -b data-log-${{ matrix.city }} && git add -A && git commit -qm "Map data log" || true
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data-log-${{ matrix.city }}
