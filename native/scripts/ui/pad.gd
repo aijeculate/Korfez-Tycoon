@@ -57,7 +57,9 @@ func _cycle_tool(d: int) -> void:
 ## The cursor lives in the interface's (scaled) coordinates; events fed to Input are in window pixels, so convert,
 ## or on a phone, where the interface is scaled up, every click lands far from the cursor.
 func _win(p: Vector2) -> Vector2:
-	return get_viewport().get_final_transform() * p
+	var vis := get_viewport().get_visible_rect().size
+	if vis.x < 1: return p
+	return p * Vector2(DisplayServer.window_get_size()) / vis
 
 
 func _click(down: bool) -> void:
