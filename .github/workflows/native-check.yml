@@ -20,7 +20,7 @@ jobs:
         run: |
           curl -fsSL -o /tmp/g.zip https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip
           unzip -q /tmp/g.zip -d /tmp/godot && mv /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 /tmp/godot/godot
-          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-utils >/dev/null
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-utils mesa-vulkan-drivers vulkan-tools >/dev/null
       - name: City data
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,7 +38,7 @@ jobs:
           (cd native && for f in $(find scripts tests -name "*.gd"); do echo "== $f"; timeout 60 $G --headless --path . --check-only --script "res://$f" 2>&1 | grep -E "ERROR|error|Parse|at:" | head -40; done) > check/scripts.txt 2>&1 || true
           (timeout 900 $G --headless --path native -s res://tests/run.gd 2>&1 | tail -200) > check/test.txt || true
           if [ -f native/tests/shots.gd ]; then
-            (timeout 600 xvfb-run -a -s "-screen 0 2000x1400x24" $G --path native --rendering-driver opengl3 -s res://tests/shots.gd 2>&1 | tail -120) > check/shots.txt || true
+            (timeout 600 xvfb-run -a -s "-screen 0 2000x1400x24" $G --path native --rendering-method mobile --rendering-driver vulkan -s res://tests/shots.gd 2>&1 | tail -120) > check/shots.txt || true
             cp -r native/check-shots/. check/ 2>/dev/null || true
           fi
           (timeout 900 $G --headless --path native -s res://tests/bash.gd 2>&1 | grep -vE "ALSA|libpulse|audio" | tail -300) > check/bash.txt || true

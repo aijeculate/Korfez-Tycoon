@@ -8,11 +8,13 @@ config_version=5
 config/name="Körfez Tycoon"
 config/description="Toplu taşıma tycoon oyunu: İzmir ve İstanbul."
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.5", "GL Compatibility")
+config/features=PackedStringArray("4.5", "GL Compatibility", "Mobile")
 config/icon="res://icon.png"
 boot_splash/bg_color=Color(0.043, 0.043, 0.047, 1)
 boot_splash/show_image=false
 config/quit_on_go_back=false
+run/flush_stdout_on_print=true
+run/flush_stdout_on_print.debug=true
 
 [autoload]
 
@@ -41,7 +43,8 @@ timers/tooltip_delay_sec=0.6
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method.mobile="mobile"
+rendering_device/fallback_to_opengl3=true
 anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.07, 0.11, 0.15, 1)
 textures/vram_compression/import_etc2_astc=true
