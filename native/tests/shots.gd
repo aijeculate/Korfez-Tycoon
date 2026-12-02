@@ -4,6 +4,7 @@ extends SceneTree
 
 var out := ""
 var main: Node
+var G: Node
 
 
 func _initialize() -> void:
@@ -33,14 +34,14 @@ func settle(map: MapView, secs := 8.0) -> void:
 
 func run() -> void:
 	await frames(20)
-	main = current_scene
+	main = current_scene; G = root.get_node("Game")
 	var map: MapView = main.map
 	await settle(map, 25)
 	await shot("01-menu")
-	if not Game.city_available("izmir"): print("no izmir data"); quit(); return
-	Game.new_game("izmir"); main.menu.visible = false
+	if not G.city_available("izmir"): print("no izmir data"); quit(); return
+	G.new_game("izmir"); main.menu.visible = false
 	await frames(10)
-	var w := Game.world(); w.rng.seed = 3
+	var w: World = G.world(); w.rng.seed = 3
 	# a few lines through busy places, like a player would make
 	var bl := w.blocks.duplicate(); bl.sort_custom(func(a, b): return a.pop + a.jobs > b.pop + b.jobs)
 	var made := 0

@@ -34,7 +34,7 @@ static func fonts() -> void:
 
 
 static func _weight(f: FontFile, w: int) -> FontVariation:
-	var v := FontVariation.new(); v.base_font = f; v.variation_opentype = {TextServer.name_to_tag("wght"): w}
+	var v := FontVariation.new(); v.base_font = f; v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): w}
 	return v
 
 

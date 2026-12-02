@@ -51,7 +51,7 @@ func _draw() -> void:
 			if rank > lim: continue
 			var sp := map.ground_to_screen(Vector2(l[2], l[3]))
 			if sp.x < -100 or sp.y < -40 or sp.x > vs.x + 100 or sp.y > vs.y + 40: continue
-			var fs := [22, 17, 14, 13, 12][rank]
+			var fs: int = [22, 17, 14, 13, 12][rank]
 			var f: Font = _bold if rank <= 1 else _font
 			var text: String = l[0].to_upper() if rank <= 2 else l[0]
 			var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
@@ -90,7 +90,7 @@ func _draw() -> void:
 	_rings = keep
 	# a new line drawing itself along its route
 	if _grow.size():
-		var g: Array = _grow[0]; var k := clampf((now - g[2]) / 900.0, 0, 1); var pts: PackedVector2Array = g[0]
+		var g: Array = _grow[0]; var k: float = clampf((now - g[2]) / 900.0, 0, 1); var pts: PackedVector2Array = g[0]
 		if k >= 1 and now - g[2] > 1400: _grow = []
 		else:
 			var cum := 0.0; var total := Geo.path_len(pts); var lim := total * (1 - pow(1 - k, 3))
@@ -100,13 +100,13 @@ func _draw() -> void:
 				if cum + d >= lim:
 					sc.append(map.ground_to_screen(pts[i - 1].lerp(pts[i], (lim - cum) / maxf(d, 0.01)))); break
 				cum += d; sc.append(map.ground_to_screen(pts[i]))
-			var a := 1.0 if k < 1 else 1.0 - (now - g[2] - 900) / 500.0
+			var a: float = 1.0 if k < 1 else 1.0 - (now - g[2] - 900) / 500.0
 			if sc.size() > 1:
 				draw_polyline(sc, Color(1, 1, 1, 0.9 * a), 9, true); draw_polyline(sc, Color(g[1], a), 5, true)
 				draw_circle(sc[sc.size() - 1], 8, Color(1, 1, 1, a))
 	# a wish: an arc from where people are to where they want to go
 	if _wish.size():
-		var g: Array = _wish[0]; var age := (now - g[2]) / 1000.0
+		var g: Array = _wish[0]; var age: float = (now - g[2]) / 1000.0
 		if age > 6: _wish = []
 		else:
 			var a := map.ground_to_screen(g[0]); var b := map.ground_to_screen(g[1])
