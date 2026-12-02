@@ -122,7 +122,7 @@ func _place_stops(mpp: float) -> void:
 	for s: World.Stop in w.stops:
 		if not s.dead: live.append(s)
 	var mm := _stops.multimesh
-	if mm.instance_count != live.size(): mm.instance_count = live.size()
+	Vehicles.fit(mm, live.size())
 	var rad := maxf(5.0, mpp * 7.0); var h := maxf(4.0, mpp * 4.0)
 	for i in live.size():
 		var s: World.Stop = live[i]

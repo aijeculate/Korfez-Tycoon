@@ -118,9 +118,18 @@ func _process(_d: float) -> void:
 		put["plane"].append([Transform3D(basis, Vector3(at[0].x, h, -at[0].y)), Color(0.95, 0.95, 0.95)])
 	for k in put:
 		var mm: MultiMesh = _mm[k].multimesh; var list: Array = put[k]
-		if mm.instance_count != list.size(): mm.instance_count = list.size()
+		Vehicles.fit(mm, list.size())
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
+
+
+## Room for n instances: the buffer grows in steps of 32 and is reused (reallocating it every time the count changes
+## is slow and some phone graphics drivers don't take it well); only the first n are drawn.
+static func fit(mm: MultiMesh, n: int) -> void:
+	if n > mm.instance_count:
+		mm.visible_instance_count = -1
+		mm.instance_count = (n / 32 + 1) * 32
+	mm.visible_instance_count = n
 
 
 ## One vehicle (or car) at distance `pos` along the line, facing the way it moves, kept right on roads.
