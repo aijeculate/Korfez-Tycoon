@@ -79,6 +79,27 @@ func _draw() -> void:
 				var wt := str(s.wait_n); var ww := UI.dots.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 				var c := UI.BAD if s.wait_n > 500 else UI.AMBER
 				draw_string(UI.dots, Vector2(r.end.x + 4, r.position.y + 14), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, c)
+	# industries and the airport: where cargo comes from and goes to
+	if w and map.size < 22000:
+		var cat_col := {"agri": Color("#7fbf6a"), "mine": Color("#b8a27a"), "make": Color("#d08a4a"), "trade": Color("#6aa7d8")}
+		for i: World.Industry in w.industries:
+			if not i.active: continue
+			var sp := map.ground_to_screen(i.pos)
+			if sp.x < -20 or sp.y < -20 or sp.x > vs.x + 20 or sp.y > vs.y + 20: continue
+			var c: Color = cat_col[Defs.INDUSTRY[i.type]["cat"]]
+			if w.starved(i): c = UI.WARN
+			var r := Rect2(sp - Vector2(9, 9), Vector2(18, 18))
+			draw_rect(r.grow(2), Color(UI.BOARD, 0.9)); draw_rect(r, c)
+			draw_texture_rect(Icon.tex("inds", 14, UI.AMBER_INK), Rect2(sp - Vector2(7, 7), Vector2(14, 14)), false)
+			if map.size < 9000:
+				var name := T.t("ind_" + i.type)
+				var tr := Rect2(sp + Vector2(12, -9), _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12) + Vector2(8, 4))
+				if not taken.any(func(o): return o.intersects(tr)):
+					taken.append(tr); draw_string_outline(_font, tr.position + Vector2(4, 13), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.8))
+					draw_string(_font, tr.position + Vector2(4, 13), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c.lightened(0.3))
+		var ap := map.ground_to_screen(w.airport_pos())
+		if Rect2(Vector2.ZERO, vs).grow(20).has_point(ap):
+			draw_circle(ap, 13, Color(UI.BOARD, 0.9)); draw_texture_rect(Icon.tex("AIR", 18, UI.AMBER), Rect2(ap - Vector2(9, 9), Vector2(18, 18)), false)
 	# rings
 	var keep: Array = []
 	for g in _rings:

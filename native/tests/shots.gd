@@ -39,7 +39,9 @@ func run() -> void:
 	await settle(map, 25)
 	await shot("01-menu")
 	if not G.city_available("izmir"): print("no izmir data"); quit(); return
-	G.new_game("izmir"); main.menu.visible = false
+	G.new_game("izmir")
+	await frames(5)
+	while G.busy: await frames(5)
 	await frames(10)
 	var w: World = G.world(); w.rng.seed = 3
 	# a few lines through busy places, like a player would make

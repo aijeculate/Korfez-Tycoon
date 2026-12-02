@@ -65,9 +65,9 @@ def ring_area(ring):
 
 
 # ---------------------------------------------------------------- streets
-MAIN = {"motorway", "trunk", "primary", "secondary"}
-MINOR = {"tertiary", "unclassified", "residential", "living_street"}
-HOLE = 260.0
+MAIN = {"motorway", "trunk", "primary", "secondary", "tertiary"}
+MINOR = {"unclassified", "residential", "living_street"}
+HOLE = 150.0
 ways = []
 for f in features("roads.geojsonseq"):
     t = f.get("properties", {}); hw = str(t.get("highway", "")); base = hw.replace("_link", "")
@@ -92,7 +92,6 @@ keep = []
 tert = 0
 for base, mw, co in ways:
     if base in MAIN: keep.append((mw, co)); continue
-    if base == "tertiary" and far(co[len(co) // 2]): keep.append((mw, co)); tert += 1; continue
     if any(far(c) for c in co[:: max(1, len(co) // 4)]): keep.append((mw, co))
 print("kept ways", len(keep), "of", len(ways), flush=True)
 

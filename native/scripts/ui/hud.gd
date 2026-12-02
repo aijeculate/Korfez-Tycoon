@@ -302,6 +302,9 @@ func on_tap(p: Vector2, _sp: Vector2) -> void:
 			if s >= 0: select_stop(s); return
 			var r := net.route_at(p)
 			if r >= 0: show_route(r); return
+			for i: World.Industry in w.industries:
+				if i.active and i.pos.distance_to(p) < 14 * map.mpp():
+					sel = {"t": "ind", "id": i.id}; render_sheet(true); Sfx.play("tick"); return
 			if not sel.is_empty() or tool == "": sel = {}; net.highlight_stop = -1; render_sheet(true)
 
 
@@ -420,6 +423,7 @@ func render_sheet(fresh := false) -> void:
 	for c in sheet_box.get_children(): sheet_box.remove_child(c); c.queue_free()
 	var has := true
 	if sel.get("t") == "stop": _sheet_stop(w.stops[sel["id"]])
+	elif sel.get("t") == "ind": _sheet_ind(w.industries[sel["id"]])
 	elif tool == "stop": _sheet_build_stop()
 	elif tool == "line": _sheet_line()
 	elif tool == "list": _sheet_list()
@@ -653,6 +657,21 @@ func _sheet_stop(s: World.Stop) -> void:
 	rm.pressed.connect(func():
 		if w.remove_stop(s.id): sel = {}; net.highlight_stop = -1; Sfx.play("removed"); render_sheet(true))
 	acts.append(rm); _acts(acts)
+
+
+func _sheet_ind(i: World.Industry) -> void:
+	var sp: Dictionary = Defs.INDUSTRY[i.type]
+	_title(T.t("ind_" + i.type), i.town)
+	var ins: Array = sp.get("in", []).map(func(c): return T.t("cargo_" + c))
+	var outs: Array = sp.get("out", []).map(func(c): return T.t("cargo_" + c))
+	if ins.size(): _text(T.t("indNeeds", {"x": ", ".join(ins)}))
+	if outs.size(): _text(T.t("indMakes", {"x": ", ".join(outs), "n": roundi(i.last_made)}))
+	_text(T.t("indStaff", {"p": roundi(minf(1.2, i.staff) * 100), "j": roundi(i.jobs)}))
+	if w.starved(i): _text(T.t("indStarved"), "Bold")
+	_text(T.t("indServed") if i.stop >= 0 else T.t("indUnserved"))
+	var b := UI.button(T.t("kind_truck"), "Plain", "truck"); b.pressed.connect(func(): sel = {}; stop_kind = "truck"; set_tool("stop"))
+	var c := UI.button(T.t("kind_rail"), "Plain", "rail"); c.pressed.connect(func(): sel = {}; stop_kind = "rail"; set_tool("stop"))
+	if i.stop < 0: _acts([b, c])
 
 
 func _sheet_money() -> void:

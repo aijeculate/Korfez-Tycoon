@@ -13,6 +13,7 @@ var stack: Array = []
 var page := ""
 var was_running := true
 var in_game := false
+var load_lbl: Label
 
 
 func _ready() -> void:
@@ -34,7 +35,23 @@ func _ready() -> void:
 	v.add_child(scroll)
 	page_box = VBoxContainer.new(); page_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; page_box.add_theme_constant_override("separation", 4)
 	scroll.add_child(page_box)
+	load_lbl = UI.label("", "Dots", 18); load_lbl.visible = false; v.add_child(load_lbl)
+	Game.loading.connect(func(on): load_lbl.visible = on; load_lbl.text = T.t("loadingCity"))
+	Game.city_changed.connect(_on_city_ready)
 	get_viewport().size_changed.connect(_layout); _layout()
+
+
+func _process(_d: float) -> void:
+	if load_lbl.visible: load_lbl.modulate.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() / 180.0)
+
+
+func _on_city_ready(_id: String) -> void:
+	if visible and Game.started: _close_now()
+
+
+func _close_now() -> void:
+	visible = false; modulate.a = 1; Game.running = true
+	main.hud.visible = true
 
 
 func _draw_shade() -> void:
@@ -195,12 +212,12 @@ func _new() -> void:
 		for ch in v.get_children(): ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(v)
 		card.pressed.connect(func():
-			Sfx.play("line"); Game.new_game(id); visible = false; main.hud.visible = true)
+			Sfx.play("line"); Game.new_game(id))
 		page_box.add_child(card)
 
 
 func _load_slot(slot: String) -> void:
-	if Game.load_slot(slot): visible = false; Sfx.play("line")
+	if Game.load_slot(slot): Sfx.play("line")
 	else: main.hud.toast(T.t("loadFailed"), true)
 
 
@@ -243,8 +260,8 @@ func _cities() -> void:
 		if not Game.city_available(id): _row("city", c["name"], T.t("notReady")); continue
 		if id == Game.current: _row("districts", c["name"], T.t("here") + " · " + T.t("running", {"n": Game.world().routes.size()}), close, true)
 		elif Game.cities.has(id):
-			_row("city", T.t("openCity", {"city": c["name"]}), T.t("running", {"n": Game.cities[id].routes.size()}), func(): Game.open_city(id); close())
-		else: _row("plus", T.t("addCity", {"city": c["name"]}), T.t("cityPeople", {"n": c["people"]}), func(): Game.open_city(id); close())
+			_row("city", T.t("openCity", {"city": c["name"]}), T.t("running", {"n": Game.cities[id].routes.size()}), func(): Game.open_city(id))
+		else: _row("plus", T.t("addCity", {"city": c["name"]}), T.t("cityPeople", {"n": c["people"]}), func(): Game.open_city(id))
 
 
 func _choice(label_key: String, key: String, options: Array) -> void:
@@ -340,7 +357,6 @@ func _file_done(what: String, path: String) -> void:
 	elif what == "import_settings": ok = Game.import_settings(path)
 	elif what == "import_save":
 		ok = Game.import_save(path)
-		if ok: visible = false
 	var msg := T.t("exported") if not what.begins_with("import") else T.t("imported")
 	if main.hud.visible: main.hud.toast(msg if ok else T.t("importFailed"), not ok)
 	if visible and page != "":

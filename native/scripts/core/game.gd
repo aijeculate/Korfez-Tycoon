@@ -5,6 +5,7 @@ signal city_changed(id: String)
 signal game_started
 signal saved(slot: String)
 signal settings_changed
+signal loading(on: bool)
 
 const GAME_MIN_PER_SEC := 2.0
 const SPEEDS := [1, 2, 4, 8]
@@ -28,6 +29,7 @@ var settings := {
 var _autosave_at := 0.0
 var _saved_key := ""
 var _data_cache := {}
+var busy := false            # a city is being read in the background
 
 
 func _ready() -> void:
@@ -58,32 +60,53 @@ func _city_data(id: String) -> Dictionary:
 	return _data_cache[id]
 
 
-func _make_world(id: String) -> World:
-	var w := World.new(id, _city_data(id), company)
+func _make_world(id: String, co: Company) -> World:
+	var w := World.new(id, _city_data(id), co)
 	w.geo.load_dem(city_dir(id))
 	if w.geo.has_dem(): w.build_land_mask()
-	w.charges_interest = cities.is_empty()
 	return w
+
+
+## Reads cities on a worker thread (a big city takes a few seconds), then hands them over on the main thread.
+## saves: id -> saved state to restore while still off the main thread.
+func _build(ids: Array, co: Company, saves: Dictionary, then: Callable) -> void:
+	busy = true; loading.emit(true)
+	WorkerThreadPool.add_task(func():
+		var made := {}
+		for id in ids:
+			var w := _make_world(id, co)
+			if saves.has(id):
+				var money := co.money; w.restore(saves[id]); co.money = money
+			made[id] = w
+		_built.call_deferred(made, then))
+
+
+func _built(made: Dictionary, then: Callable) -> void:
+	busy = false; loading.emit(false); then.call(made)
 
 
 # ---------------------------------------------------------------- starting, switching
 func new_game(id: String) -> void:
-	company = Company.new(); cities = {}; slot = ""; play_seconds = 0; _saved_key = ""
-	var w := _make_world(id)
-	cities[id] = w; current = id
-	started = true; running = true; speed_idx = 0
-	game_started.emit(); city_changed.emit(id)
+	if busy: return
+	var co := Company.new()
+	_build([id], co, {}, func(made):
+		company = co; cities = made; slot = ""; play_seconds = 0; _saved_key = ""
+		cities[id].charges_interest = true; current = id
+		started = true; running = true; speed_idx = 0
+		game_started.emit(); city_changed.emit(id))
 
 
 ## Open another city in the same company. Its clock starts at the company's time, so every city shares one calendar.
 func open_city(id: String) -> void:
-	if not cities.has(id):
-		var w := _make_world(id)
-		var now := world().t if world() else w.t
-		w.t = now; w.day_no = int(now / 1440); w.ev_next = now + 600
-		cities[id] = w
-	current = id
-	city_changed.emit(id)
+	if cities.has(id): current = id; city_changed.emit(id); return
+	if busy: return
+	_build([id], company, {}, func(made):
+		var w: World = made[id]
+		var now: float = world().t if world() else w.t
+		w.t = now; w.day_no = int(now / 1440); w.ev_next = now + 600; w.charges_interest = false
+		w.opt = world().opt.duplicate() if world() else w.opt
+		cities[id] = w; current = id
+		city_changed.emit(id))
 
 
 func _process(delta: float) -> void:
@@ -173,20 +196,19 @@ func load_snapshot(s: Dictionary) -> bool:
 		if s.has("log") and s.has("money"):
 			s = {"kind": SAVE_KIND, "company": {"money": s["money"], "loan": s.get("loan", 0)}, "current": "izmir", "order": ["izmir"], "cities": {"izmir": s}}
 		else: return false
-	company = Company.new(); company.restore(s.get("company", {}))
-	cities = {}
-	var order: Array = s.get("order", s["cities"].keys())
-	for id in order:
-		if not city_available(id) or not s["cities"].has(id): continue
-		var w := _make_world(id)
-		var money := company.money
-		w.restore(s["cities"][id]); company.money = money
-		cities[id] = w
-	if cities.is_empty(): return false
-	current = s.get("current", "") if cities.has(s.get("current", "")) else cities.keys()[0]
-	play_seconds = s.get("play", 0); _saved_key = ""
-	started = true; running = true
-	game_started.emit(); city_changed.emit(current)
+	if busy: return false
+	var co := Company.new(); co.restore(s.get("company", {}))
+	var ids: Array = []
+	for id in s.get("order", s["cities"].keys()):
+		if city_available(id) and s["cities"].has(id): ids.append(id)
+	if ids.is_empty(): return false
+	_build(ids, co, s["cities"], func(made):
+		company = co; cities = {}
+		for id in ids: cities[id] = made[id]; made[id].charges_interest = id == ids[0]
+		current = s.get("current", "") if cities.has(s.get("current", "")) else ids[0]
+		play_seconds = s.get("play", 0); _saved_key = ""
+		started = true; running = true
+		game_started.emit(); city_changed.emit(current))
 	return true
 
 
