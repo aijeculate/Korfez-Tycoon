@@ -45,6 +45,9 @@ jobs:
             osmium tags-filter city.osm.pbf wr/landuse wr/natural wr/leisure wr/water wr/waterway=riverbank,dock wr/place=square \
               wr/amenity=parking,school,university,college,hospital,kindergarten,grave_yard w/highway=pedestrian -o area.pbf --overwrite
             osmium tags-filter city.osm.pbf n/place -o places.pbf --overwrite
+            osmium tags-filter city.osm.pbf wr/landuse=industrial,quarry,farmland,orchard,vineyard,greenhouse_horticulture,port,aquaculture,farmyard \
+              nwr/power=plant nwr/man_made=works nwr/industrial nwr/harbour nwr/seamark:type=harbour -o ind.pbf --overwrite
+            osmium export ind.pbf -f geojsonseq -o ind.geojsonseq --overwrite
             osmium tags-filter city.osm.pbf nwr/shop nwr/office nwr/craft nwr/healthcare nwr/amenity nwr/tourism -o poi.pbf --overwrite
             osmium export roads.pbf --geometry-types=linestring -f geojsonseq -o roads.geojsonseq --overwrite
             osmium export rail.pbf --geometry-types=linestring -f geojsonseq -o rail.geojsonseq --overwrite
@@ -66,6 +69,7 @@ jobs:
               python -u tools/native/build_world_osm.py ${{ matrix.city }} /tmp/src $OUT
               python -u tools/build_dem.py $OUT
             fi
+            python -u tools/native/add_industries.py ${{ matrix.city }} /tmp/src $OUT/world.json
             python -u tools/native/build_map.py ${{ matrix.city }} /tmp/src $OUT
             cd /tmp/out && zip -qr "$GITHUB_WORKSPACE/city-${{ matrix.city }}.zip" ${{ matrix.city }}
             ls -la "$GITHUB_WORKSPACE/city-${{ matrix.city }}.zip"
