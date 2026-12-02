@@ -81,7 +81,7 @@ func city(id: String) -> void:
 		if not i.active or not Defs.INDUSTRY[i.type].has("rate"): continue
 		for j in w.industries:
 			if j == i or not j.active: continue
-			var d := i.pos.distance_to(j.pos)
+			var d: float = i.pos.distance_to(j.pos)
 			if d > 4000 and d < 25000 and Defs.INDUSTRY[i.type]["out"][0] in Defs.INDUSTRY[j.type].get("in", []): src = i; dst = j; break
 		if src: break
 	if src:

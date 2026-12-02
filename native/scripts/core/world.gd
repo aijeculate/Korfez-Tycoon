@@ -4,7 +4,6 @@ extends RefCounted
 ## A port of js/sim.js (same names where possible). Positions are metres east/north of the city's middle (Vector2).
 ## Units: game minutes, metres, lira. Money lives in the shared Company.
 
-const D := Defs
 
 class Edge:
 	var id: int; var a: int; var b: int; var pts: PackedVector2Array; var len: float; var built: bool; var hw: bool; var dead := false
@@ -80,7 +79,7 @@ var stops: Array = []
 var routes := {}            # id -> Route, in creation order
 var route_seq := 0
 var counters := {}
-var t: float = D.CFG["startTime"]
+var t: float = Defs.CFG["startTime"]
 var delivered := 0.0
 var lost := 0.0
 var sat := 0.8
@@ -98,7 +97,7 @@ var events: Array = []
 var dcache := {}
 var dcache_order: Array = []
 var adj_s: Array = []
-var opt = D.DEFAULT_OPT.duplicate()
+var opt = Defs.DEFAULT_OPT.duplicate()
 var planes: Array = []
 var lounge := 0.0
 var fly_acc := 0.0
@@ -124,7 +123,7 @@ const LM_CELL := 60.0
 
 
 func _init(city_id: String, data: Dictionary, company: Company, seed_value: int = -1) -> void:
-	city = city_id; cc = D.CITIES[city]; co = company
+	city = city_id; cc = Defs.CITIES[city]; co = company
 	if seed_value >= 0: rng.seed = seed_value
 	else: rng.randomize()
 	geo = Geo.new(data["bbox"])
@@ -142,56 +141,56 @@ func _init(city_id: String, data: Dictionary, company: Company, seed_value: int 
 		b.pop0 = b.pop; b.jobs0 = b.jobs; blocks.append(b); bi += 1
 	var ii := 0
 	for x in data["industries"]:
-		if not D.INDUSTRY.has(x[0]): continue
+		if not Defs.INDUSTRY.has(x[0]): continue
 		var ind := Industry.new(); ind.id = ii; ind.type = x[0]; ind.town = x[1]; ind.pos = geo.xy(x[2], x[3])
-		ind.active = x.size() < 5 or int(x[4]) == 1; ind.jobs = D.INDUSTRY[ind.type].get("jobs", 0)
+		ind.active = x.size() < 5 or int(x[4]) == 1; ind.jobs = Defs.INDUSTRY[ind.type].get("jobs", 0)
 		industries.append(ind); ii += 1
-	for ind in industries:
+	for ind: Industry in industries:
 		var best: Block = null; var bd := INF
-		for b in blocks:
+		for b: Block in blocks:
 			var dd: float = b.pos.distance_squared_to(ind.pos)
 			if dd < bd: bd = dd; best = b
 		ind.block = best.id
-		if D.INDUSTRY[ind.type].get("guests", false) and ind.active: best.pop += 250
+		if Defs.INDUSTRY[ind.type].get("guests", false) and ind.active: best.pop += 250
 	_ind_jobs()
 	ND = districts.size()
 	_zones(); _pull(null); _demand()
-	for d in districts:
+	for d: District in districts:
 		d.wants = false
-		for b in d.blocks:
-			if b.pop >= D.CFG["wishPop"]: d.wants = true; break
+		for b: Block in d.blocks:
+			if b.pop >= Defs.CFG["wishPop"]: d.wants = true; break
 	var pi := 0
 	for x in data["piers"]:
 		var p := Pier.new(); p.id = pi; p.name = x[0]; p.pos = geo.xy(x[1], x[2]); piers.append(p); pi += 1
 	today = _zero_book(); day_no = int(t / 1440)
-	sub_acc = D.CFG["subEvery"] - 30
+	sub_acc = Defs.CFG["subEvery"] - 30
 	ev_next = t + 600 + rng.randf() * 900
 
 
 static func _zero_book() -> Dictionary:
 	var b := {}
-	for k in D.BOOK: b[k] = 0.0
+	for k in Defs.BOOK: b[k] = 0.0
 	return b
 
 
 func _ind_jobs() -> void:
-	for b in blocks: b.ij = 0.0
-	for i in industries:
+	for b: Block in blocks: b.ij = 0.0
+	for i: Industry in industries:
 		if i.active: blocks[i.block].ij += i.jobs
 
 
 func starved(i: Industry) -> bool:
-	var sp: Dictionary = D.INDUSTRY[i.type]
+	var sp: Dictionary = Defs.INDUSTRY[i.type]
 	return i.active and sp.has("in") and sp.has("out") and not sp.has("rate") and i.stock < 1 and i.made < 1 and i.last_made < 1
 
 
 func idle_freight(r: Route):
 	if not r.m.get("cargo", false): return null
 	var src: Array = []
-	for i in industries:
-		if i.active and i.stop >= 0 and r.sid.has(i.stop) and D.INDUSTRY[i.type].has("out"): src.append(i)
+	for i: Industry in industries:
+		if i.active and i.stop >= 0 and r.sid.has(i.stop) and Defs.INDUSTRY[i.type].has("out"): src.append(i)
 	if src.is_empty(): return null
-	for i in src:
+	for i: Industry in src:
 		if not starved(i): return null
 	return src[0]
 
@@ -203,14 +202,14 @@ func work_f(ind: Industry) -> float:
 func _zones() -> void:
 	var cell := 1500.0; var key := {}
 	zones = []
-	for b in blocks:
+	for b: Block in blocks:
 		var k := Vector2i(floori(b.pos.x / cell), floori(b.pos.y / cell))
 		if not key.has(k):
 			var z := Zone.new(); z.id = zones.size(); key[k] = z.id; zones.append(z)
 		b.z = key[k]; zones[b.z].blocks.append(b)
-	for z in zones:
+	for z: Zone in zones:
 		var wt := 0.0; var p := Vector2.ZERO; var top: Block = null
-		for b in z.blocks:
+		for b: Block in z.blocks:
 			var v: float = b.pop + b.jobs + 1
 			wt += v; p += b.pos * v
 			if top == null or v > top.pop + top.jobs + 1: top = b
@@ -226,19 +225,19 @@ func _pull(saved) -> void:
 		_pull(null)
 		for i in saved.size(): zones[i].pull = float(saved[i])
 		return
-	for z in zones:
+	for z: Zone in zones:
 		var u := 0.0
 		for k in 6: u += rng.randf()
 		z.pull = exp(0.4 * (u - 3) / sqrt(0.5))
 	var busy: Array = []
-	for z in zones:
+	for z: Zone in zones:
 		var s := 0.0
-		for b in z.blocks: s += b.jobs + b.pop
+		for b: Block in z.blocks: s += b.jobs + b.pop
 		if s > 4000: busy.append(z)
 	for k in 4:
 		if busy.is_empty(): break
 		var i := rng.randi_range(0, busy.size() - 1); busy[i].pull *= 2; busy.remove_at(i)
-	for z in zones: z.pull = roundf(z.pull * 100) / 100
+	for z: Zone in zones: z.pull = roundf(z.pull * 100) / 100
 
 
 func _prune_wishes() -> void:
@@ -263,16 +262,16 @@ func _want(za: int, zb: int, n: float) -> void:
 func _demand() -> void:
 	var cp := 0.0; var cj := 0.0
 	cum_pop.resize(blocks.size()); cum_jobs.resize(blocks.size()); total_pop = 0
-	for d in districts: d.pop = 0; d.jobs = 0; d.blocks = []
+	for d: District in districts: d.pop = 0; d.jobs = 0; d.blocks = []
 	for i in blocks.size():
 		var b: Block = blocks[i]; var d: District = districts[b.d]
 		var J: float = (b.jobs + b.ij) * zones[b.z].pull
 		d.pop += b.pop; d.jobs += J; d.blocks.append(b)
 		cp += b.pop; cj += J; cum_pop[i] = cp; cum_jobs[i] = cj; total_pop += b.pop
-	for d in districts:
+	for d: District in districts:
 		var p := 0.0; var j := 0.0
 		d.cum_pop = PackedFloat64Array(); d.cum_jobs = PackedFloat64Array()
-		for b in d.blocks:
+		for b: Block in d.blocks:
 			p += b.pop; j += (b.jobs + b.ij) * zones[b.z].pull
 			d.cum_pop.append(p); d.cum_jobs.append(j)
 		d.to_jobs = PackedFloat64Array(); d.to_homes = PackedFloat64Array(); d.to_jobs.resize(ND); d.to_homes.resize(ND)
@@ -284,12 +283,12 @@ func _demand() -> void:
 
 
 func inc_mult() -> float:
-	return D.INCOME.get(opt["economy"], 2.0)
+	return Defs.INCOME.get(opt["economy"], 2.0)
 
 
 func district_at(p: Vector2) -> District:
 	var best: Block = null; var bd := INF
-	for b in blocks:
+	for b: Block in blocks:
 		var d: float = b.pos.distance_squared_to(p)
 		if d < bd: bd = d; best = b
 	return districts[best.d]
@@ -302,7 +301,7 @@ func _rep(d, delta: float, why: String = "") -> void:
 
 
 func metro_ok(d: District) -> bool:
-	for s in stops:
+	for s: Stop in stops:
 		if not s.dead and (s.kind == "metro" or s.kind == "rail") and not s.routes.is_empty() and (s.d == d.id or s.pos.distance_to(d.pos) < 900): return true
 	return false
 
@@ -462,7 +461,7 @@ func terrain_on() -> bool:
 
 func elev(p: Vector2) -> float:
 	var e := geo.elev(p)
-	if e < D.SEA and e > -2 and _land_at(p): return D.SEA + 0.5
+	if e < Defs.SEA and e > -2 and _land_at(p): return Defs.SEA + 0.5
 	return e
 
 
@@ -470,11 +469,11 @@ func build_land_mask() -> void:
 	var bx := geo.box_m(); lm_org = bx.position
 	lm_nx = ceili(bx.size.x / LM_CELL) + 1; lm_ny = ceili(bx.size.y / LM_CELL) + 1
 	land_mask = PackedByteArray(); land_mask.resize(lm_nx * lm_ny)
-	for e in ge:
+	for e: Edge in ge:
 		for i in range(1, e.pts.size()):
 			var a: Vector2 = e.pts[i - 1]; var c: Vector2 = e.pts[i]; var n := maxi(1, ceili(a.distance_to(c) / 40.0))
 			for k in n + 1: _mark(a.lerp(c, float(k) / n), 2)
-	for b in blocks:
+	for b: Block in blocks:
 		if b.pop0 + b.jobs0 > 300: _mark(b.pos, 4)
 
 
@@ -503,10 +502,10 @@ func profile(a: Vector2, b: Vector2, step := 50.0) -> Array:
 func _leg(a: Vector2, b: Vector2) -> Dictionary:
 	var pts := profile(a, b); var len := a.distance_to(b); var seg := len / (pts.size() - 1)
 	var ea: float = pts[0][2]; var eb: float = pts[pts.size() - 1][2]
-	var ta := maxf(0, ea if not is_nan(ea) else 0.0); var tb := maxf(0, eb if not is_nan(eb) else 0.0); var g: float = D.CFG["metroGrade"]
+	var ta := maxf(0, ea if not is_nan(ea) else 0.0); var tb := maxf(0, eb if not is_nan(eb) else 0.0); var g: float = Defs.CFG["metroGrade"]
 	var sea := 0.0; var land := 0.0; var deep := 0.0; var mult := 0.0
 	var wet: Array = []
-	for p in pts: wet.append(not is_nan(p[2]) and p[2] < D.SEA)
+	for p in pts: wet.append(not is_nan(p[2]) and p[2] < Defs.SEA)
 	var i := 0
 	while i < wet.size():
 		if not wet[i]: i += 1; continue
@@ -544,40 +543,40 @@ func airport_pos() -> Vector2:
 ## Where a stop of this kind would go if the player taps here: {p, ...} or {err}.
 func stop_site(kind: String, p: Vector2, o := {}) -> Dictionary:
 	if not in_box(p): return {"err": "outside"}
-	if (kind == "metro" or kind == "rail") and terrain_on() and not o.get("land", false) and (o.get("water", false) or elev(p) < D.SEA): return {"err": "sea"}
+	if (kind == "metro" or kind == "rail") and terrain_on() and not o.get("land", false) and (o.get("water", false) or elev(p) < Defs.SEA): return {"err": "sea"}
 	var site := {"p": p}
-	if D.on_road(kind):
-		var nr = nearest_road(p, D.CFG["roadSnap"], not replaying)
-		if nr.is_empty(): return {"err": "highway" if not nearest_road(p, D.CFG["roadSnap"]).is_empty() else "noRoad"}
+	if Defs.on_road(kind):
+		var nr = nearest_road(p, Defs.CFG["roadSnap"], not replaying)
+		if nr.is_empty(): return {"err": "highway" if not nearest_road(p, Defs.CFG["roadSnap"]).is_empty() else "noRoad"}
 		site = {"p": nr["p"], "nr": nr}
 	elif kind == "airport":
 		var ap := airport_pos()
 		if p.distance_to(ap) > 2500: return {"err": "noAirport"}
-		for s in stops:
+		for s: Stop in stops:
 			if not s.dead and s.kind == "airport": return {"err": "tooClose"}
 		site = {"p": ap}
 	elif kind == "pier":
 		var best: Pier = null; var bd := 700.0
-		for pr in piers:
+		for pr: Pier in piers:
 			var d: float = p.distance_to(pr.pos)
 			if d < bd: bd = d; best = pr
 		if best == null: return {"err": "noPier"}
 		if best.stop >= 0: return {"err": "tooClose"}
 		site = {"p": best.pos, "pier": best}
-	for s in stops:
+	for s: Stop in stops:
 		if not s.dead and s.kind == kind and s.pos.distance_to(site["p"]) < 80: return {"err": "tooClose"}
 	if opt["reputation"] and not replaying:
 		var dd = district_at(site["p"])
-		if dd.rep < D.CFG["repBuild"]: return {"err": "repLow", "d": dd}
+		if dd.rep < Defs.CFG["repBuild"]: return {"err": "repLow", "d": dd}
 	return site
 
 
 func place_stop(kind: String, p: Vector2, o := {}) -> Dictionary:
 	var site := stop_site(kind, p, o)
 	if site.has("err"): return site
-	if not _pay(D.STOPS[kind]["cost"]): return {"err": "money"}
+	if not _pay(Defs.STOPS[kind]["cost"]): return {"err": "money"}
 	var near: Block = null; var bd := INF
-	for b in blocks:
+	for b: Block in blocks:
 		var d: float = b.pos.distance_squared_to(site["p"])
 		if d < bd: bd = d; near = b
 	var name: String = site["pier"].name if site.has("pier") else (cc["airport"]["name"] if kind == "airport" else near.name)
@@ -585,7 +584,7 @@ func place_stop(kind: String, p: Vector2, o := {}) -> Dictionary:
 	while stops.any(func(s): return not s.dead and s.kind == kind and s.name == name):
 		k += 1; name = "%s %d" % [base, k]
 	var s := Stop.new(); s.id = stops.size(); s.kind = kind; s.pos = site["p"]; s.name = name; s.d = near.d; s.z = near.z
-	if D.on_road(kind):
+	if Defs.on_road(kind):
 		s.node = _split_at(site["nr"]); s.pos = gn_pos[s.node]
 	if site.has("pier"): site["pier"].stop = s.id
 	stops.append(s)
@@ -600,7 +599,7 @@ func remove_stop(id: int) -> bool:
 	var s: Stop = stops[id]
 	if s.dead or not s.routes.is_empty(): return false
 	s.dead = true; lost += s.wait_n; s.wait = []; s.wait_n = 0
-	for p in piers:
+	for p: Pier in piers:
 		if p.stop == id: p.stop = -1
 	_rep(districts[s.d], -60, "removed")
 	if s.kind == "airport": planes = []
@@ -616,16 +615,16 @@ func road_plan(a: Vector2, b: Vector2) -> Dictionary:
 	if terrain_on():
 		var pts := profile(a, b, 100); var seg := len / (pts.size() - 1)
 		for i in range(1, pts.size()):
-			if pts[i][2] < D.SEA: sea += seg
-			elif pts[i - 1][2] >= D.SEA and absf(pts[i][2] - pts[i - 1][2]) / seg > D.CFG["roadGrade"]: return {"err": "roadSteep"}
-	return {"len": len, "sea": sea, "cost": roundf(((len - sea) + sea * D.CFG["bridge"]) / 1000.0 * D.CFG["roadKm"] / 100) * 100}
+			if pts[i][2] < Defs.SEA: sea += seg
+			elif pts[i - 1][2] >= Defs.SEA and absf(pts[i][2] - pts[i - 1][2]) / seg > Defs.CFG["roadGrade"]: return {"err": "roadSteep"}
+	return {"len": len, "sea": sea, "cost": roundf(((len - sea) + sea * Defs.CFG["bridge"]) / 1000.0 * Defs.CFG["roadKm"] / 100) * 100}
 
 
 func build_road(a: Vector2, b: Vector2) -> Dictionary:
 	var plan := road_plan(a, b)
 	if plan.has("err"): return plan
 	var dm := district_at((a + b) / 2)
-	if opt["reputation"] and not replaying and dm.rep < D.CFG["repBuild"]: return {"err": "repLow", "d": dm}
+	if opt["reputation"] and not replaying and dm.rep < Defs.CFG["repBuild"]: return {"err": "repLow", "d": dm}
 	if not _pay(plan["cost"]): return {"err": "money"}
 	var na := _road_end(a); var nb := _road_end(b)
 	if na == nb:
@@ -650,8 +649,8 @@ static func is_stop_item(it) -> bool:
 
 ## Geometry and price of a line through `items` (stop ids, and for rail and ferry lines bend points as Vector2), or {err}.
 func route_plan(mode: String, items: Array, open := false) -> Dictionary:
-	if not D.MODES.has(mode): return {"err": "mode"}
-	var m: Dictionary = D.MODES[mode]
+	if not Defs.MODES.has(mode): return {"err": "mode"}
+	var m: Dictionary = Defs.MODES[mode]
 	var pts: Array = []; var ids: Array = []
 	for it in items:
 		if is_stop_item(it):
@@ -661,7 +660,7 @@ func route_plan(mode: String, items: Array, open := false) -> Dictionary:
 			if s.dead or not (s.kind == m["stop"] or (replaying and mode == "TRUCK" and s.kind == "road")): return {"err": "kind"}
 			pts.append({"p": s.pos, "wp": false, "s": s}); ids.append(id)
 		else:
-			if D.on_road(m["stop"]): return {"err": "kind"}
+			if Defs.on_road(m["stop"]): return {"err": "kind"}
 			pts.append({"p": it, "wp": true})
 	var uniq := {}
 	for id in ids: uniq[id] = true
@@ -672,12 +671,12 @@ func route_plan(mode: String, items: Array, open := false) -> Dictionary:
 	for i in range(1, pts.size()):
 		var a: Vector2 = pts[i - 1]["p"]; var b: Vector2 = pts[i]["p"]
 		var leg: PackedVector2Array
-		if D.on_road(m["stop"]): leg = find_path(pts[i - 1]["s"].node, pts[i]["s"].node)
+		if Defs.on_road(m["stop"]): leg = find_path(pts[i - 1]["s"].node, pts[i]["s"].node)
 		else: leg = _leg_path(mode, a, b)
 		if leg.is_empty(): return {"err": "noPath", "at": i}
 		for k in range(1, leg.size()):
 			len += leg[k - 1].distance_to(leg[k]); coords.append(leg[k])
-			if not D.on_road(m["stop"]) and k < leg.size() - 1: shape.append(leg[k])
+			if not Defs.on_road(m["stop"]) and k < leg.size() - 1: shape.append(leg[k])
 		shape.append(items[i])
 		if not pts[i]["wp"]: at.append(len)
 	var track = roundf(len / 1000.0 * m["trackKm"] / 100) * 100
@@ -687,12 +686,12 @@ func route_plan(mode: String, items: Array, open := false) -> Dictionary:
 		for j in range(1, coords.size()):
 			var r := _leg(coords[j - 1], coords[j])
 			if mode == "FERRY" and r["land"] > 200: return {"err": "land", "at": j}
-			if mode == "METRO" and r["deep"] > D.CFG["metroDeep"]: return {"err": "mountain", "at": j}
+			if mode == "METRO" and r["deep"] > Defs.CFG["metroDeep"]: return {"err": "mountain", "at": j}
 			if mode == "TRAIN" and r["sea"] > 1500: return {"err": "seaRail", "at": j}
 			terr["sea"] += r["sea"]; terr["deep"] = maxf(terr["deep"], r["deep"])
 			w += (1 + r["sea"] / maxf(1, r["len"]) * 3 if mode == "TRAIN" else r["mult"]) * r["len"]
 		if mode == "METRO" or mode == "TRAIN":
-			var lim: float = D.CFG["metroGrade"] if mode == "METRO" else D.CFG["railGrade"] * 2
+			var lim: float = Defs.CFG["metroGrade"] if mode == "METRO" else Defs.CFG["railGrade"] * 2
 			for i in range(1, at.size()):
 				var ea = elev(stops[ids[i - 1]].pos); var eb = elev(stops[ids[i]].pos)
 				if not is_nan(ea) and not is_nan(eb) and absf(eb - ea) / maxf(1, at[i] - at[i - 1]) > lim: return {"err": "steep", "at": i}
@@ -707,7 +706,7 @@ func _leg_path(mode: String, a: Vector2, b: Vector2) -> PackedVector2Array:
 	var st := _leg(a, b)
 	if mode == "METRO" and st["sea"] < 1 and st["deep"] <= 40: return straight
 	if mode == "FERRY" and st["land"] <= 200: return straight
-	if mode == "TRAIN" and st["sea"] < 300 and st["grade"] < D.CFG["railGrade"]: return straight
+	if mode == "TRAIN" and st["sea"] < 300 and st["grade"] < Defs.CFG["railGrade"]: return straight
 	var ea := elev(a); var eb := elev(b)
 	var top := maxf(0.0 if is_nan(ea) else ea, 0.0 if is_nan(eb) else eb)
 	var path := _grid_path(a, b, mode, top, 0.5)
@@ -717,7 +716,7 @@ func _leg_path(mode: String, a: Vector2, b: Vector2) -> PackedVector2Array:
 	var pc := 0.0
 	for k in range(1, path.size()):
 		var r = _leg(path[k - 1], path[k]); pc += r["mult"] * r["len"]
-	var sc: float = INF if st["deep"] > D.CFG["metroDeep"] and mode == "METRO" else st["mult"] * st["len"]
+	var sc: float = INF if st["deep"] > Defs.CFG["metroDeep"] and mode == "METRO" else st["mult"] * st["len"]
 	if mode == "TRAIN": sc = st["len"] * (1 + st["sea"] / maxf(1, st["len"]) * 6 + st["grade"] * 40)
 	return path if pc < sc * 0.97 else straight
 
@@ -726,11 +725,11 @@ func _cell_cost(mode: String, p: Vector2, near_end: bool, top: float) -> float:
 	var e := elev(p)
 	if mode == "METRO":
 		if is_nan(e): return 1.0
-		return 3.0 if e < D.SEA else 1 + maxf(0, e - top - 40) / 80 + (50.0 if e - top > D.CFG["metroDeep"] else 0.0)
+		return 3.0 if e < Defs.SEA else 1 + maxf(0, e - top - 40) / 80 + (50.0 if e - top > Defs.CFG["metroDeep"] else 0.0)
 	if mode == "TRAIN":
 		if is_nan(e): return 1.0
-		return 6.0 if e < D.SEA else 1 + maxf(0, e - top - 20) / 30
-	return 1.0 if is_nan(e) or e < D.SEA + 1 or near_end else INF
+		return 6.0 if e < Defs.SEA else 1 + maxf(0, e - top - 20) / 30
+	return 1.0 if is_nan(e) or e < Defs.SEA + 1 or near_end else INF
 
 
 func _grid_path(a: Vector2, b: Vector2, mode: String, top: float, spread: float) -> PackedVector2Array:
@@ -799,8 +798,8 @@ func create_route(mode: String, items: Array) -> Dictionary:
 	var plan := route_plan(mode, items)
 	if plan.has("err"): return plan
 	if not free and co.money < plan["cost"]: return {"err": "money"}
-	_pay(plan["track"], "build"); _pay(D.MODES[mode]["veh"], "vehicles")
-	var m: Dictionary = D.MODES[mode]
+	_pay(plan["track"], "build"); _pay(Defs.MODES[mode]["veh"], "vehicles")
+	var m: Dictionary = Defs.MODES[mode]
 	counters[mode] = counters.get(mode, 0) + 1
 	route_seq += 1
 	var r := Route.new(); r.id = route_seq; r.mode = mode; r.m = m; r.name = m["prefix"] + str(counters[mode])
@@ -819,7 +818,7 @@ func _apply_shape(r: Route, plan: Dictionary) -> void:
 	r.sid = PackedInt32Array(); r.ss = PackedFloat64Array()
 	for i in plan["ids"].size(): r.sid.append(plan["ids"][i]); r.ss.append(plan["at"][i])
 	if r.ring:
-		for v in r.vehicles: v.dir = 1; v.pos = minf(v.pos, r.len - 1)
+		for v: Vehicle in r.vehicles: v.dir = 1; v.pos = minf(v.pos, r.len - 1)
 	for id in plan["ids"]: stops[id].routes[r.id] = true
 
 
@@ -839,9 +838,9 @@ func reshape_route(id: int, items: Array) -> Dictionary:
 	var plan := reshape_plan(id, items)
 	if plan.has("err"): return plan
 	if not _pay(plan["cost"], "build"): return {"err": "money"}
-	for v in r.vehicles: _unload(r, v)
+	for v: Vehicle in r.vehicles: _unload(r, v)
 	_apply_shape(r, plan)
-	for v in r.vehicles: v.pos = clampf(v.pos, 0, r.len)
+	for v: Vehicle in r.vehicles: v.pos = clampf(v.pos, 0, r.len)
 	log.append(["reshape", id, _shape_log(plan["shape"])]); dirty = true
 	return {"route": r}
 
@@ -865,7 +864,7 @@ func remove_vehicle(id: int) -> bool:
 func delete_route(id: int) -> bool:
 	var r: Route = routes.get(id)
 	if r == null: return false
-	for v in r.vehicles:
+	for v: Vehicle in r.vehicles:
 		_unload(r, v)
 		if not free: _book("vehicles", r.m["veh"] * 0.5)
 	routes.erase(id)
@@ -888,7 +887,7 @@ func _spawn_vehicle(r: Route) -> void:
 	var C := r.len if r.ring else 2 * r.len
 	if r.vehicles.size():
 		var ph: Array = []
-		for u in r.vehicles: ph.append(u.pos if u.dir > 0 else C - u.pos)
+		for u: Vehicle in r.vehicles: ph.append(u.pos if u.dir > 0 else C - u.pos)
 		ph.sort()
 		var gap: float = ph[0] + C - ph[ph.size() - 1]; var at: float = fmod(ph[ph.size() - 1] + gap / 2, C)
 		for i in range(1, ph.size()):
@@ -903,54 +902,54 @@ func _spawn_vehicle(r: Route) -> void:
 # ================================================================ who lives and works near which stop
 func _catchments() -> void:
 	var live := live_stops(); var pax: Array = []; var freight: Array = []
-	for s in live:
-		if D.pax_stop(s.kind): pax.append(s)
-		if D.freight_stop(s.kind): freight.append(s)
+	for s: Stop in live:
+		if Defs.pax_stop(s.kind): pax.append(s)
+		if Defs.freight_stop(s.kind): freight.append(s)
 		s.pop = 0; s.jobs = 0; s.walk = []; s.ind = []; s.wk = []
 	var cov := 0.0
-	for b in blocks:
+	for b: Block in blocks:
 		var best := -1; var bd := INF
-		for s in pax:
+		for s: Stop in pax:
 			var d: float = b.pos.distance_to(s.pos)
-			if d < D.STOPS[s.kind]["radius"] and d < bd: bd = d; best = s.id
+			if d < Defs.STOPS[s.kind]["radius"] and d < bd: bd = d; best = s.id
 		b.stop = best
 		if best >= 0: stops[best].pop += b.pop; stops[best].jobs += b.jobs + b.ij; cov += b.pop
-		for s in freight:
-			if s.kind == "truck" and b.pos.distance_to(s.pos) < D.STOPS["truck"]["radius"]: s.jobs += b.jobs + b.ij
-	for ind in industries:
+		for s: Stop in freight:
+			if s.kind == "truck" and b.pos.distance_to(s.pos) < Defs.STOPS["truck"]["radius"]: s.jobs += b.jobs + b.ij
+	for ind: Industry in industries:
 		var b: Block = blocks[ind.block]
 		if not ind.active or b.stop >= 0: continue
 		var best := -1; var bd := 600.0
-		for s in pax:
+		for s: Stop in pax:
 			var d: float = ind.pos.distance_to(s.pos)
 			if d < bd: bd = d; best = s.id
 		if best >= 0: b.stop = best; stops[best].pop += b.pop; stops[best].jobs += b.jobs + b.ij; cov += b.pop
 	covered = cov / total_pop
 	reach = blocks.filter(func(b): return b.stop >= 0)
 	reach_jobs = PackedFloat64Array(); reach_pop = PackedFloat64Array(); var cj := 0.0; var cp := 0.0
-	for b in reach: cj += b.jobs + b.ij; cp += b.pop; reach_jobs.append(cj); reach_pop.append(cp)
-	for ind in industries:
+	for b: Block in reach: cj += b.jobs + b.ij; cp += b.pop; reach_jobs.append(cj); reach_pop.append(cp)
+	for ind: Industry in industries:
 		ind.stop = -1; ind.pstop = -1
 		if not ind.active: continue
 		var best := -1; var bd := INF
-		for s in freight:
+		for s: Stop in freight:
 			var d: float = ind.pos.distance_to(s.pos)
-			if d < D.STOPS[s.kind]["radius"] and d < bd: bd = d; best = s.id
+			if d < Defs.STOPS[s.kind]["radius"] and d < bd: bd = d; best = s.id
 		ind.stop = best
 		if best >= 0: stops[best].ind.append(ind)
 		ind.pstop = blocks[ind.block].stop
 		if ind.pstop >= 0: stops[ind.pstop].wk.append(ind)
-	for s in live:
+	for s: Stop in live:
 		s.accepts = {}
-		for i in s.ind:
-			for c in D.INDUSTRY[i.type].get("in", []): s.accepts[c] = true
-		if D.freight_stop(s.kind) and s.jobs >= D.CFG["goodsJobs"]: s.accepts["goods"] = true; s.accepts["food"] = true
-		for i in s.ind:
-			for c in D.INDUSTRY[i.type].get("out", []): s.accepts.erase(c)
+		for i: Industry in s.ind:
+			for c in Defs.INDUSTRY[i.type].get("in", []): s.accepts[c] = true
+		if Defs.freight_stop(s.kind) and s.jobs >= Defs.CFG["goodsJobs"]: s.accepts["goods"] = true; s.accepts["food"] = true
+		for i: Industry in s.ind:
+			for c in Defs.INDUSTRY[i.type].get("out", []): s.accepts.erase(c)
 	for i in pax.size():
 		for j in range(i + 1, pax.size()):
 			var a: Stop = pax[i]; var b: Stop = pax[j]; var d := a.pos.distance_to(b.pos)
-			if d <= maxf(D.WALK.get(a.kind, D.CFG["walk"]), D.WALK.get(b.kind, D.CFG["walk"])):
+			if d <= maxf(Defs.WALK.get(a.kind, Defs.CFG["walk"]), Defs.WALK.get(b.kind, Defs.CFG["walk"])):
 				var c := 3 + d / 75; a.walk.append([b.id, c]); b.walk.append([a.id, c])
 
 
@@ -958,11 +957,11 @@ func _catchments() -> void:
 func _reroute() -> void:
 	dirty = false; version += 1; dcache = {}; dcache_order = []
 	adj_s = []
-	for s in stops: adj_s.append([])
-	for s in stops:
+	for s: Stop in stops: adj_s.append([])
+	for s: Stop in stops:
 		if s.dead: continue
 		for w in s.walk: adj_s[s.id].append(w[0]); adj_s[s.id].append(w[1])
-	for r in routes.values():
+	for r: Route in routes.values():
 		r.memo = {}
 		if not in_service(r): r.takes = {}; continue
 		var k := r.sid.size(); var sp: float = r.m["speed"]
@@ -977,12 +976,12 @@ func _reroute() -> void:
 			for i in n:
 				for d in range(1, n):
 					var j := (i + d) % n
-					adj_s[r.sid[i]].append(r.sid[j]); adj_s[r.sid[i]].append(r.pen + fposmod(r.ss[j] - r.ss[i], r.len) / sp + D.CFG["dwell"] * (d - 1))
+					adj_s[r.sid[i]].append(r.sid[j]); adj_s[r.sid[i]].append(r.pen + fposmod(r.ss[j] - r.ss[i], r.len) / sp + Defs.CFG["dwell"] * (d - 1))
 			continue
 		for i in k:
 			for j in k:
 				if i != j:
-					adj_s[r.sid[i]].append(r.sid[j]); adj_s[r.sid[i]].append(r.pen + absf(r.ss[i] - r.ss[j]) / sp + D.CFG["dwell"] * (absi(i - j) - 1))
+					adj_s[r.sid[i]].append(r.sid[j]); adj_s[r.sid[i]].append(r.pen + absf(r.ss[i] - r.ss[j]) / sp + Defs.CFG["dwell"] * (absi(i - j) - 1))
 
 
 ## Travel minutes from every stop to `dest` (computed on demand, cached until the network changes).
@@ -1042,15 +1041,15 @@ func _settle(g: Array, stop: Stop, route: Route) -> void:
 		stop = nxt
 	if stop.id == dest:
 		var a: Stop = stops[g[1]]
-		var fm = inc_mult() * (D.CFG["fareBase"] + D.CFG["fareKm"] * a.pos.distance_to(stop.pos) / 1000)
+		var fm = inc_mult() * (Defs.CFG["fareBase"] + Defs.CFG["fareKm"] * a.pos.distance_to(stop.pos) / 1000)
 		delivered += 1; sat += (1 - sat) * 0.0005
 		_rep(districts[a.d], 0.0015); _rep(districts[stop.d], 0.0015)
 		if stop.kind == "airport": lounge += 1
-		for ind in stop.wk: ind.work_day += ind.jobs / maxf(ind.jobs, stop.jobs)
+		for ind: Industry in stop.wk: ind.work_day += ind.jobs / maxf(ind.jobs, stop.jobs)
 		if g[3] > 0:
 			for ev in city_ev:
 				if ev["id"] == g[3]: ev["came"] += 1; break
-		if _sub_for("pax", "", a, stop) != null: _book("subsidy", fm * (D.CFG["subMult"] - 1), route)
+		if _sub_for("pax", "", a, stop) != null: _book("subsidy", fm * (Defs.CFG["subMult"] - 1), route)
 	else:
 		stop.wait.append([dest, g[1], t, g[3]]); stop.wait_n += 1
 
@@ -1093,15 +1092,15 @@ func in_service(r: Route, tt: float = -1) -> bool:
 
 func _service() -> void:
 	var key := ""
-	for r in routes.values(): key += "1" if in_service(r) else "0"
+	for r: Route in routes.values(): key += "1" if in_service(r) else "0"
 	if key == svc_key: return
 	var first: bool = svc_key == null; svc_key = key
-	for r in routes.values():
+	for r: Route in routes.values():
 		var on := 1 if in_service(r) else 0
 		if r.svc_on == on: continue
 		r.svc_on = on
 		if on == 0:
-			for v in r.vehicles:
+			for v: Vehicle in r.vehicles:
 				if v.n: _unload(r, v)
 				v.parked = false; v.home = true
 			continue
@@ -1148,16 +1147,16 @@ func _tick(dt: float) -> void:
 	if dirty: _reroute()
 	t += dt
 	var hr := int(fmod(t, 1440) / 60)
-	spawn_acc += D.CFG["trips"] * D.HOUR[hr] * dt
+	spawn_acc += Defs.CFG["trips"] * Defs.HOUR[hr] * dt
 	while spawn_acc >= 1: spawn_acc -= 1; _trip(hr)
 	if city_ev.size(): _event_tick(dt)
 	var stormy := city_ev.size() > 0 and storm()
-	for r in routes.values():
+	for r: Route in routes.values():
 		if stormy and r.mode == "FERRY": continue
 		if in_service(r):
-			for v in r.vehicles: _move(r, v, dt)
+			for v: Vehicle in r.vehicles: _move(r, v, dt)
 		else:
-			for v in r.vehicles: _home(r, v, dt)
+			for v: Vehicle in r.vehicles: _home(r, v, dt)
 	minute_acc += dt
 	if minute_acc >= 1: _minute()
 
@@ -1165,39 +1164,39 @@ func _tick(dt: float) -> void:
 func _minute() -> void:
 	var m := minute_acc; minute_acc = 0
 	_service()
-	for r in routes.values():
+	for r: Route in routes.values():
 		if in_service(r): _book("running", -r.vehicles.size() * r.m["run"] / 60.0 * m, r)
 	var up := 0.0
-	for s in stops:
-		if not s.dead: up += D.CFG["upkeepDay"][s.kind]
-	for r in routes.values(): up += D.CFG["trackUpkeepKm"].get(r.mode, 0) * r.len / 1000.0
+	for s: Stop in stops:
+		if not s.dead: up += Defs.CFG["upkeepDay"][s.kind]
+	for r: Route in routes.values(): up += Defs.CFG["trackUpkeepKm"].get(r.mode, 0) * r.len / 1000.0
 	if road_km_v != version:
 		road_km_v = version; road_km = 0
-		for e in ge:
+		for e: Edge in ge:
 			if e.built and not e.dead: road_km += e.len / 1000.0
-	up += D.CFG["roadUpkeepKm"] * road_km
-	for p in planes: _book("running", -D.PLANE["run"] / 60.0 * m)
+	up += Defs.CFG["roadUpkeepKm"] * road_km
+	for p in planes: _book("running", -Defs.PLANE["run"] / 60.0 * m)
 	if not free and opt["upkeep"]: _book("upkeep", -up / 1440.0 * m)
-	if not free and co.loan > 0 and charges_interest: _book("interest", -co.loan * D.CFG["interestDay"] / 1440.0 * m)
+	if not free and co.loan > 0 and charges_interest: _book("interest", -co.loan * Defs.CFG["interestDay"] / 1440.0 * m)
 	_ratings(m); _air(m)
 	hour_acc += m
 	if hour_acc >= 60: hour_acc -= 60; _hourly(); _prune_wishes()
-	for s in stops:
-		if s.dead or s.wait.is_empty() or t - s.wait[0][2] <= D.CFG["patience"]: continue
+	for s: Stop in stops:
+		if s.dead or s.wait.is_empty() or t - s.wait[0][2] <= Defs.CFG["patience"]: continue
 		var k := 0
-		while k < s.wait.size() and t - s.wait[k][2] > D.CFG["patience"]: k += 1
+		while k < s.wait.size() and t - s.wait[k][2] > Defs.CFG["patience"]: k += 1
 		s.wait = s.wait.slice(k); s.wait_n -= k; lost += k; sat *= pow(0.996, k); _rep(districts[s.d], -0.003 * k, "lost")
-	for ind in industries:
+	for ind: Industry in industries:
 		if ind.stop < 0 or not ind.active: continue
-		var spec: Dictionary = D.INDUSTRY[ind.type]; var st: Stop = stops[ind.stop]; var c := st.cargo; var q := 0.0
+		var spec: Dictionary = Defs.INDUSTRY[ind.type]; var st: Stop = stops[ind.stop]; var c := st.cargo; var q := 0.0
 		if spec.has("rate"):
 			q = spec["rate"] * ind.prod * work_f(ind) * m; ind.made += q
 			if opt["ratings"]: q *= st.rating
 		elif spec.has("out") and ind.stock > 0:
-			q = minf(ind.stock, D.CFG["processRate"] * work_f(ind) * m); ind.stock -= q
+			q = minf(ind.stock, Defs.CFG["processRate"] * work_f(ind) * m); ind.stock -= q
 		elif not spec.has("out"): ind.stock = 0
 		for o in spec.get("out", []):
-			var add = minf(q / spec["out"].size(), D.CFG["storeCap"] - c.get(o, 0.0))
+			var add = minf(q / spec["out"].size(), Defs.CFG["storeCap"] - c.get(o, 0.0))
 			if add > 0:
 				c[o] = c.get(o, 0.0) + add
 				if not spec.has("rate"): ind.made += add
@@ -1224,11 +1223,11 @@ func _trip(hr: int) -> void:
 	var bc := dd.cum_jobs if to_work else dd.cum_pop
 	if bc.is_empty() or bc[bc.size() - 1] <= 0: return
 	var d: Block = dd.blocks[pick_cum(bc, rng.randf() * bc[bc.size() - 1])]
-	if o.stop >= 0 and reach.size() > 1 and rng.randf() < D.CFG["served"]:
+	if o.stop >= 0 and reach.size() > 1 and rng.randf() < Defs.CFG["served"]:
 		var rc := reach_jobs if to_work else reach_pop
 		if rc[rc.size() - 1] > 0: d = reach[pick_cum(rc, rng.randf() * rc[rc.size() - 1])]
 	if d == o or (o.stop >= 0 and o.stop == d.stop): return
-	var G: int = D.CFG["group"]
+	var G: int = Defs.CFG["group"]
 	if o.stop < 0 or d.stop < 0: _want(o.z, d.z, G); return
 	var T := dist_to(d.stop)[o.stop]
 	if T == INF: _want(o.z, d.z, G); return
@@ -1238,16 +1237,16 @@ func _trip(hr: int) -> void:
 
 
 func _ratings(m: float) -> void:
-	for s in stops:
+	for s: Stop in stops:
 		if s.dead: continue
-		var served := not s.routes.is_empty() or (s.kind == "airport" and planes.size() > 0)
+		var served: bool = not s.routes.is_empty() or (s.kind == "airport" and planes.size() > 0)
 		if not served: s.rating += (0 - s.rating) * (1 - pow(0.99, m)); continue
 		if s.kind != "airport":
 			var any := false
 			for id in s.routes:
 				if in_service(routes[id]): any = true; break
 			if not any: continue
-		var since := t - s.last_visit; var d: District = districts[s.d]
+		var since: float = t - s.last_visit; var d: District = districts[s.d]
 		var r := 0.42 if since < 8 else (0.3 if since < 20 else (0.16 if since < 45 else (0.08 if since < 90 else 0.0)))
 		r += 0.16 if s.wait_n < 200 else (0.1 if s.wait_n < 500 else (0.03 if s.wait_n < 1000 else (-0.05 if s.wait_n < 2000 else -0.2)))
 		r += {"METRO": 0.17, "TRAIN": 0.15, "TRAM": 0.12, "FERRY": 0.1, "BUS": 0.06, "TRUCK": 0.06, "AIR": 0.17}.get(s.last_mode, 0.06)
@@ -1259,21 +1258,21 @@ func _ratings(m: float) -> void:
 
 func _hourly() -> void:
 	if not opt["reputation"]: return
-	for d in districts:
+	for d: District in districts:
 		var st := stops.filter(func(s): return not s.dead and s.d == d.id and not s.routes.is_empty())
 		if st.size():
 			var sum := 0.0
-			for s in st: sum += s.rating
+			for s: Stop in st: sum += s.rating
 			_rep(d, (sum / st.size() - 0.5) * 8, "service")
 		if opt["metroWish"] and d.wants and not metro_ok(d): _rep(d, -4, "wish")
 		elif d.wants: _rep(d, 3, "wish")
 
 
 func advertise(did: int, size: String) -> bool:
-	var ad: Dictionary = D.ADS.get(size, {})
+	var ad: Dictionary = Defs.ADS.get(size, {})
 	if ad.is_empty() or did < 0 or did >= districts.size() or not _pay(ad["cost"], "ads"): return false
 	var d0: District = districts[did]
-	for d in districts:
+	for d: District in districts:
 		var dist: float = d.pos.distance_to(d0.pos)
 		if d != d0 and dist > ad["reach"]: continue
 		var f := 1.0 if d == d0 else 0.5
@@ -1285,21 +1284,21 @@ func advertise(did: int, size: String) -> bool:
 func _growth() -> void:
 	if not opt["growth"]: return
 	var changed := false
-	for d in districts:
+	for d: District in districts:
 		d.grew = 0
 		var cov := 0.0
-		for b in d.blocks:
+		for b: Block in d.blocks:
 			if b.stop >= 0: cov += b.pop
 		var cf := cov / maxf(1, d.pop)
 		var st := stops.filter(func(s): return not s.dead and s.d == d.id and not s.routes.is_empty())
 		var r := 0.0
-		for s in st: r += s.rating
+		for s: Stop in st: r += s.rating
 		if st.size(): r /= st.size()
 		var g := 0.0
 		if cf > 0.25 and d.rep >= 0: g = 0.045 * cf * (0.4 + r) * (0.6 + d.rep / 1000)
 		elif opt["reputation"] and d.rep < -400: g = -0.015
 		if g == 0: continue
-		for b in d.blocks:
+		for b: Block in d.blocks:
 			if g > 0 and b.stop < 0: continue
 			var p0: float = b.pop
 			b.pop = clampf(b.pop * (1 + g), b.pop0 * 0.5, b.pop0 * 3); b.jobs = clampf(b.jobs * (1 + g / 2), b.jobs0 * 0.5, b.jobs0 * 3)
@@ -1313,16 +1312,16 @@ func _growth() -> void:
 
 
 func _industries() -> void:
-	for i in industries:
-		i.staff = minf(1.2, i.work_day / maxf(1, i.jobs * D.CFG["staffPerJob"])) if i.active else 0.5
+	for i: Industry in industries:
+		i.staff = minf(1.2, i.work_day / maxf(1, i.jobs * Defs.CFG["staffPerJob"])) if i.active else 0.5
 		i.work_day = 0
 	if not opt["industryChange"]: return
 	var changed := false
-	for i in industries:
+	for i: Industry in industries:
 		if not i.active: continue
-		var spec: Dictionary = D.INDUSTRY[i.type]; var staffed: bool = not opt["workers"] or i.staff > 0.5
+		var spec: Dictionary = Defs.INDUSTRY[i.type]; var staffed: bool = not opt["workers"] or i.staff > 0.5
 		if spec.has("rate"):
-			var tp := i.last_taken / i.last_made if i.last_made > 0 else 0.0
+			var tp: float = i.last_taken / i.last_made if i.last_made > 0 else 0.0
 			if i.stop >= 0 and tp > 0.6 and staffed and rng.randf() < 0.3 and i.prod < 4:
 				i.prod = minf(4, i.prod * 1.3); events.append({"type": "indUp", "i": i})
 			elif (i.stop < 0 or tp < 0.15) and rng.randf() < (0.04 if i.stop < 0 else 0.1):
@@ -1338,10 +1337,10 @@ func _industries() -> void:
 	var empty := industries.filter(func(i): return not i.active)
 	if empty.size() and rng.randf() < 0.45:
 		var wts: Array = []; var tot := 0.0
-		for i in empty:
+		for i: Industry in empty:
 			var near := false
-			for s in stops:
-				if not s.dead and D.freight_stop(s.kind) and s.pos.distance_to(i.pos) < D.STOPS[s.kind]["radius"]: near = true; break
+			for s: Stop in stops:
+				if not s.dead and Defs.freight_stop(s.kind) and s.pos.distance_to(i.pos) < Defs.STOPS[s.kind]["radius"]: near = true; break
 			wts.append(4.0 if near else 1.0); tot += wts.back()
 		var r := rng.randf() * tot; var k := 0
 		while k < wts.size() - 1 and r > wts[k]: r -= wts[k]; k += 1
@@ -1352,7 +1351,7 @@ func _industries() -> void:
 # ---- events: announced a few hours ahead; crowds arrive before the start and go home after it
 func _ev_block(ev: Dictionary) -> void:
 	var bz: Block = null; var bd := INF; var p: Vector2 = ev["p"]
-	for b in blocks:
+	for b: Block in blocks:
 		var d: float = b.pos.distance_squared_to(p)
 		if d < bd: bd = d; bz = b
 	ev["z"] = bz.z; ev["d"] = bz.d
@@ -1380,7 +1379,7 @@ func _event_plan() -> void:
 
 func ev_stop(ev: Dictionary) -> int:
 	var best := -1; var bd := 900.0
-	for s in stops:
+	for s: Stop in stops:
 		if not s.dead and s.kind != "truck":
 			var d: float = s.pos.distance_to(ev["p"])
 			if d < bd: bd = d; best = s.id
@@ -1388,7 +1387,7 @@ func ev_stop(ev: Dictionary) -> int:
 
 
 func _event_tick(dt: float) -> void:
-	var G: int = D.CFG["group"]
+	var G: int = Defs.CFG["group"]
 	for ev in city_ev:
 		if ev["kind"] == "storm":
 			if not ev["on"] and t >= ev["start"]: ev["on"] = true; events.append({"type": "evStart", "ev": ev})
@@ -1416,7 +1415,7 @@ func _event_tick(dt: float) -> void:
 
 # ---- the airport
 func airport() -> Stop:
-	for s in stops:
+	for s: Stop in stops:
 		if not s.dead and s.kind == "airport": return s
 	return null
 
@@ -1429,9 +1428,9 @@ func flight(id: String) -> Dictionary:
 
 func add_plane(dest: String) -> bool:
 	var ap := airport()
-	if ap == null or flight(dest).is_empty() or not _pay(D.PLANE["price"], "vehicles"): return false
+	if ap == null or flight(dest).is_empty() or not _pay(Defs.PLANE["price"], "vehicles"): return false
 	var n = planes.filter(func(p): return p["city"] == dest).size()
-	planes.append({"city": dest, "phase": "board", "until": t + D.PLANE["board"] * (1 + n * 0.5), "load": 0}); log.append(["addplane", dest])
+	planes.append({"city": dest, "phase": "board", "until": t + Defs.PLANE["board"] * (1 + n * 0.5), "load": 0}); log.append(["addplane", dest])
 	return true
 
 
@@ -1439,7 +1438,7 @@ func remove_plane(dest: String) -> bool:
 	for i in planes.size():
 		if planes[i]["city"] == dest and planes[i]["phase"] == "board":
 			planes.remove_at(i)
-			if not free: _book("vehicles", D.PLANE["price"] * 0.5)
+			if not free: _book("vehicles", Defs.PLANE["price"] * 0.5)
 			log.append(["remplane", dest]); return true
 	return false
 
@@ -1450,7 +1449,7 @@ func _ticket(c: Dictionary) -> float: return inc_mult() * (40 + 0.25 * c["km"])
 func _air(m: float) -> void:
 	var ap := airport()
 	if ap == null: return
-	var P = D.PLANE; var seats := 0.0
+	var P = Defs.PLANE; var seats := 0.0
 	for p in planes:
 		var c = flight(p["city"]); seats += P["cap"] / (P["slow"] * 2 * c["km"] / float(P["speed"]) * 60 + P["board"])
 	fly_acc += seats * 0.9 * m
@@ -1481,8 +1480,8 @@ func _air(m: float) -> void:
 ## Where a plane is drawn: [position, heading in degrees, height 0..1] while in sight, else [].
 func plane_at(p: Dictionary) -> Array:
 	if p["phase"] != "out" and p["phase"] != "in": return []
-	var c = flight(p["city"]); var f0: float = 1 - (p["until"] - t) / D.PLANE["visible"]; var f = f0 if p["phase"] == "out" else 1 - f0
-	var d := f * 45000; var rad = deg_to_rad(c["deg"])
+	var c = flight(p["city"]); var f0: float = 1 - (p["until"] - t) / Defs.PLANE["visible"]; var f = f0 if p["phase"] == "out" else 1 - f0
+	var d: float = f * 45000; var rad = deg_to_rad(c["deg"])
 	return [airport_pos() + Vector2(sin(rad), cos(rad)) * d, c["deg"] if p["phase"] == "out" else fmod(c["deg"] + 180.0, 360.0), f]
 
 
@@ -1490,12 +1489,12 @@ func _new_day(dn: int) -> void:
 	day_no = dn; var h := today.duplicate(); h["day"] = dn - 1; hist.append(h)
 	if hist.size() > 7: hist.pop_front()
 	today = _zero_book()
-	for r in routes.values():
+	for r: Route in routes.values():
 		r.hist.append(r.today)
 		if r.hist.size() > 28: r.hist.pop_front()
 		r.today = {"inc": 0.0, "cost": 0.0}
-	for i in industries: i.last_made = i.made; i.last_taken = i.taken; i.made = 0; i.taken = 0
-	for d in districts: d.why = {}
+	for i: Industry in industries: i.last_made = i.made; i.last_taken = i.taken; i.made = 0; i.taken = 0
+	for d: District in districts: d.why = {}
 	_growth(); _industries()
 
 
@@ -1527,12 +1526,12 @@ func _subsidies(m: float) -> void:
 			if x["won"]: events.append({"type": "subEnd", "sub": x})
 	subs = subs.filter(func(x): return not x.get("gone", false))
 	sub_acc += m
-	if sub_acc < D.CFG["subEvery"] or replaying: return
+	if sub_acc < Defs.CFG["subEvery"] or replaying: return
 	sub_acc = 0
-	if subs.filter(func(x): return not x["won"]).size() >= D.CFG["subMax"]: return
+	if subs.filter(func(x): return not x["won"]).size() >= Defs.CFG["subMax"]: return
 	var x := _pax_offer() if rng.randf() < 0.5 else _cargo_offer()
 	if x.is_empty(): return
-	sub_seq += 1; x["id"] = sub_seq; x["until"] = t + D.CFG["subOffer"]; x["won"] = false; subs.append(x); events.append({"type": "subOffer", "sub": x})
+	sub_seq += 1; x["id"] = sub_seq; x["until"] = t + Defs.CFG["subOffer"]; x["won"] = false; subs.append(x); events.append({"type": "subOffer", "sub": x})
 
 
 func _pax_offer() -> Dictionary:
@@ -1547,13 +1546,13 @@ func _pax_offer() -> Dictionary:
 
 
 func _cargo_offer() -> Dictionary:
-	var src = industries.filter(func(i): return i.active and D.INDUSTRY[i.type].has("out") and not starved(i))
+	var src = industries.filter(func(i): return i.active and Defs.INDUSTRY[i.type].has("out") and not starved(i))
 	if src.is_empty(): return {}
 	var pick: Industry = src[rng.randi_range(0, src.size() - 1)]
-	for c in D.INDUSTRY[pick.type]["out"]:
+	for c in Defs.INDUSTRY[pick.type]["out"]:
 		var dst: Array = []
-		for i in industries:
-			if c in D.INDUSTRY[i.type].get("in", []):
+		for i: Industry in industries:
+			if c in Defs.INDUSTRY[i.type].get("in", []):
 				var d: float = i.pos.distance_to(pick.pos)
 				if d > 3000 and d < 30000: dst.append([d, i])
 		if dst.is_empty() or subs.any(func(x): return x["kind"] == "cargo" and x["a"] == pick.id and x["cargo"] == c): continue
@@ -1572,7 +1571,7 @@ func _sub_for(kind: String, cargo: String, from: Stop, to: Stop):
 		elif kind == "cargo" and x["kind"] == "cargo" and x["cargo"] == cargo:
 			hit = from.ind.any(func(i): return i.id == x["a"]) and to.ind.any(func(i): return i.id == x["b"])
 		if not hit: continue
-		if not x["won"]: x["won"] = true; x["until"] = t + D.CFG["subLast"]; events.append({"type": "subWon", "sub": x})
+		if not x["won"]: x["won"] = true; x["until"] = t + Defs.CFG["subLast"]; events.append({"type": "subWon", "sub": x})
 		return x
 	return null
 
@@ -1587,7 +1586,7 @@ func needs(n := 8) -> Array:
 		both[kk] = both.get(kk, 0.0) + need[k] / need_k
 	var out: Array = []
 	for k in both:
-		if both[k] > 1.5 * D.CFG["group"]: out.append({"a": zones[int(k) / NZ], "b": zones[int(k) % NZ], "perHour": both[k] * 0.3})
+		if both[k] > 1.5 * Defs.CFG["group"]: out.append({"a": zones[int(k) / NZ], "b": zones[int(k) % NZ], "perHour": both[k] * 0.3})
 	out.sort_custom(func(x, y): return x["perHour"] > y["perHour"])
 	return out.slice(0, n)
 
@@ -1645,19 +1644,19 @@ func _arrive(r: Route, v: Vehicle, i: int) -> void:
 		for c in v.c.keys():
 			if not (v.c[c] > 0) or not stop.accepts.has(c): continue
 			var a: Stop = stops[v.from[c]]; var q: float = v.c[c]
-			var pay: float = inc_mult() * q * (D.CARGO[c][0] + D.CARGO[c][1] * a.pos.distance_to(stop.pos) / 1000)
+			var pay: float = inc_mult() * q * (Defs.CARGO[c][0] + Defs.CARGO[c][1] * a.pos.distance_to(stop.pos) / 1000)
 			_book("cargo", pay, r); r.income += pay; cargo_delivered += q; r.boardings += q
-			if _sub_for("cargo", c, a, stop) != null: _book("subsidy", pay * (D.CFG["subMult"] - 1), r)
-			for ind in stop.ind:
-				if c in D.INDUSTRY[ind.type].get("in", []): ind.stock += q; break
+			if _sub_for("cargo", c, a, stop) != null: _book("subsidy", pay * (Defs.CFG["subMult"] - 1), r)
+			for ind: Industry in stop.ind:
+				if c in Defs.INDUSTRY[ind.type].get("in", []): ind.stock += q; break
 			v.c[c] = 0.0; moved = true
 		for c in stop.cargo.keys():
 			var have: float = stop.cargo[c]; var room := ccap
 			for x in v.c.values(): room -= x
 			if room <= 0 or have < 1 or not r.takes.has(c) or stop.accepts.has(c): continue
 			var q := minf(room, floorf(have)); stop.cargo[c] -= q; v.c[c] = v.c.get(c, 0.0) + q; v.from[c] = stop.id; moved = true
-			for ind in stop.ind:
-				if c in D.INDUSTRY[ind.type].get("out", []): ind.taken += q; break
+			for ind: Industry in stop.ind:
+				if c in Defs.INDUSTRY[ind.type].get("out", []): ind.taken += q; break
 		v.cn = 0
 		for x in v.c.values(): v.cn += x
 	if r.m.get("pax", false):
@@ -1668,7 +1667,7 @@ func _arrive(r: Route, v: Vehicle, i: int) -> void:
 				if g[2] != stop.id: keep.append(g); continue
 				moved = true
 				var rode := fposmod(r.ss[i] - g[3], r.len) if r.ring else absf(r.ss[i] - g[3])
-				var pay = inc_mult() * D.CFG["fareKm"] * rode / 1000; _book("fares", pay, r); r.income += pay
+				var pay = inc_mult() * Defs.CFG["fareKm"] * rode / 1000; _book("fares", pay, r); r.income += pay
 				_settle([g[0], g[1], t, g[4]], stop, r)
 			v.load = keep; v.n = keep.size()
 		if stop.wait_n and v.n < cap:
@@ -1679,14 +1678,14 @@ func _arrive(r: Route, v: Vehicle, i: int) -> void:
 					var j := _plan(r, i, v.dir, g[0])
 					if j >= 0:
 						v.load.append([g[0], g[1], r.sid[j], r.ss[i], g[3]]); v.n += 1; r.boardings += 1; moved = true
-						var pay = inc_mult() * D.CFG["fareBase"]; _book("fares", pay, r); r.income += pay
+						var pay = inc_mult() * Defs.CFG["fareBase"]; _book("fares", pay, r); r.income += pay
 						continue
 				w[k] = g; k += 1
 			w.resize(k); stop.wait_n = k
 	var fill = float(v.n) / r.m["cap"] if r.m.get("pax", false) else 0.0
 	if r.m.get("cargo", false): fill = maxf(fill, v.cn / r.m["ccap"])
 	r.load_ema += (fill - r.load_ema) * 0.08
-	v.dwell = D.CFG["dwell"] if moved else 0.05; v.held = false
+	v.dwell = Defs.CFG["dwell"] if moved else 0.05; v.held = false
 	if opt["timetable"] and r.vehicles.size() > 1:
 		var C := r.len if r.ring else 2 * r.len
 		var me := _phase(r, v, C); var vi := r.vehicles.find(v); var ahead := C; var behind := C
@@ -1697,7 +1696,7 @@ func _arrive(r: Route, v: Vehicle, i: int) -> void:
 			if d < 1 and ui > vi: d = C
 			ahead = minf(ahead, d if d > 0 else C); behind = minf(behind, C - d if C - d > 0 else C)
 		var hold: float = (behind - ahead) / 2 / r.m["speed"]
-		if ahead < 0.8 * behind and hold > 0.3: v.dwell = maxf(v.dwell, minf(hold, D.CFG["holdMax"])); v.held = true
+		if ahead < 0.8 * behind and hold > 0.3: v.dwell = maxf(v.dwell, minf(hold, Defs.CFG["holdMax"])); v.held = true
 
 
 func _phase(r: Route, u: Vehicle, C: float) -> float:
@@ -1707,9 +1706,9 @@ func _phase(r: Route, u: Vehicle, C: float) -> float:
 # ================================================================ save and load (the build history is replayed)
 func serialize() -> Dictionary:
 	var lines := {}
-	for r in routes.values():
+	for r: Route in routes.values():
 		var vp := []
-		for v in r.vehicles: vp.append([snappedf(v.pos, 0.1), v.dir, snappedf(v.dwell, 0.01), 1 if v.parked else 0, 1 if v.home else 0])
+		for v: Vehicle in r.vehicles: vp.append([snappedf(v.pos, 0.1), v.dir, snappedf(v.dwell, 0.01), 1 if v.parked else 0, 1 if v.home else 0])
 		lines[str(r.id)] = {"hist": r.hist, "today": r.today, "income": r.income, "boardings": r.boardings, "hr": r.hr, "vp": vp}
 	var cev := []
 	for e in city_ev:
@@ -1725,7 +1724,7 @@ func serialize() -> Dictionary:
 
 
 func restore(save: Dictionary) -> void:
-	opt = D.DEFAULT_OPT.duplicate(); opt.merge(save.get("opt", {}), true)
+	opt = Defs.DEFAULT_OPT.duplicate(); opt.merge(save.get("opt", {}), true)
 	if save.has("pull"): _pull(save["pull"]); _demand()
 	if save.has("bp") and int(save.get("dv", 1)) == dv:
 		for i in blocks.size():
