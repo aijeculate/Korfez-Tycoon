@@ -96,7 +96,10 @@ func run() -> void:
 	G.set_setting("ui_scale", 2.5); await frames(10)
 	main.hud.stop_kind = "road"; main.hud._fill_chips()
 	var target_p: Vector2 = w.point_at(r0, r0.len * 0.62)
+	main.hud.set_tool(""); main.hud.set_tool("stop"); main.hud.stop_kind = "road"
+	map.look_at_point(target_p, 2000); await settle(map)
 	main.pad.active = true; main.pad.pos = map.ground_to_screen(target_p)
+	print("pad pos ", main.pad.pos, " window ", main.pad._win(main.pad.pos), " visible ", main.pad.get_viewport().get_visible_rect().size, " win ", DisplayServer.window_get_size(), " ground back ", map.screen_to_ground(main.pad.pos), " target ", target_p)
 	var k0 := w.stops.size(); main.pad._click(true); await frames(2); main.pad._click(false); await frames(5)
 	print("pad click: ", ("stop %d m from the cursor" % roundi(w.stops.back().pos.distance_to(target_p))) if w.stops.size() > k0 else "no stop made")
 	await shot("06d-pad")
