@@ -147,7 +147,7 @@ func run() -> void:
 	await frames(10)
 	var wi: World = G.world()
 	var bi := wi.blocks.duplicate(); bi.sort_custom(func(a, b): return a.pop + a.jobs > b.pop + b.jobs)
-	hud.set_tool("stop"); hud.stop_kind = "road"; hud._fill_chips()
+	hud.tool = ""; hud.set_tool("stop"); hud.stop_kind = "road"; hud._fill_chips()
 	var ist: Array = []
 	for b in bi.slice(0, 80):
 		if ist.size() >= 4: break
