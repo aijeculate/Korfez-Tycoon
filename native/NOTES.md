@@ -63,3 +63,13 @@ mesh; stops use use_colors (multiplied into COLOR).
 - -s scripts (tests) compile before autoloads exist: use root.get_node("Game"), not Game.
 - `--check-only` also reports "Identifier not found: Game" for every script using the autoload: ignore those.
 - No `if` after `;` or after a match pattern on the same line.
+
+## Round 3 (crash on phone: metro station over a bus stop; controller offset; landscape)
+- tests/bash.gd: bug bash through the real interface (STEP lines; runs headless in native-check -> bash.txt)
+- metro-on-bus-stop doesn't crash in CI (headless or mesa): suspect phone GPU driver; MultiMesh buffers now grow in
+  steps of 32 and use visible_instance_count instead of reallocating on every change (Vehicles.fit)
+- controller: Input.parse_input_event applied the content scale twice -> clicks pushed with
+  get_viewport().push_input(e, true) in interface coordinates; verified in shots (tap lands at the cursor at 2.5x)
+- shots on llvmpipe: a frame can take >275 ms, so press/release across frames looks like a long press
+- orientation setting (auto/landscape/portrait) via DisplayServer.screen_set_orientation
+- [tap]/[line] prints go into the log for crash reports; Menu shows a crash note with "export crash log"
