@@ -281,7 +281,7 @@ func _stream() -> void:
 		var near: Array = want.keys(); near.sort_custom(func(a, b): return _dist(a, mid, ch) < _dist(b, mid, ch))
 		for k in near.slice(0, MAX_BLD):
 			var c: Dictionary = _chunks[k]
-			if c.get("bstate", 0) == 0:
+			if c.get("bstate", 0) == 0 and c["state"] == 2:
 				c["bstate"] = 1; _tasks.append(WorkerThreadPool.add_task(_load_bld.bind(k), false, "buildings"))
 		var have_b: Array = _chunks.keys().filter(func(k): return _chunks[k].get("bstate", 0) == 2)
 		if have_b.size() > MAX_BLD:
