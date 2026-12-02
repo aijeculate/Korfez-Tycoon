@@ -1,0 +1,101 @@
+total 465680
+drwxr-xr-x  2 runner runner      4096 Dec  2 21:15 .
+drwxrwxrwt 13 root   root        4096 Dec  2 21:09 ..
+-rw-r--r--  1 runner runner  39301567 Dec  2 21:12 area.geojsonseq
+-rw-r--r--  1 runner runner   7549086 Dec  2 21:12 area.pbf
+-rw-r--r--  1 runner runner 206984110 Dec  2 21:12 bld.geojsonseq
+-rw-r--r--  1 runner runner  24364768 Dec  2 21:12 bld.pbf
+-rw-r--r--  1 runner runner  55156232 Dec  2 21:11 city.osm.pbf
+-rw-r--r--  1 runner runner   5096643 Dec  2 21:12 ind.geojsonseq
+-rw-r--r--  1 runner runner    570835 Dec  2 21:12 ind.pbf
+-rw-r--r--  1 runner runner    565142 Dec  2 21:15 land.geojson
+-rw-r--r--  1 runner runner    302650 Dec  2 21:12 places.geojsonseq
+-rw-r--r--  1 runner runner     57298 Dec  2 21:12 places.pbf
+-rw-r--r--  1 runner runner  34238053 Dec  2 21:12 poi.geojsonseq
+-rw-r--r--  1 runner runner   4402070 Dec  2 21:12 poi.pbf
+-rw-r--r--  1 runner runner   1785081 Dec  2 21:12 rail.geojsonseq
+-rw-r--r--  1 runner runner    334999 Dec  2 21:11 rail.pbf
+-rw-r--r--  1 runner runner  77696311 Dec  2 21:12 roads.geojsonseq
+-rw-r--r--  1 runner runner  15954795 Dec  2 21:11 roads.pbf
+-rw-r--r--  1 runner runner   2077542 Dec  2 21:12 waterways.geojsonseq
+-rw-r--r--  1 runner runner    369727 Dec  2 21:11 ww.pbf
+ways 134700
+kept ways 57803 of 134700
+pieces 896 main share 0.918
+graph nodes 47822 edges 68955 km 12595 motorway pieces 957
+districts 644
+blocks 5236 people 6484897 jobs 978923
+industries 34 piers 53 ['Rumeli Kavağı', 'Ayvansaray', 'Sütlüce', 'Yeniköy Şehir Hatları', 'Beşiktaş Dentur', 'Şehir hatları Karaköy Eminönü', 'Burgazada', 'Hasköy', 'Beykoz', 'Büyükada - Şehir Hatları', 'Bebek', 'Arnavutköy', 'İDO Yenikapı', 'Beylerbeyi', 'Kınalıada', 'Anadolu Kavağı', 'Kasımpaşa', 'İDO Bakırköy Terminali', 'Kadıköy İDO', 'Sarıyer', 'Kandilli', 'Bostancı', 'Üsküdar', 'Eminönü', 'Eminönü (Turyol)', 'Karaköy', 'Harem', 'Heybeliada - Büyükada', 'Kanlıca', 'Küçüksu', 'Kabataş', 'Kuzguncuk', 'Çubuklu', 'Çengelköy', 'İstinye', 'Emirgan', 'Ortaköy', 'Rumeli Hisarı', 'İDO Büyükçekmece Terminali', 'Balat iskelesi']
+world written 3470 KB
+https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E028_00_DEM/Copernicus_DSM_COG_10_N40_00_E028_00_DEM.tif (3600, 3600)
+https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E028_00_DEM/AUXFILES/Copernicus_DSM_COG_10_N40_00_E028_00_WBM.tif (3600, 3600)
+https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E029_00_DEM/Copernicus_DSM_COG_10_N40_00_E029_00_DEM.tif (3600, 3600)
+https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E029_00_DEM/AUXFILES/Copernicus_DSM_COG_10_N40_00_E029_00_WBM.tif (3600, 3600)
+https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E028_00_DEM/Copernicus_DSM_COG_10_N41_00_E028_00_DEM.tif (3600, 3600)
+https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E028_00_DEM/AUXFILES/Copernicus_DSM_COG_10_N41_00_E028_00_WBM.tif (3600, 3600)
+https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E029_00_DEM/Copernicus_DSM_COG_10_N41_00_E029_00_DEM.tif (3600, 3600)
+https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E029_00_DEM/AUXFILES/Copernicus_DSM_COG_10_N41_00_E029_00_WBM.tif (3600, 3600)
+grid 900 x 468 highest 523 m, sea share 0.37
+candidates 983 Counter({'factory': 560, 'logistics': 112, 'scrapyard': 54, 'quarry': 44, 'farm': 43, 'steel': 28, 'greenhouse': 28, 'port': 27, 'food': 21, 'textile': 18, 'sawmill': 15, 'cement': 13, 'forest': 12, 'power': 5, 'oremine': 2, 'coalmine': 1})
+industries 34 -> 194 Counter({'farm': 28, 'factory': 20, 'quarry': 14, 'logistics': 14, 'steel': 13, 'forest': 12, 'greenhouse': 12, 'scrapyard': 10, 'textile': 9, 'port': 8, 'sawmill': 5, 'food': 5, 'cement': 5, 'power': 3, 'oremine': 1, 'coalmine': 1})
+[     0s] city istanbul metres [-50363, -37584, 50363, 37584]
+[     0s] land parts 47
+[     5s] areas {5: 20497, 1: 1555, 12: 3113, 4: 4891, 13: 5210, 3: 1105, 10: 406, 11: 4921, 2: 8046, 6: 3577, 8: 2685, 7: 1416, 9: 210}
+[    14s] lines Counter({5: 99086, 6: 43915, 2: 13708, 4: 13291, 3: 10121, 1: 5173, 0: 2204, 7: 2031, 12: 1694, 8: 738, 9: 365, 11: 177, 10: 174})
+[    93s] buildings 753353
+[    93s] labels 1127
+[    97s] overview 1550 areas 32309 lines 749 KB
+[    99s] column -26 squares so far 20 MB 0.0
+[    99s] column -25 squares so far 40 MB 0.1
+[    99s] column -24 squares so far 60 MB 0.1
+[    99s] column -23 squares so far 81 MB 0.2
+[    99s] column -22 squares so far 102 MB 0.2
+[    99s] column -21 squares so far 124 MB 0.3
+[   100s] column -20 squares so far 146 MB 0.5
+[   100s] column -19 squares so far 169 MB 0.8
+[   101s] column -18 squares so far 193 MB 1.2
+[   101s] column -17 squares so far 216 MB 1.4
+[   101s] column -16 squares so far 237 MB 1.6
+[   102s] column -15 squares so far 261 MB 2.0
+[   103s] column -14 squares so far 284 MB 2.3
+[   103s] column -13 squares so far 307 MB 2.7
+[   104s] column -12 squares so far 329 MB 3.3
+[   105s] column -11 squares so far 350 MB 3.8
+[   106s] column -10 squares so far 372 MB 4.2
+[   107s] column -9 squares so far 392 MB 4.7
+[   108s] column -8 squares so far 412 MB 5.3
+[   109s] column -7 squares so far 433 MB 5.9
+[   110s] column -6 squares so far 453 MB 6.4
+[   112s] column -5 squares so far 472 MB 7.2
+[   114s] column -4 squares so far 491 MB 8.3
+[   117s] column -3 squares so far 508 MB 9.5
+[   119s] column -2 squares so far 525 MB 10.5
+[   121s] column -1 squares so far 541 MB 11.4
+[   123s] column 0 squares so far 558 MB 12.0
+[   125s] column 1 squares so far 574 MB 12.7
+[   126s] column 2 squares so far 590 MB 13.2
+[   128s] column 3 squares so far 608 MB 14.2
+[   130s] column 4 squares so far 628 MB 15.0
+[   131s] column 5 squares so far 648 MB 15.9
+[   134s] column 6 squares so far 672 MB 16.9
+[   135s] column 7 squares so far 693 MB 17.6
+[   137s] column 8 squares so far 713 MB 18.4
+[   138s] column 9 squares so far 733 MB 19.0
+[   139s] column 10 squares so far 753 MB 19.6
+[   141s] column 11 squares so far 774 MB 20.3
+[   142s] column 12 squares so far 798 MB 21.0
+[   144s] column 13 squares so far 823 MB 21.9
+[   145s] column 14 squares so far 847 MB 22.5
+[   146s] column 15 squares so far 870 MB 22.9
+[   147s] column 16 squares so far 896 MB 23.2
+[   148s] column 17 squares so far 922 MB 23.7
+[   148s] column 18 squares so far 949 MB 24.1
+[   149s] column 19 squares so far 975 MB 24.4
+[   149s] column 20 squares so far 1000 MB 24.6
+[   150s] column 21 squares so far 1025 MB 24.8
+[   150s] column 22 squares so far 1050 MB 24.9
+[   150s] column 23 squares so far 1077 MB 25.0
+[   150s] column 24 squares so far 1102 MB 25.2
+[   150s] column 25 squares so far 1126 MB 25.2
+[   150s] done 1126 squares, 25.2 MB
+-rw-r--r-- 1 runner runner 27818439 Dec  2 21:18 /home/runner/work/Korfez-Tycoon/Korfez-Tycoon/city-istanbul.zip
