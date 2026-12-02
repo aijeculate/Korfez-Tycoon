@@ -1,0 +1,72 @@
+total 192480
+drwxr-xr-x  2 runner runner      4096 Dec  2 21:17 .
+drwxrwxrwt 13 root   root        4096 Dec  2 21:09 ..
+-rw-r--r--  1 runner runner   8140325 Dec  2 21:14 area.geojsonseq
+-rw-r--r--  1 runner runner   1725287 Dec  2 21:14 area.pbf
+-rw-r--r--  1 runner runner 103989654 Dec  2 21:14 bld.geojsonseq
+-rw-r--r--  1 runner runner  11031837 Dec  2 21:14 bld.pbf
+-rw-r--r--  1 runner runner  21002199 Dec  2 21:14 city.osm.pbf
+-rw-r--r--  1 runner runner   1900587 Dec  2 21:14 ind.geojsonseq
+-rw-r--r--  1 runner runner    191563 Dec  2 21:14 ind.pbf
+-rw-r--r--  1 runner runner    279942 Dec  2 21:17 land.geojson
+-rw-r--r--  1 runner runner    198343 Dec  2 21:14 places.geojsonseq
+-rw-r--r--  1 runner runner     37129 Dec  2 21:14 places.pbf
+-rw-r--r--  1 runner runner   6532257 Dec  2 21:14 poi.geojsonseq
+-rw-r--r--  1 runner runner    789723 Dec  2 21:14 poi.pbf
+-rw-r--r--  1 runner runner    589210 Dec  2 21:14 rail.geojsonseq
+-rw-r--r--  1 runner runner    135808 Dec  2 21:14 rail.pbf
+-rw-r--r--  1 runner runner  32679401 Dec  2 21:14 roads.geojsonseq
+-rw-r--r--  1 runner runner   6430370 Dec  2 21:14 roads.pbf
+-rw-r--r--  1 runner runner   1176453 Dec  2 21:14 waterways.geojsonseq
+-rw-r--r--  1 runner runner    220782 Dec  2 21:14 ww.pbf
+candidates 359 Counter({'factory': 205, 'quarry': 37, 'logistics': 34, 'farm': 23, 'vineyard': 15, 'olive': 14, 'forest': 12, 'cement': 5, 'port': 3, 'food': 3, 'sawmill': 2, 'textile': 2, 'scrapyard': 1, 'steel': 1, 'power': 1, 'greenhouse': 1})
+industries 88 -> 173 Counter({'factory': 18, 'logistics': 14, 'quarry': 12, 'forest': 11, 'farm': 9, 'olive': 8, 'food': 3, 'cement': 2, 'vineyard': 2, 'port': 2, 'sawmill': 1, 'scrapyard': 1, 'greenhouse': 1, 'steel': 1})
+[     0s] city izmir metres [-39253, -39794, 39253, 37584]
+[     0s] land parts 56
+[     1s] areas {1: 677, 11: 1187, 10: 170, 5: 3529, 13: 1574, 2: 1263, 4: 781, 12: 888, 6: 925, 3: 81, 9: 199, 8: 1717, 7: 372}
+[     5s] lines Counter({5: 52981, 6: 13093, 4: 6264, 3: 2939, 2: 2347, 1: 1389, 0: 1099, 12: 771, 8: 702, 7: 510, 11: 190, 10: 162, 9: 65})
+[    48s] buildings 425684
+[    48s] labels 908
+[    49s] overview 707 areas 8541 lines 317 KB
+[    50s] column -20 squares so far 22 MB 0.1
+[    50s] column -19 squares so far 48 MB 0.2
+[    51s] column -18 squares so far 72 MB 0.4
+[    51s] column -17 squares so far 97 MB 0.5
+[    51s] column -16 squares so far 125 MB 0.7
+[    52s] column -15 squares so far 152 MB 0.9
+[    52s] column -14 squares so far 184 MB 1.2
+[    53s] column -13 squares so far 218 MB 1.3
+[    53s] column -12 squares so far 255 MB 1.4
+[    53s] column -11 squares so far 292 MB 1.6
+[    53s] column -10 squares so far 328 MB 1.7
+[    53s] column -9 squares so far 366 MB 1.8
+[    54s] column -8 squares so far 403 MB 1.9
+[    54s] column -7 squares so far 442 MB 2.1
+[    55s] column -6 squares so far 481 MB 2.3
+[    55s] column -5 squares so far 519 MB 2.7
+[    56s] column -4 squares so far 557 MB 3.2
+[    58s] column -3 squares so far 594 MB 3.8
+[    60s] column -2 squares so far 632 MB 4.7
+[    63s] column -1 squares so far 671 MB 6.1
+[    66s] column 0 squares so far 710 MB 7.1
+[    68s] column 1 squares so far 749 MB 8.0
+[    69s] column 2 squares so far 788 MB 8.6
+[    70s] column 3 squares so far 827 MB 8.9
+[    70s] column 4 squares so far 866 MB 9.2
+[    71s] column 5 squares so far 905 MB 9.4
+[    71s] column 6 squares so far 944 MB 9.6
+[    71s] column 7 squares so far 983 MB 9.7
+[    72s] column 8 squares so far 1022 MB 9.9
+[    72s] column 9 squares so far 1061 MB 10.0
+[    72s] column 10 squares so far 1100 MB 10.2
+[    73s] column 11 squares so far 1139 MB 10.4
+[    73s] column 12 squares so far 1178 MB 10.5
+[    73s] column 13 squares so far 1217 MB 10.6
+[    73s] column 14 squares so far 1256 MB 10.6
+[    73s] column 15 squares so far 1295 MB 10.7
+[    73s] column 16 squares so far 1334 MB 10.8
+[    73s] column 17 squares so far 1373 MB 10.8
+[    73s] column 18 squares so far 1412 MB 10.9
+[    73s] column 19 squares so far 1451 MB 10.9
+[    73s] done 1451 squares, 10.9 MB
+-rw-r--r-- 1 runner runner 12274200 Dec  2 21:18 /home/runner/work/Korfez-Tycoon/Korfez-Tycoon/city-izmir.zip
