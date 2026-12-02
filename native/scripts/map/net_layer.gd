@@ -27,7 +27,7 @@ func _ready() -> void:
 	_sel = MeshInstance3D.new(); _sel.material_override = _sel_mat; add_child(_sel)
 	_draft = MeshInstance3D.new(); _draft.material_override = _sel_mat; add_child(_draft)
 	_stops = MultiMeshInstance3D.new(); add_child(_stops)
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cyl := CylinderMesh.new(); cyl.top_radius = 1; cyl.bottom_radius = 1; cyl.height = 1; cyl.radial_segments = 16; cyl.rings = 1
 	st.append_from(cyl, 0, Transform3D()); var arr := st.commit_to_arrays()
@@ -101,7 +101,7 @@ func _place_stops(mpp: float) -> void:
 		mm.set_instance_transform(i, tr)
 		var c: Color = STOP_COL.get(s.kind, Color.WHITE)
 		if s.routes.is_empty(): c = c.darkened(0.45)
-		mm.set_instance_custom_data(i, c)
+		mm.set_instance_color(i, c)
 
 
 ## The stop nearest a point within `px` pixels on screen, or -1.

@@ -73,6 +73,10 @@ func run() -> void:
 	map.look_at_point(w.point_at(r0, r0.len * 0.4), 500); map.yaw = 0.9
 	await settle(map, 20)
 	await shot("04-close")
+	var v0: World.Vehicle = r0.vehicles[0]
+	map.look_at_point(w.point_at(r0, v0.pos), 230); map.yaw = 1.2
+	await settle(map, 20)
+	await shot("04b-vehicle")
 	main.hud.set_tool("list"); main.hud.open_route = r0.id; main.hud.net.selected_route = r0.id; main.hud.render_sheet(true)
 	map.look_at_point(w.point_at(r0, r0.len * 0.5), 5000); map.yaw = 0
 	await settle(map)
@@ -88,4 +92,16 @@ func run() -> void:
 	await shot("09-new")
 	root.size = Vector2i(1170, 540); await frames(20); main.menu.close(); await frames(20)
 	await shot("10-landscape")
+	root.size = Vector2i(1600, 900); await frames(10)
+	if G.city_available("istanbul"):
+		G.open_city("istanbul"); await frames(5)
+		while G.busy: await frames(5)
+		await frames(20)
+		var wi: World = G.world()
+		map.look_at_point(wi.geo.xy(28.985, 41.02), 2600); map.yaw = -0.4
+		await settle(map, 40)
+		await shot("11-istanbul")
+		map.look_at_point(wi.geo.xy(29.0, 41.03), 40000); map.yaw = 0
+		await settle(map, 20)
+		await shot("12-istanbul-wide")
 	quit()

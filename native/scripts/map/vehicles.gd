@@ -16,7 +16,7 @@ func _ready() -> void:
 	_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/vehicle.gdshader")
 	for k in ["bus", "tram", "metro", "loco", "coach", "wagon", "ferry", "truck", "plane"]:
 		var mmi := MultiMeshInstance3D.new(); var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = _model(k)
+		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _model(k)
 		mmi.multimesh = mm; mmi.material_override = _mat; mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi); _mm[k] = mmi
 
@@ -28,7 +28,9 @@ func bind(m: MapView, world: World) -> void:
 # ---------------------------------------------------------------- models (x forward, y up, z right), metres
 func _model(k: String) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var body := Color(1, 1, 1, LIVERY); var glass := Color("#1b2430"); var roof := Color("#d8dde2"); var dark := Color("#202226")
+	var mode: String = {"bus": "BUS", "tram": "TRAM", "metro": "METRO", "loco": "TRAIN", "coach": "TRAIN", "wagon": "TRAIN", "ferry": "FERRY", "truck": "TRUCK"}.get(k, "")
+	var body := Defs.color(mode).lightened(0.08) if mode != "" else Color("#ffb020")
+	var glass := Color("#1b2430"); var roof := Color("#d8dde2"); var dark := Color("#202226")
 	match k:
 		"bus":
 			_box(st, Vector3(-6, 0.35, -1.25), Vector3(6, 3.0, 1.25), body); _box(st, Vector3(-5.6, 1.5, -1.27), Vector3(5.7, 2.5, 1.27), glass)
@@ -43,14 +45,14 @@ func _model(k: String) -> ArrayMesh:
 		"metro":
 			for s in 4:
 				var x0 := -40.0 + s * 20.0
-				_box(st, Vector3(x0 + 0.3, 0.6, -1.4), Vector3(x0 + 19.7, 3.7, 1.4), Color(0.86, 0.88, 0.9, 0.0)); _box(st, Vector3(x0 + 0.3, 0.9, -1.42), Vector3(x0 + 19.7, 1.4, 1.42), body)
+				_box(st, Vector3(x0 + 0.3, 0.6, -1.4), Vector3(x0 + 19.7, 3.7, 1.4), Color(0.86, 0.88, 0.9)); _box(st, Vector3(x0 + 0.3, 0.9, -1.42), Vector3(x0 + 19.7, 1.4, 1.42), body)
 				_box(st, Vector3(x0 + 1, 1.9, -1.43), Vector3(x0 + 19, 3.0, 1.43), glass)
 			_len[k] = 80.0
 		"loco":
 			_box(st, Vector3(-9.5, 0.8, -1.45), Vector3(9.5, 4.1, 1.45), body); _box(st, Vector3(7.6, 2.4, -1.47), Vector3(9.55, 3.6, 1.47), glass)
 			_box(st, Vector3(-6, 4.1, -0.9), Vector3(6, 4.5, 0.9), dark); _box(st, Vector3(-9.6, 0.4, -1.3), Vector3(9.6, 0.8, 1.3), dark); _len[k] = 19.0
 		"coach":
-			_box(st, Vector3(-12.5, 0.8, -1.45), Vector3(12.5, 4.0, 1.45), Color(0.9, 0.9, 0.92, 0.0)); _box(st, Vector3(-12.5, 1.1, -1.47), Vector3(12.5, 1.6, 1.47), body)
+			_box(st, Vector3(-12.5, 0.8, -1.45), Vector3(12.5, 4.0, 1.45), Color(0.9, 0.9, 0.92)); _box(st, Vector3(-12.5, 1.1, -1.47), Vector3(12.5, 1.6, 1.47), body)
 			_box(st, Vector3(-11.5, 2.2, -1.48), Vector3(11.5, 3.2, 1.48), glass); _box(st, Vector3(-12.6, 0.4, -1.3), Vector3(12.6, 0.8, 1.3), dark); _len[k] = 25.0
 		"wagon":
 			_box(st, Vector3(-7.5, 0.8, -1.4), Vector3(7.5, 3.4, 1.4), Color("#7b5a3c")); _box(st, Vector3(-7.6, 0.4, -1.3), Vector3(7.6, 0.8, 1.3), dark)
@@ -64,7 +66,7 @@ func _model(k: String) -> ArrayMesh:
 			_box(st, Vector3(-5.6, 0.9, -1.3), Vector3(3.0, 3.9, 1.3), Color("#c9c6bd")); _wheels(st, [-4.0, -2.5, 4.3], 1.2); _len[k] = 11.2
 		"plane":
 			_box(st, Vector3(-19, 2, -2), Vector3(19, 6, 2), Color("#f4f6f8")); _box(st, Vector3(-3, 3, -17), Vector3(5, 3.6, 17), Color("#e4e8ec"))
-			_box(st, Vector3(-19, 6, -0.4), Vector3(-14, 12, 0.4), Color(1, 0.69, 0.13, 0)); _box(st, Vector3(-19, 4, -6), Vector3(-15, 4.5, 6), Color("#e4e8ec")); _len[k] = 38.0
+			_box(st, Vector3(-19, 6, -0.4), Vector3(-14, 12, 0.4), Color(1, 0.69, 0.13)); _box(st, Vector3(-19, 4, -6), Vector3(-15, 4.5, 6), Color("#e4e8ec")); _len[k] = 38.0
 	st.generate_normals()
 	return st.commit()
 
@@ -109,7 +111,7 @@ func _process(_d: float) -> void:
 		var mm: MultiMesh = _mm[k].multimesh; var list: Array = put[k]
 		if mm.instance_count != list.size(): mm.instance_count = list.size()
 		for i in list.size():
-			mm.set_instance_transform(i, list[i][0]); mm.set_instance_custom_data(i, list[i][1])
+			mm.set_instance_transform(i, list[i][0])
 
 
 ## One vehicle (or car) at distance `pos` along the line, facing the way it moves, kept right on roads.
