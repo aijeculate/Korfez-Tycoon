@@ -25,8 +25,8 @@ func ll(p: Vector2) -> Vector2:
 
 
 func box_m() -> Rect2:
-	var a := xy(bbox[0], bbox[1])
-	var b := xy(bbox[2], bbox[3])
+	var a = xy(bbox[0], bbox[1])
+	var b = xy(bbox[2], bbox[3])
 	return Rect2(a, b - a)
 
 

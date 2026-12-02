@@ -63,7 +63,7 @@ func city(id: String) -> void:
 	print("  boardings ", roundi(line.boardings), " fill ", snappedf(line.load_ema, 0.01), " waiting ", waiting, " net 24h ", roundi(p["net"]), " money ", roundi(co.money))
 	ok(line.boardings > 50, "people ride the bus")
 	# how many buses would this line want? riders waiting per bus-trip
-	var loop := 2 * line.len / line.m["speed"]
+	var loop = 2 * line.len / line.m["speed"]
 	print("  round trip min ", roundi(loop), " headway ", roundi(loop / line.vehicles.size()))
 
 	# timetable: vehicles spread out
@@ -88,7 +88,7 @@ func city(id: String) -> void:
 		var a := w.place_stop("rail", src.pos + Vector2(150, 0)); var b := w.place_stop("rail", dst.pos + Vector2(150, 0))
 		ok(a.has("stop") and b.has("stop"), "rail stations " + str(a.get("err", "")) + str(b.get("err", "")))
 		if a.has("stop") and b.has("stop"):
-			var tr := w.create_route("TRAIN", [a["stop"].id, b["stop"].id])
+			var tr = w.create_route("TRAIN", [a["stop"].id, b["stop"].id])
 			ok(tr.has("route"), "train line " + str(tr.get("err", "")))
 			if tr.has("route"):
 				w.step(60 * 10)
@@ -98,7 +98,7 @@ func city(id: String) -> void:
 	else: print("  no industry pair for a freight test")
 
 	# save and load
-	var snap := JSON.parse_string(JSON.stringify(w.serialize()))
+	var snap = JSON.parse_string(JSON.stringify(w.serialize()))
 	var co2 := Company.new(); co2.money = co.money
 	var w2 := load_world(id, co2)
 	w2.restore(snap)

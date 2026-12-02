@@ -34,19 +34,19 @@ jobs:
         run: |
           mkdir -p check
           G=/tmp/godot/godot
-          (timeout 600 $G --headless --path native --import 2>&1 | grep -vE "^\s*$" | tail -60) > check/import.txt || true
+          (timeout 600 $G --headless --path native --import 2>&1 | grep -vE "^\s*$|\[ *[0-9]+% \]|DONE" | tail -80) > check/import.txt || true
+          (cd native && for f in $(find scripts tests -name "*.gd"); do echo "== $f"; timeout 60 $G --headless --path . --check-only --script "res://$f" 2>&1 | grep -E "ERROR|error|Parse|at:" | head -40; done) > check/scripts.txt 2>&1 || true
           (timeout 900 $G --headless --path native -s res://tests/run.gd 2>&1 | tail -200) > check/test.txt || true
           if [ -f native/tests/shots.gd ]; then
             (timeout 600 xvfb-run -a -s "-screen 0 1600x900x24" $G --path native --rendering-driver opengl3 -s res://tests/shots.gd 2>&1 | tail -120) > check/shots.txt || true
             cp -r native/check-shots/. check/ 2>/dev/null || true
           fi
-          cat check/import.txt | tail -30; cat check/test.txt
+          cat check/scripts.txt; cat check/test.txt
       - name: Keep the results
         if: always()
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           echo "${{ github.sha }}" > check/commit.txt
-          cd /tmp && rm -rf no && (git clone -q --depth 1 --branch native-out "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" no 2>/dev/null || (mkdir no && cd no && git init -q -b native-out && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"))
-          cd /tmp/no && rm -rf check && cp -r "$GITHUB_WORKSPACE/check" . && git add -A && git commit -qm "Check ${{ github.sha }}" || true
-          for i in 1 2 3; do git pull -q --rebase origin native-out 2>/dev/null; git push -q origin HEAD:native-out && break; sleep 5; done
+          cp -r check /tmp/ck && cd /tmp/ck && git init -q -b native-check && git add -A && git commit -qm "Check ${{ github.sha }}"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" native-check
