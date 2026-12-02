@@ -97,6 +97,22 @@ func city(id: String) -> void:
 				ok(r.boardings > 0, "the train carries cargo")
 	else: print("  no industry pair for a freight test")
 
+	# piers on any shore, and a cargo ship between two of them
+	print("  industries ", w.industries.size())
+	var piers_made: Array = []
+	if w.piers.size():
+		var c0: Vector2 = w.piers[0].pos
+		for k in 40:
+			if piers_made.size() >= 2: break
+			var q := c0 + Vector2(cos(k * 0.7), sin(k * 0.7)) * (1200 + k * 120)
+			var r := w.place_stop("pier", q)
+			if r.has("stop") and (piers_made.is_empty() or r["stop"].pos.distance_to(piers_made[0].pos) > 1500): piers_made.append(r["stop"])
+	ok(piers_made.size() == 2, "new piers on the shore: %d" % piers_made.size())
+	if piers_made.size() == 2:
+		var sr := w.create_route("SHIP", [piers_made[0].id, piers_made[1].id])
+		ok(sr.has("route"), "cargo ship line " + str(sr.get("err", "")))
+		if sr.has("route"): w.step(60); print("  ship km ", snappedf(sr["route"].len / 1000, 0.1))
+
 	# save and load
 	var snap = JSON.parse_string(JSON.stringify(w.serialize()))
 	var co2 := Company.new(); co2.money = co.money

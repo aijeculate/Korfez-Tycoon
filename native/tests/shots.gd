@@ -85,6 +85,13 @@ func run() -> void:
 	await shot("05-list")
 	main.hud.set_tool("line"); main.hud.line_mode = "METRO"; main.hud._fill_chips(); main.hud.render_sheet(true)
 	await shot("06-line-tool")
+	main.hud.stop_kind = "road"; main.hud.set_tool("stop"); map.look_at_point(w.point_at(r0, r0.len * 0.3), 3000); map.yaw = 0.5
+	main.overlay.hover = w.point_at(r0, r0.len * 0.3) + Vector2(400, 200)
+	await settle(map); await shot("06b-zones")
+	main.hud.set_tool(""); main.hud.mode = "people"; main.hud._fill_tools(); main.hud.set_tool("wants")
+	map.look_at_point(w.point_at(r0, r0.len * 0.5), 14000); map.yaw = 0
+	await settle(map); await shot("06c-people")
+	main.hud.mode = "build"; main.hud._fill_tools(); main.hud.set_tool("")
 	root.size = Vector2i(540, 1170); await frames(20)
 	main.hud.set_tool("list"); await settle(map)
 	await shot("07-phone")

@@ -39,6 +39,11 @@ var _have := {}
 var _touches := {}
 var _pinch_d := 0.0
 var _pinch_a := 0.0
+var _pinch_d0 := 0.0
+var _pinch_a0 := 0.0
+var _pinch_mid := Vector2.ZERO
+var _pinch_zoom := false
+var _pinch_turn := false
 var _drag_moved := 0.0
 var _press_at := 0
 var _press_pos := Vector2.ZERO
@@ -77,6 +82,7 @@ func open(id: String) -> void:
 		for c in meta["chunks"]: _have[Vector2i(int(c[0]), int(c[1]))] = true
 		var b: Array = meta["game"]; bounds = Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
 	if FileAccess.file_exists(_dir + "/labels.json"): labels = JSON.parse_string(FileAccess.get_file_as_string(_dir + "/labels.json"))
+	_shade(id)
 	if FileAccess.file_exists(_dir + "/ov.bin"):
 		var d := MapChunk.parse(FileAccess.get_file_as_bytes(_dir + "/ov.bin"))
 		if not d.is_empty():
@@ -85,6 +91,47 @@ func open(id: String) -> void:
 			_ov_lines = MeshInstance3D.new(); _ov_lines.mesh = MapChunk.mesh_from(MapChunk.line_arrays(d["lines"]), "line"); _ov_lines.material_override = _line_mat
 			_ov_lines.set_meta("ov", true); add_child(_ov_lines)
 	_dirty = true
+
+
+# ---------------------------------------------------------------- hill shading from the height grid
+var _shade_node: MeshInstance3D
+
+
+func _shade(id: String) -> void:
+	if _shade_node: _shade_node.queue_free(); _shade_node = null
+	var dir := "res://cities/" + id
+	if meta.is_empty() or not Game.settings.get("terrain_shade", true) or not FileAccess.file_exists(dir + "/dem.json"): return
+	WorkerThreadPool.add_task(func():
+		var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/dem.json"))
+		var raw := FileAccess.get_file_as_bytes(dir + "/dem.bin")
+		var nx: int = m["nx"]; var ny: int = m["ny"]; var bb: Array = m["bbox"]
+		var kx: float = meta["kx"]; var ky: float = meta["ky"]
+		var cx: float = (bb[2] - bb[0]) * kx / nx; var cy: float = (bb[3] - bb[1]) * ky / ny
+		var img := Image.create(nx, ny, false, Image.FORMAT_RGBA8)
+		var L := Vector3(-0.5, 0.6, 0.62).normalized()   # light from the north-west, as on paper maps
+		var flat := L.y
+		for y in ny:
+			for x in nx:
+				var z := raw.decode_s16((y * nx + x) * 2)
+				if z <= -5: continue
+				var zl := raw.decode_s16((y * nx + maxi(x - 1, 0)) * 2); var zr := raw.decode_s16((y * nx + mini(x + 1, nx - 1)) * 2)
+				var zu := raw.decode_s16((maxi(y - 1, 0) * nx + x) * 2); var zd := raw.decode_s16((mini(y + 1, ny - 1) * nx + x) * 2)
+				var n := Vector3(-(zr - zl) * 2.0 / (2 * cx), 1.0, (zd - zu) * 2.0 / (2 * cy)).normalized()
+				var d := n.dot(L) - flat
+				if d < 0: img.set_pixel(x, y, Color(0, 0, 0, minf(0.5, -d * 1.3)))
+				else: img.set_pixel(x, y, Color(1, 1, 1, minf(0.16, d * 0.6)))
+		_shade_done.call_deferred(id, img, bb))
+
+
+func _shade_done(id: String, img: Image, bb: Array) -> void:
+	if id != city: return
+	var kx: float = meta["kx"]; var ky: float = meta["ky"]; var lon0: float = meta["lon0"]; var lat0: float = meta["lat0"]
+	var x0: float = (bb[0] - lon0) * kx; var x1: float = (bb[2] - lon0) * kx; var y0: float = (bb[1] - lat0) * ky; var y1: float = (bb[3] - lat0) * ky
+	var pm := PlaneMesh.new(); pm.size = Vector2(x1 - x0, y1 - y0)
+	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = ImageTexture.create_from_image(img); mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR; mat.render_priority = -2
+	_shade_node = MeshInstance3D.new(); _shade_node.mesh = pm; _shade_node.material_override = mat
+	_shade_node.position = Vector3((x0 + x1) / 2, 0.48, -(y0 + y1) / 2); add_child(_shade_node)
 
 
 func look_at_point(p: Vector2, s := -1.0) -> void:
@@ -175,7 +222,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			long_pressed.emit(screen_to_ground(e.position), e.position)
 	elif e is InputEventMouseMotion:
 		if e.button_mask & MOUSE_BUTTON_MASK_LEFT and _touches.is_empty(): _drag(e.relative, e.position)
-		elif e.button_mask & MOUSE_BUTTON_MASK_MIDDLE: yaw -= e.relative.x * 0.005; _dirty = true
+		elif e.button_mask & MOUSE_BUTTON_MASK_MIDDLE: turn_at(get_viewport().get_visible_rect().size / 2, e.relative.x * 0.005)
 		else: hovered.emit(screen_to_ground(e.position))
 	elif e is InputEventScreenTouch:
 		if e.pressed:
@@ -203,8 +250,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif k == KEY_D or k == KEY_RIGHT: _pan_screen(Vector2(-step, 0))
 		elif k == KEY_EQUAL or k == KEY_KP_ADD: zoom_at(get_viewport().get_visible_rect().size / 2, 1 / 1.3)
 		elif k == KEY_MINUS or k == KEY_KP_SUBTRACT: zoom_at(get_viewport().get_visible_rect().size / 2, 1.3)
-		elif k == KEY_Q: yaw += 0.2; _dirty = true
-		elif k == KEY_E: yaw -= 0.2; _dirty = true
+		elif k == KEY_Q: turn_at(get_viewport().get_visible_rect().size / 2, -0.2)
+		elif k == KEY_E: turn_at(get_viewport().get_visible_rect().size / 2, 0.2)
 
 
 func _press(p: Vector2) -> void:
@@ -239,18 +286,42 @@ func zoom_at(sp: Vector2, f: float) -> void:
 	target += before - after; _dirty = true
 
 
+## Turn the view by `da` radians (positive: the map turns clockwise, as fingers turning clockwise would turn it),
+## keeping the point under `sp` where it is.
+func turn_at(sp: Vector2, da: float) -> void:
+	var before := screen_to_ground(sp)
+	yaw = wrapf(yaw + da, -PI, PI); _place_camera()
+	target += before - screen_to_ground(sp); _dirty = true
+
+
+func north_up(secs := 0.4) -> void:
+	if _fly: _fly.kill()
+	_fly = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_fly.tween_property(self, "yaw", 0.0, secs)
+
+
 func _pinch_start() -> void:
 	var p: Array = _touches.values(); _pinch_d = p[0].distance_to(p[1]); _pinch_a = (p[1] - p[0]).angle()
+	_pinch_d0 = _pinch_d; _pinch_a0 = _pinch_a; _pinch_mid = (p[0] + p[1]) / 2; _pinch_zoom = false; _pinch_turn = false
 	_press_at = 0; _vel = Vector2.ZERO
+	if _fly: _fly.kill()
 
 
+## Two fingers: they move the map together, spread to zoom, twist to turn. A twist only starts turning after about
+## 12 degrees and a pinch only starts zooming after a clear change, so one doesn't drag the other along.
 func _pinch_move() -> void:
 	var p: Array = _touches.values(); var d: float = p[0].distance_to(p[1]); var a: float = (p[1] - p[0]).angle()
 	var mid: Vector2 = (p[0] + p[1]) / 2
-	if _pinch_d > 10 and d > 10: zoom_at(mid, _pinch_d / d)
-	var da := wrapf(a - _pinch_a, -PI, PI)
-	if size < TOP_SIZE and absf(da) > 0.002: yaw -= da; _dirty = true   # twist to turn the view once it is tilted
-	_pinch_d = d; _pinch_a = a
+	var stretch := absf(log(maxf(d, 1.0) / maxf(_pinch_d0, 1.0)))
+	var twist := absf(wrapf(a - _pinch_a0, -PI, PI))
+	if not _pinch_zoom and stretch > (0.07 if not _pinch_turn else 0.25): _pinch_zoom = true
+	if not _pinch_turn and twist > (0.21 if not _pinch_zoom else 0.45): _pinch_turn = true
+	var a0 := screen_to_ground(_pinch_mid); var b0 := screen_to_ground(mid)
+	target -= b0 - a0   # both fingers moving together carry the map
+	_place_camera()
+	if _pinch_zoom and _pinch_d > 10 and d > 10: zoom_at(mid, _pinch_d / d)
+	if _pinch_turn: turn_at(mid, wrapf(a - _pinch_a, -PI, PI))
+	_pinch_d = d; _pinch_a = a; _pinch_mid = mid; _dirty = true
 
 
 # ---------------------------------------------------------------- streaming the 2 km squares

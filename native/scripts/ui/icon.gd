@@ -37,6 +37,7 @@ const SVG := {
 	"METRO": '<rect x="4" y="4" width="16" height="14" rx="4" S/><path d="M4 12h16M7 21l2-3M17 21l-2-3" S/><circle cx="8.5" cy="15" r="1" F/><circle cx="15.5" cy="15" r="1" F/>',
 	"TRAIN": '<rect x="5" y="3" width="14" height="15" rx="2" S/><path d="M5 10h14M9 6h6M3 21h18M8 18l-2 3M16 18l2 3" S/>',
 	"FERRY": '<path d="M3 15h18l-3 5H6z" S/><path d="M6 15V9h12v6M9 9V6h6v3" S/>',
+	"SHIP": '<path d="M3 16h18l-2.5 4h-13z" S/><path d="M5 16v-4h4v4M10 16v-6h4v6M15 16v-3h4v3" S/>',
 	"TRUCK": '<rect x="2" y="6" width="12" height="10" rx="1" S/><path d="M14 9h4l3 3v4h-7" S/><circle cx="6" cy="18" r="2" S/><circle cx="17" cy="18" r="2" S/>',
 	"AIR": '<path d="M2 14l8-2 2-8 2 1-1 7 7 3v2l-7-1-1 5-2-1z" S/>',
 	"road": '<path d="M7 21V3" S/><rect x="7" y="3" width="11" height="8" rx="1.5" S/>',

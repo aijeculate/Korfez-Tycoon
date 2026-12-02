@@ -285,7 +285,9 @@ func _settings() -> void:
 	var onoff := [[true, T.t("on")], [false, T.t("off")]]
 	_choice("set_lang", "lang", [["tr", "Türkçe"], ["en", "English"]])
 	_choice("set_sound", "sound", onoff)
+	_choice("set_music", "music", onoff)
 	_choice("set_haptics", "haptics", onoff)
+	_choice("set_terrain_shade", "terrain_shade", onoff)
 	_choice("set_quality", "quality", [["high", T.t("q_high")], ["low", T.t("q_low")]])
 	_choice("set_ui_scale", "ui_scale", [[0.9, "90%"], [1.0, "100%"], [1.15, "115%"], [1.3, "130%"]])
 	_choice("set_labels", "labels", onoff)

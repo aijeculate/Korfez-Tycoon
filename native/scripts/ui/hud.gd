@@ -46,11 +46,13 @@ var _safe := Rect2()
 var _sheet_tw: Tween
 var _sheet_open := false
 var _last_day := -1
-var _live: Array = []          # little updaters for numbers on the panel, run twice a second
+var _live: Array = []
+var compass: Button
+var _needle: Control          # little updaters for numbers on the panel, run twice a second
 
-const TOOLS := {"build": ["stop", "line", "list"], "people": ["wants", "districts", "inds", "subs"]}
+const TOOLS := {"build": ["stop", "line", "road", "list"], "people": ["wants", "districts", "inds", "subs"]}
 const STOP_KINDS := ["road", "metro", "rail", "pier", "truck", "airport"]
-const LINE_MODES := ["BUS", "TRAM", "METRO", "TRAIN", "FERRY", "TRUCK"]
+const LINE_MODES := ["BUS", "TRAM", "METRO", "TRAIN", "FERRY", "SHIP", "TRUCK"]
 
 
 func _ready() -> void:
@@ -59,6 +61,14 @@ func _ready() -> void:
 	_build_top(); _build_tools(); _build_sheet()
 	toast_box = VBoxContainer.new(); toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	toast_box.add_theme_constant_override("separation", 6); add_child(toast_box)
+	compass = UI.button(""); compass.custom_minimum_size = Vector2(46, 46); compass.size = Vector2(46, 46)
+	compass.add_theme_stylebox_override("normal", UI.box(UI.BOARD, 23, UI.RULE, 1)); compass.add_theme_stylebox_override("hover", UI.box(UI.PRESS, 23, UI.RULE, 1))
+	compass.pressed.connect(func(): map.north_up(); Sfx.play("tick")); add_child(compass); compass.visible = false
+	_needle = Control.new(); _needle.mouse_filter = Control.MOUSE_FILTER_IGNORE; _needle.size = Vector2(46, 46); _needle.pivot_offset = Vector2(23, 23)
+	_needle.draw.connect(func():
+		_needle.draw_colored_polygon(PackedVector2Array([Vector2(23, 8), Vector2(29, 23), Vector2(17, 23)]), UI.BAD)
+		_needle.draw_colored_polygon(PackedVector2Array([Vector2(23, 38), Vector2(29, 23), Vector2(17, 23)]), UI.INK2))
+	compass.add_child(_needle)
 	get_viewport().size_changed.connect(layout)
 	layout()
 
@@ -86,6 +96,7 @@ func _build_top() -> void:
 	pause_btn = _top_btn("", "pause"); pause_btn.pressed.connect(_toggle_pause); row.add_child(pause_btn)
 	speed_btn = _top_btn("1×", ""); speed_btn.add_theme_font_override("font", UI.dots); speed_btn.add_theme_font_size_override("font_size", 19)
 	speed_btn.add_theme_color_override("font_color", UI.AMBER); speed_btn.pressed.connect(_cycle_speed); row.add_child(speed_btn)
+	var find := _top_btn("", "find"); find.pressed.connect(set_tool.bind("find")); row.add_child(find)
 	var menu := _top_btn("", "menu"); menu.pressed.connect(func(): open_menu.emit()); row.add_child(menu)
 
 
@@ -125,8 +136,12 @@ func _fill_tools() -> void:
 	mode_btn.pressed.connect(func(): mode = "people" if mode == "build" else "build"; set_tool(""); _fill_tools())
 	tool_row.add_child(mode_btn)
 	for k in TOOLS[mode]:
-		var b := _tool_button(k, T.t("tool_" + k)); b.pressed.connect(set_tool.bind(k)); tool_row.add_child(b); tool_btns[k] = b
+		var b := _tool_button(_ticon(k), T.t("tool_" + k)); b.pressed.connect(set_tool.bind(k)); tool_row.add_child(b); tool_btns[k] = b
 	_mark_tools()
+
+
+func _ticon(k: String) -> String:
+	return "road_tool" if k == "road" else k
 
 
 func _tool_button(icon: String, text: String) -> Button:
@@ -144,7 +159,7 @@ func _mark_tools() -> void:
 		var on: bool = k == tool
 		var b: Button = tool_btns[k]
 		b.add_theme_color_override("font_color", UI.AMBER if on else UI.INK)
-		b.icon = Icon.tex(k, 22, UI.AMBER if on else UI.INK)
+		b.icon = Icon.tex(_ticon(k), 22, UI.AMBER if on else UI.INK)
 		var n: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate(); n.bg_color = UI.PRESS if on else Color(0, 0, 0, 0)
 		n.border_color = UI.AMBER; n.border_width_top = 3 if on else 0
 		b.add_theme_stylebox_override("normal", n)
@@ -195,6 +210,7 @@ func layout() -> void:
 		_sheet_max = (vs.y - top_end - th) * (0.62 if land_phone else 0.5)
 		chips.position = Vector2(8, tools_bar.position.y - 58); chips.size = Vector2(vs.x - 16, 52)
 	toast_box.position = Vector2(L, top_end); toast_box.size = Vector2(top.size.x, 10)
+	compass.position = Vector2(vs.x - R - 46, top_end + (0.0 if not _wide or top.size.x < vs.x - L - R - 60 else 0.0))
 	_fit_sheet()
 
 
@@ -226,6 +242,8 @@ func _process(delta: float) -> void:
 	var m := Game.company.money
 	_cash_shown = lerpf(_cash_shown, m, 1 - pow(0.001, delta)) if absf(m - _cash_shown) > 2000 else m
 	cash.text = UI.money(_cash_shown); cash.add_theme_color_override("font_color", UI.BAD if m < 0 else UI.AMBER)
+	compass.visible = absf(map.yaw) > 0.03; _needle.rotation = map.yaw
+	net.people = mode == "people"
 	_slow += delta
 	if _slow > 0.5:
 		_slow = 0; refresh_hud(); _events()
@@ -256,7 +274,9 @@ func _cycle_speed() -> void:
 func set_tool(k: String) -> void:
 	if tool == k and k != "": k = ""
 	if tool == "line" and k != "line": _reset_draft()
-	tool = k; sel = {}; net.highlight_stop = -1
+	tool = k; sel = {}; net.highlight_stop = -1; road_a = null; road_b = null
+	if main: main.overlay.hover = Vector2.INF
+	if tool != "road": net.show_draft(PackedVector2Array(), "BUS")
 	if k != "list": open_route = -1; net.selected_route = -1
 	_mark_tools(); _fill_chips(); render_sheet(true)
 	Sfx.play("tick")
@@ -291,12 +311,16 @@ func on_tap(p: Vector2, _sp: Vector2) -> void:
 	match tool:
 		"stop":
 			var r := w.place_stop(stop_kind, p)
+			main.overlay.hover = p
 			if r.has("err"): _err(r)
 			else:
 				Sfx.play("build"); haptic(12); main.ring(r["stop"].pos, NetLayer.STOP_COL.get(stop_kind, Color.WHITE))
 				toast(T.t("tBuilt", {"what": T.t("kind_" + stop_kind), "name": r["stop"].name, "c": UI.money(Defs.STOPS[stop_kind]["cost"])}))
 			render_sheet(true)
 		"line": _line_tap(p)
+		"road": _road_tap(p)
+		"districts":
+			var d := w.district_at(p); sel = {"t": "district", "id": d.id}; render_sheet(true); Sfx.play("tick")
 		_:
 			var s := net.stop_at(p)
 			if s >= 0: select_stop(s); return
@@ -429,7 +453,10 @@ func render_sheet(fresh := false) -> void:
 	elif tool == "list": _sheet_list()
 	elif tool == "money": _sheet_money()
 	elif tool == "wants": _sheet_wants()
+	elif sel.get("t") == "district": _sheet_district(w.districts[sel["id"]])
 	elif tool == "districts": _sheet_districts()
+	elif tool == "road": _sheet_road()
+	elif tool == "find": _sheet_find()
 	elif tool == "inds": _sheet_inds()
 	elif tool == "subs": _sheet_subs()
 	else: has = false
@@ -700,6 +727,7 @@ func _sheet_money() -> void:
 
 func _sheet_wants() -> void:
 	_title(T.t("tool_wants"), T.t("wantsSub"))
+	_text(T.t("people_heat"))
 	var n := w.needs(10)
 	if n.is_empty(): _text(T.t("noWants")); return
 	for x in n:
@@ -712,12 +740,108 @@ func _sheet_districts() -> void:
 	_title(T.t("tool_districts"), T.t("districtsSub"))
 	var ds := w.districts.duplicate(); ds.sort_custom(func(a, b): return a.pop > b.pop)
 	for d in ds.slice(0, 40):
-		var h := HBoxContainer.new()
+		var row := Button.new(); row.custom_minimum_size.y = 40; row.flat = true
+		row.pressed.connect(func(): sel = {"t": "district", "id": d.id}; main.fly(d.pos, 6000); render_sheet(true))
+		var h := HBoxContainer.new(); h.set_anchors_preset(Control.PRESET_FULL_RECT); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(h)
 		var nm := UI.label(d.name, "Bold", 14); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.clip_text = true; h.add_child(nm)
 		h.add_child(UI.label(UI.num(d.pop), "Quiet", 12))
 		var rp := UI.label(T.t("rep_" + Defs.rep_band(d.rep)), "Quiet", 12); rp.custom_minimum_size.x = 110; rp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		rp.add_theme_color_override("font_color", UI.GOOD if d.rep >= 400 else (UI.BAD if d.rep < 0 else UI.INK2)); h.add_child(rp)
-		_add(h)
+		for c in h.get_children(): c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_add(row)
+
+
+## A district: who lives there, what it thinks of you and why, and adverts to win it over.
+func _sheet_district(d: World.District) -> void:
+	_title(d.name, T.t("distSub", {"p": UI.num(d.pop), "j": UI.num(d.jobs)}))
+	var bar := Control.new(); bar.custom_minimum_size = Vector2(200, 22)
+	bar.draw.connect(func():
+		var f: float = (d.rep + 1000) / 2000.0; var wv := bar.size.x
+		bar.draw_rect(Rect2(0, 6, wv, 10), UI.PRESS); bar.draw_rect(Rect2(0, 6, wv * f, 10), UI.GOOD if d.rep >= 400 else (UI.BAD if d.rep < 0 else UI.AMBER))
+		bar.draw_line(Vector2(wv / 2, 2), Vector2(wv / 2, 20), UI.RULE, 1))
+	_add(UI.label(T.t("repIs", {"x": T.t("rep_" + Defs.rep_band(d.rep)), "n": roundi(d.rep)}), "Bold", 14)); _add(bar)
+	var why: Array = d.why.keys(); why.sort_custom(func(a, b): return absf(d.why[a]) > absf(d.why[b]))
+	for k in why.slice(0, 3):
+		var v: float = d.why[k]
+		var l := UI.label(("+" if v >= 0 else "") + str(roundi(v)) + "  " + T.t("why_" + k), "Quiet", 13); l.add_theme_color_override("font_color", UI.GOOD if v >= 0 else UI.BAD); _add(l)
+	if d.wants: _text(T.t("wantsMetro") if not w.metro_ok(d) else T.t("hasMetro"))
+	if d.ad_until > w.t: _text(T.t("adRunning"))
+	var acts: Array = []
+	for size_ in ["small", "medium", "large"]:
+		var ad: Dictionary = Defs.ADS[size_]
+		var b := UI.button(T.t("ad_" + size_, {"c": UI.money(ad["cost"])}), "Plain", "subs"); b.disabled = Game.company.money < ad["cost"]
+		b.pressed.connect(func():
+			if w.advertise(d.id, size_): Sfx.play("money"); toast(T.t("tAd", {"d": d.name}))
+			else: _err({"err": "money"})
+			render_sheet(true))
+		acts.append(b)
+	_acts(acts)
+
+
+# ---------------------------------------------------------------- roads: tap where it starts, then where it ends
+var road_b = null
+
+
+func _road_tap(p: Vector2) -> void:
+	if road_a == null or road_b != null:
+		road_a = p; road_b = null; main.ring(p, UI.INK); net.show_draft(PackedVector2Array(), "BUS")
+	else:
+		road_b = p
+		var plan := w.road_plan(road_a, road_b)
+		if plan.has("err"): _err(plan); road_b = null; return
+		net.show_draft(PackedVector2Array([road_a, road_b]), "BUS", true)
+	Sfx.play("draft"); render_sheet(true)
+
+
+func _sheet_road() -> void:
+	_title(T.t("tool_road"), T.t("hint_road"))
+	if road_b == null: _text(T.t("roadStart") if road_a == null else T.t("roadEnd")); return
+	var plan := w.road_plan(road_a, road_b)
+	if plan.has("err"): return
+	_text(T.t("roadInfo", {"km": "%.2f" % (plan["len"] / 1000.0), "c": UI.money(plan["cost"]), "b": roundi(plan["sea"])}))
+	var ok := UI.button(T.t("buildRoad", {"c": UI.money(plan["cost"])}), "Primary")
+	ok.pressed.connect(func():
+		var r := w.build_road(road_a, road_b)
+		if r.has("err"): _err(r); return
+		Sfx.play("build"); toast(T.t("tRoad")); road_a = null; road_b = null; net.show_draft(PackedVector2Array(), "BUS"); render_sheet(true))
+	var no := UI.button(T.t("cancel"), "Plain"); no.pressed.connect(func(): road_a = null; road_b = null; net.show_draft(PackedVector2Array(), "BUS"); render_sheet(true))
+	_acts([ok, no])
+
+
+# ---------------------------------------------------------------- search: stops, districts, industries, places
+var _find_text := ""
+var _find_box: VBoxContainer
+
+
+func _sheet_find() -> void:
+	_title(T.t("find"))
+	var e := LineEdit.new(); e.placeholder_text = T.t("findHint"); e.text = _find_text; e.custom_minimum_size.y = 50; e.clear_button_enabled = true
+	_add(e); _find_box = VBoxContainer.new(); _add(_find_box)
+	e.text_changed.connect(func(t): _find_text = t; _find_results())
+	_find_results(); e.grab_focus.call_deferred()
+
+
+func _find_results() -> void:
+	for c in _find_box.get_children(): c.queue_free()
+	var q := _find_text.strip_edges().to_lower()
+	if q.length() < 2: return
+	var res: Array = []
+	for s: World.Stop in w.stops:
+		if not s.dead and s.name.to_lower().contains(q): res.append([s.name, T.t("kind_" + s.kind), s.pos, s.id])
+	for d: World.District in w.districts:
+		if d.name.to_lower().contains(q): res.append([d.name, T.t("tool_districts"), d.pos, -1])
+	for i: World.Industry in w.industries:
+		if i.active and (i.town.to_lower().contains(q) or T.t("ind_" + i.type).to_lower().contains(q)): res.append([i.town, T.t("ind_" + i.type), i.pos, -1])
+	for l in map.labels:
+		if str(l[0]).to_lower().contains(q): res.append([l[0], T.t("place"), Vector2(l[2], l[3]), -1])
+	for r in res.slice(0, 14):
+		var b := UI.button("%s   ·  %s" % [r[0], r[1]], "Plain"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true
+		b.pressed.connect(func():
+			main.fly(r[2], 2500)
+			if r[3] >= 0: select_stop(r[3]))
+		_find_box.add_child(b)
+	if res.is_empty(): _find_box.add_child(UI.label(T.t("noFind"), "Quiet"))
 
 
 func _sheet_inds() -> void:

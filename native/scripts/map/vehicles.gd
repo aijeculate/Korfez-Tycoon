@@ -14,7 +14,7 @@ var _plane: MultiMeshInstance3D
 
 func _ready() -> void:
 	_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/vehicle.gdshader")
-	for k in ["bus", "tram", "metro", "loco", "coach", "wagon", "ferry", "truck", "plane"]:
+	for k in ["bus", "tram", "metro", "loco", "coach", "wagon", "ferry", "ship", "truck", "plane"]:
 		var mmi := MultiMeshInstance3D.new(); var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _model(k)
 		mmi.multimesh = mm; mmi.material_override = _mat; mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -28,7 +28,7 @@ func bind(m: MapView, world: World) -> void:
 # ---------------------------------------------------------------- models (x forward, y up, z right), metres
 func _model(k: String) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var mode: String = {"bus": "BUS", "tram": "TRAM", "metro": "METRO", "loco": "TRAIN", "coach": "TRAIN", "wagon": "TRAIN", "ferry": "FERRY", "truck": "TRUCK"}.get(k, "")
+	var mode: String = {"bus": "BUS", "tram": "TRAM", "metro": "METRO", "loco": "TRAIN", "coach": "TRAIN", "wagon": "TRAIN", "ferry": "FERRY", "ship": "SHIP", "truck": "TRUCK"}.get(k, "")
 	var body := Defs.color(mode).lightened(0.08) if mode != "" else Color("#ffb020")
 	var glass := Color("#1b2430"); var roof := Color("#d8dde2"); var dark := Color("#202226")
 	match k:
@@ -61,6 +61,14 @@ func _model(k: String) -> ArrayMesh:
 			_box(st, Vector3(-22, -1.0, -5.5), Vector3(22, 2.2, 5.5), Color("#f1f1ee")); _box(st, Vector3(-23, 0.3, -5.6), Vector3(23, 1.0, 5.6), body)
 			_box(st, Vector3(-14, 2.2, -4.2), Vector3(12, 5.2, 4.2), Color("#e8e8e4")); _box(st, Vector3(-13, 3.4, -4.25), Vector3(11, 4.6, 4.25), glass)
 			_box(st, Vector3(2, 5.2, -1), Vector3(5, 8.5, 1), body); _len[k] = 44.0
+		"ship":   # a small coaster: hull, containers, bridge at the back
+			_box(st, Vector3(-30, -1.5, -6), Vector3(28, 3.0, 6), body); _box(st, Vector3(28, -1.0, -4), Vector3(34, 3.0, 4), body)
+			_box(st, Vector3(-30, 2.6, -6.05), Vector3(34, 3.2, 6.05), Color("#e8e6df"))
+			for i in 5:
+				var x0 := -16.0 + i * 8.5
+				_box(st, Vector3(x0, 3.0, -4.6), Vector3(x0 + 8, 6.0, 4.6), [Color("#c0392b"), Color("#2e6da4"), Color("#d4a017"), Color("#3c8d5a"), Color("#8e5a9b")][i])
+			_box(st, Vector3(-29, 3.0, -4.5), Vector3(-21, 10.0, 4.5), Color("#f1f1ee")); _box(st, Vector3(-28.5, 7.5, -4.55), Vector3(-21.5, 9.0, 4.55), glass)
+			_len[k] = 64.0
 		"truck":
 			_box(st, Vector3(3.2, 0.5, -1.25), Vector3(5.6, 3.1, 1.25), body); _box(st, Vector3(5.2, 1.9, -1.27), Vector3(5.62, 2.8, 1.27), glass)
 			_box(st, Vector3(-5.6, 0.9, -1.3), Vector3(3.0, 3.9, 1.3), Color("#c9c6bd")); _wheels(st, [-4.0, -2.5, 4.3], 1.2); _len[k] = 11.2
@@ -99,6 +107,7 @@ func _process(_d: float) -> void:
 				"TRAM": _one(put, "tram", r, v, v.pos, col, mpp, 0.0)
 				"METRO": _one(put, "metro", r, v, v.pos, col, mpp, 0.0)
 				"FERRY": _one(put, "ferry", r, v, v.pos, col, mpp, 0.0)
+				"SHIP": _one(put, "ship", r, v, v.pos, col, mpp, 0.0)
 				"TRAIN": _train(put, r, v, col, mpp)
 	for p in w.planes:
 		var at := w.plane_at(p)

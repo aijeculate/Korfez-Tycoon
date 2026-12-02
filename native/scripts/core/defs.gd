@@ -10,9 +10,10 @@ const MODES := {
 	"METRO": {"color": "#2A52A3", "cap": 1000, "speed": 750, "veh": 200000, "run": 2200, "stop": "metro", "trackKm": 90000, "prefix": "M", "pax": true},
 	"TRAIN": {"color": "#7A3E9D", "cap": 600,  "speed": 900, "veh": 240000, "run": 2400, "stop": "rail",  "trackKm": 45000, "prefix": "B", "pax": true, "cargo": true, "ccap": 160},
 	"FERRY": {"color": "#1D3C8F", "cap": 400,  "speed": 380, "veh": 80000,  "run": 1000, "stop": "pier",  "trackKm": 0,     "prefix": "V", "pax": true},
+	"SHIP":  {"color": "#2F7F86", "cap": 0,    "speed": 300, "veh": 120000, "run": 900,  "stop": "pier",  "trackKm": 0,     "prefix": "G", "cargo": true, "ccap": 500},
 	"TRUCK": {"color": "#8A5A1F", "cap": 25,   "speed": 380, "veh": 11000,  "run": 70,   "stop": "truck", "trackKm": 0,     "prefix": "K", "cargo": true, "ccap": 25},
 }
-const MODE_ORDER := ["BUS", "TRAM", "METRO", "TRAIN", "FERRY", "TRUCK"]
+const MODE_ORDER := ["BUS", "TRAM", "METRO", "TRAIN", "FERRY", "SHIP", "TRUCK"]
 const STOPS := {
 	"road":    {"cost": 3000,   "radius": 450},
 	"truck":   {"cost": 4000,   "radius": 600},     # loading bay: serves industries and markets, never passengers
@@ -107,9 +108,9 @@ static func on_road(kind: String) -> bool:
 	return kind == "road" or kind == "truck"
 
 
-## A loading bay or a railway station: takes cargo from industries in reach.
+## A loading bay, a railway station or a pier: takes cargo from industries in reach.
 static func freight_stop(kind: String) -> bool:
-	return kind == "truck" or kind == "rail"
+	return kind == "truck" or kind == "rail" or kind == "pier"
 
 
 static func pax_stop(kind: String) -> bool:

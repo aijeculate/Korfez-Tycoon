@@ -5,6 +5,8 @@ extends Control
 
 var map: MapView
 var w: World
+var hud: Node
+var hover := Vector2.INF       # where the mouse or controller cursor is on the ground, for the coverage preview
 var _rings: Array = []      # [pos, colour, start ms]
 var _grow: Array = []       # [coords, colour, start ms]
 var _wish: Array = []       # [a, b, start ms]
@@ -15,6 +17,18 @@ var _bold: Font
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.fonts(); _font = UI.sans_bold; _bold = UI.sans_black
+
+
+## A circle on the ground (an ellipse in the tilted view): filled lightly, with an outline.
+func _zone(p: Vector2, r: float, c: Color, fill: float, strong: bool) -> void:
+	var pts := PackedVector2Array()
+	for i in 40:
+		var a := TAU * i / 40.0
+		pts.append(map.ground_to_screen(p + Vector2(cos(a), sin(a)) * r))
+	if pts.size() < 3: return
+	draw_colored_polygon(pts, Color(c, fill))
+	pts.append(pts[0])
+	draw_polyline(pts, Color(c, 0.75 if strong else 0.35), 2.0 if strong else 1.2, true)
 
 
 func ring(p: Vector2, c: Color) -> void:
@@ -38,6 +52,7 @@ func _process(_d: float) -> void:
 	if map == null: return
 	var now := Time.get_ticks_msec()
 	var k := "%.1f|%.1f|%.1f|%.3f" % [map.target.x, map.target.y, map.size, map.yaw]
+	k += "|%.0f|%.0f" % [hover.x, hover.y] if hover != Vector2.INF else ""
 	if k != _key or _rings.size() or _grow.size() or _wish.size() or now - _at > 250:
 		_key = k; _at = now; queue_redraw()
 
@@ -88,6 +103,23 @@ func _draw() -> void:
 				var wt := str(s.wait_n); var ww := UI.dots.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 				var c := UI.BAD if s.wait_n > 500 else UI.AMBER
 				draw_string(UI.dots, Vector2(r.end.x + 4, r.position.y + 14), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, c)
+	# coverage: who a stop serves. While placing stops, every stop of that kind and the spot under the cursor
+	if w and hud and hud.visible:
+		var kind := ""
+		if hud.tool == "stop": kind = hud.stop_kind
+		elif hud.tool == "line": kind = Defs.MODES[hud.line_mode]["stop"]
+		var selid: int = hud.sel.get("id", -1) if hud.sel.get("t") == "stop" else -1
+		for s: World.Stop in w.stops:
+			if s.dead or not (s.kind == kind or s.id == selid): continue
+			_zone(s.pos, Defs.STOPS[s.kind]["radius"], NetLayer.STOP_COL.get(s.kind, UI.INK), 0.16 if s.id == selid else 0.07, s.id == selid)
+		if hud.tool == "stop" and hover != Vector2.INF:
+			var r: float = Defs.STOPS[kind]["radius"]
+			_zone(hover, r, UI.AMBER, 0.1, true)
+			var pj := w.cover_at(hover, r)
+			var txt := T.t("coverHere", {"p": UI.num(pj.x), "j": UI.num(pj.y)})
+			var sp := map.ground_to_screen(hover) + Vector2(16, -18)
+			draw_string_outline(_font, sp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.85))
+			draw_string(_font, sp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.AMBER)
 	# industries and the airport: where cargo comes from and goes to
 	if w and map.size < 22000:
 		var cat_col := {"agri": Color("#7fbf6a"), "mine": Color("#b8a27a"), "make": Color("#d08a4a"), "trade": Color("#6aa7d8")}

@@ -531,6 +531,24 @@ func in_box(p: Vector2) -> bool:
 	return geo.box_m().has_point(p)
 
 
+## Where a pier could go near p: a point on land within 300 m of open water (needs the height grid), or INF.
+func shore_at(p: Vector2) -> Vector2:
+	if not geo.has_dem(): return Vector2.INF
+	var here_land := elev(p) >= Defs.SEA
+	var best := Vector2.INF; var bd := INF
+	for r in [0.0, 60.0, 120.0, 200.0, 300.0]:
+		for i in (1 if r == 0 else 16):
+			var q := p + Vector2(cos(TAU * i / 16.0), sin(TAU * i / 16.0)) * r
+			if elev(q) < Defs.SEA: continue
+			var wet := 0
+			for j in 12:
+				var e := elev(q + Vector2(cos(TAU * j / 12.0), sin(TAU * j / 12.0)) * 140.0)
+				if not is_nan(e) and e < Defs.SEA: wet += 1
+			if wet >= 3 and q.distance_to(p) < bd: bd = q.distance_to(p); best = q
+		if best != Vector2.INF and (here_land or r >= 60): break
+	return best
+
+
 func live_stops() -> Array:
 	return stops.filter(func(s): return not s.dead)
 
@@ -556,13 +574,15 @@ func stop_site(kind: String, p: Vector2, o := {}) -> Dictionary:
 			if not s.dead and s.kind == "airport": return {"err": "tooClose"}
 		site = {"p": ap}
 	elif kind == "pier":
-		var best: Pier = null; var bd := 700.0
+		var best: Pier = null; var bd := 250.0
 		for pr: Pier in piers:
 			var d: float = p.distance_to(pr.pos)
-			if d < bd: bd = d; best = pr
-		if best == null: return {"err": "noPier"}
-		if best.stop >= 0: return {"err": "tooClose"}
-		site = {"p": best.pos, "pier": best}
+			if d < bd and pr.stop < 0: bd = d; best = pr
+		if best: site = {"p": best.pos, "pier": best}
+		else:   # a new pier anywhere on the shore: land here, and the sea close by
+			var sh := shore_at(p)
+			if sh == Vector2.INF: return {"err": "noShore"}
+			site = {"p": sh}
 	for s: Stop in stops:
 		if not s.dead and s.kind == kind and s.pos.distance_to(site["p"]) < 80: return {"err": "tooClose"}
 	if opt["reputation"] and not replaying:
@@ -580,6 +600,7 @@ func place_stop(kind: String, p: Vector2, o := {}) -> Dictionary:
 		var d: float = b.pos.distance_squared_to(site["p"])
 		if d < bd: bd = d; near = b
 	var name: String = site["pier"].name if site.has("pier") else (cc["airport"]["name"] if kind == "airport" else near.name)
+	if kind == "pier" and not site.has("pier"): name = near.name + " İskelesi"
 	var base := name; var k := 1
 	while stops.any(func(s): return not s.dead and s.kind == kind and s.name == name):
 		k += 1; name = "%s %d" % [base, k]
@@ -681,11 +702,11 @@ func route_plan(mode: String, items: Array, open := false) -> Dictionary:
 		if not pts[i]["wp"]: at.append(len)
 	var track = roundf(len / 1000.0 * m["trackKm"] / 100) * 100
 	var terr = null
-	if terrain_on() and (mode == "METRO" or mode == "FERRY" or mode == "TRAIN"):
+	if terrain_on() and (mode == "METRO" or mode == "FERRY" or mode == "SHIP" or mode == "TRAIN"):
 		terr = {"sea": 0.0, "deep": 0.0}; var w := 0.0
 		for j in range(1, coords.size()):
 			var r := _leg(coords[j - 1], coords[j])
-			if mode == "FERRY" and r["land"] > 200: return {"err": "land", "at": j}
+			if (mode == "FERRY" or mode == "SHIP") and r["land"] > 200: return {"err": "land", "at": j}
 			if mode == "METRO" and r["deep"] > Defs.CFG["metroDeep"]: return {"err": "mountain", "at": j}
 			if mode == "TRAIN" and r["sea"] > 1500: return {"err": "seaRail", "at": j}
 			terr["sea"] += r["sea"]; terr["deep"] = maxf(terr["deep"], r["deep"])
@@ -705,14 +726,14 @@ func _leg_path(mode: String, a: Vector2, b: Vector2) -> PackedVector2Array:
 	if not terrain_on() or a.distance_to(b) < 200: return straight
 	var st := _leg(a, b)
 	if mode == "METRO" and st["sea"] < 1 and st["deep"] <= 40: return straight
-	if mode == "FERRY" and st["land"] <= 200: return straight
+	if (mode == "FERRY" or mode == "SHIP") and st["land"] <= 200: return straight
 	if mode == "TRAIN" and st["sea"] < 300 and st["grade"] < Defs.CFG["railGrade"]: return straight
 	var ea := elev(a); var eb := elev(b)
 	var top := maxf(0.0 if is_nan(ea) else ea, 0.0 if is_nan(eb) else eb)
 	var path := _grid_path(a, b, mode, top, 0.5)
 	if path.is_empty(): path = _grid_path(a, b, mode, top, 1.5)
 	if path.is_empty(): return straight
-	if mode == "FERRY": return path
+	if mode == "FERRY" or mode == "SHIP": return path
 	var pc := 0.0
 	for k in range(1, path.size()):
 		var r = _leg(path[k - 1], path[k]); pc += r["mult"] * r["len"]
@@ -1152,7 +1173,7 @@ func _tick(dt: float) -> void:
 	if city_ev.size(): _event_tick(dt)
 	var stormy := city_ev.size() > 0 and storm()
 	for r: Route in routes.values():
-		if stormy and r.mode == "FERRY": continue
+		if stormy and (r.mode == "FERRY" or r.mode == "SHIP"): continue
 		if in_service(r):
 			for v: Vehicle in r.vehicles: _move(r, v, dt)
 		else:
@@ -1249,7 +1270,7 @@ func _ratings(m: float) -> void:
 		var since: float = t - s.last_visit; var d: District = districts[s.d]
 		var r := 0.42 if since < 8 else (0.3 if since < 20 else (0.16 if since < 45 else (0.08 if since < 90 else 0.0)))
 		r += 0.16 if s.wait_n < 200 else (0.1 if s.wait_n < 500 else (0.03 if s.wait_n < 1000 else (-0.05 if s.wait_n < 2000 else -0.2)))
-		r += {"METRO": 0.17, "TRAIN": 0.15, "TRAM": 0.12, "FERRY": 0.1, "BUS": 0.06, "TRUCK": 0.06, "AIR": 0.17}.get(s.last_mode, 0.06)
+		r += {"METRO": 0.17, "TRAIN": 0.15, "SHIP": 0.1, "TRAM": 0.12, "FERRY": 0.1, "BUS": 0.06, "TRUCK": 0.06, "AIR": 0.17}.get(s.last_mode, 0.06)
 		r += 0.2
 		if d.ad_until > t: r += 0.15
 		r = clampf(r, 0, 1)
@@ -1807,3 +1828,13 @@ func stops_near(p: Vector2, kind: String, r: float) -> int:
 		var d := s.pos.distance_to(p)
 		if d < bd: bd = d; best = s.id
 	return best
+
+
+
+## People and jobs within r metres of a point: what a stop here would serve (blocks it would be nearest to are a
+## close guess; this counts every block in reach).
+func cover_at(p: Vector2, r: float) -> Vector2:
+	var pp := 0.0; var jj := 0.0
+	for b: Block in blocks:
+		if b.pos.distance_to(p) < r: pp += b.pop; jj += b.jobs + b.ij
+	return Vector2(pp, jj)

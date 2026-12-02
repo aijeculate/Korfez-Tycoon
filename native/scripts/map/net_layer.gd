@@ -16,6 +16,9 @@ var _mat: ShaderMaterial
 var _sel_mat: ShaderMaterial
 var _key := ""
 var selected_route := -1
+var people := false            # show the people map (who lives where, served or not)
+var _heat: MeshInstance3D
+var _heat_key := ""
 var highlight_stop := -1
 
 
@@ -27,6 +30,10 @@ func _ready() -> void:
 	_sel = MeshInstance3D.new(); _sel.material_override = _sel_mat; add_child(_sel)
 	_draft = MeshInstance3D.new(); _draft.material_override = _sel_mat; add_child(_draft)
 	_stops = MultiMeshInstance3D.new(); add_child(_stops)
+	_heat = MeshInstance3D.new(); add_child(_heat)
+	var hm := StandardMaterial3D.new(); hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; hm.vertex_color_use_as_albedo = true
+	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; hm.no_depth_test = false; hm.cull_mode = BaseMaterial3D.CULL_DISABLED; hm.render_priority = -1
+	_heat.material_override = hm; _heat.position.y = 0.55
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cyl := CylinderMesh.new(); cyl.top_radius = 1; cyl.bottom_radius = 1; cyl.height = 1; cyl.radial_segments = 16; cyl.rings = 1
@@ -47,6 +54,10 @@ func _process(_d: float) -> void:
 	_mat.set_shader_parameter("mpp", mpp); _sel_mat.set_shader_parameter("mpp", mpp)
 	var k := "%d|%d|%d|%d" % [w.version, w.routes.size(), w.stops.size(), selected_route]
 	if k != _key: _key = k; rebuild()
+	_heat.visible = people
+	if people:
+		var hk := "%d|%d" % [w.version, roundi(w.covered * 10000)]
+		if hk != _heat_key: _heat_key = hk; _build_heat()
 	_place_stops(mpp)
 	if selected_route >= 0:
 		var g := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 260.0)
@@ -64,6 +75,8 @@ func rebuild() -> void:
 		var px := 4.0 if r.mode in ["METRO", "TRAIN"] else 3.0
 		MapChunk.ribbon(_offset(r.coords, (n % 3 - 1) * 0.0), 0.0, col.darkened(0.05), px, 4.0, vs, cs, cu, ix)
 		n += 1
+	for e: World.Edge in w.ge:   # roads the player built
+		if e.built and not e.dead: MapChunk.ribbon(e.pts, -1.2, Color("#8a8f99"), 2.2, 10.0, vs, cs, cu, ix)
 	_lines.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
 	var svs := PackedVector3Array(); var scs := PackedColorArray(); var scu := PackedFloat32Array(); var six := PackedInt32Array()
 	var r: World.Route = w.routes.get(selected_route)
@@ -71,6 +84,23 @@ func rebuild() -> void:
 		MapChunk.ribbon(r.coords, 0.3, Color.WHITE, 8.0, 8.0, svs, scs, scu, six)
 		MapChunk.ribbon(r.coords, 0.6, Defs.color(r.mode).lightened(0.15), 5.0, 5.0, svs, scs, scu, six)
 	_sel.mesh = MapChunk.mesh_from([svs, scs, scu, six], "line")
+
+
+## The people map: one tinted square per 500 m block, orange where no stop reaches, green where one does.
+func _build_heat() -> void:
+	var vs := PackedVector3Array(); var cs := PackedColorArray(); var ix := PackedInt32Array()
+	for b: World.Block in w.blocks:
+		if b.pop < 40: continue
+		var a := clampf(sqrt(b.pop / 4000.0), 0.1, 0.55)
+		var c := Color(UI.GOOD, a) if b.stop >= 0 else Color(UI.WARN, a)
+		var k := vs.size(); var h := 235.0
+		for o in [Vector2(-h, -h), Vector2(h, -h), Vector2(h, h), Vector2(-h, h)]: vs.append(Vector3(b.pos.x + o.x, 0, -(b.pos.y + o.y))); cs.append(c)
+		ix.append_array(PackedInt32Array([k, k + 1, k + 2, k, k + 2, k + 3]))
+	var m := ArrayMesh.new()
+	if vs.size():
+		var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = vs; arr[Mesh.ARRAY_COLOR] = cs; arr[Mesh.ARRAY_INDEX] = ix
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_heat.mesh = m
 
 
 func _offset(pts: PackedVector2Array, _d: float) -> PackedVector2Array:
