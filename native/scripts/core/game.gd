@@ -257,7 +257,7 @@ func last_log() -> String:
 func export_log(path: String) -> bool:
 	var src := last_log()
 	if src == "": return false
-	var out := "Körfez Tycoon " + ProjectSettings.get_setting("application/config/version", "") + " · " + OS.get_name() + " " + OS.get_model_name() + "\n"
+	var out: String = "Körfez Tycoon " + ProjectSettings.get_setting("application/config/version", "") + " · " + OS.get_name() + " " + OS.get_model_name() + "\n"
 	out += "crashed last time: " + str(crashed_last) + "\n\n" + FileAccess.get_file_as_string(src)
 	var cur := FileAccess.get_file_as_string("user://logs/godot.log")
 	out += "\n\n---- this session ----\n" + cur

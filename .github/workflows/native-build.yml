@@ -65,6 +65,9 @@ jobs:
           # never publish a game that doesn't load: the simulation tests must pass with no script errors
           (timeout 900 $G --headless --path native -s res://tests/run.gd 2>&1 || true) | tee logs/test.txt | tail -5
           grep -q "RESULT: PASS" logs/test.txt
+          # and every script must parse ("Identifier not found: Game" is only check-only mode not knowing the autoload)
+          (cd native && for f in $(find scripts tests -name "*.gd"); do timeout 60 $G --headless --path . --check-only --script "res://$f" 2>&1; done) > logs/scripts.txt 2>&1 || true
+          ! grep -E "Parse Error" logs/scripts.txt
           ! grep -q "SCRIPT ERROR" logs/test.txt
           $G --headless --path native --export-release "Android" export/korfez-tycoon.apk 2>&1 | tee logs/android.txt
           $G --headless --path native --export-release "Windows" export/windows/KorfezTycoon.exe 2>&1 | tee logs/windows.txt
