@@ -85,6 +85,22 @@ func run() -> void:
 	await shot("05-list")
 	main.hud.set_tool("line"); main.hud.line_mode = "METRO"; main.hud._fill_chips(); main.hud.render_sheet(true)
 	await shot("06-line-tool")
+	# a metro station tapped right on a bus stop (it crashed on a phone), with everything drawing
+	var bs: World.Stop = w.stops[w.routes.values()[0].sid[1]]
+	main.hud.set_tool("stop"); main.hud.stop_kind = "metro"; main.hud._fill_chips()
+	map.look_at_point(bs.pos, 2000); await settle(map)
+	main.hud.on_tap(bs.pos, map.ground_to_screen(bs.pos)); await frames(30)
+	print("metro on a bus stop: stops ", w.stops.size(), " last ", w.stops.back().kind)
+	await shot("06a-metro-on-bus")
+	# the controller cursor at 2.5x interface scale: the click must land under the cursor
+	G.set_setting("ui_scale", 2.5); await frames(10)
+	main.hud.stop_kind = "road"; main.hud._fill_chips()
+	var target_p: Vector2 = w.point_at(r0, r0.len * 0.62)
+	main.pad.active = true; main.pad.pos = map.ground_to_screen(target_p)
+	var k0 := w.stops.size(); main.pad._click(true); await frames(2); main.pad._click(false); await frames(5)
+	print("pad click: ", ("stop %d m from the cursor" % roundi(w.stops.back().pos.distance_to(target_p))) if w.stops.size() > k0 else "no stop made")
+	await shot("06d-pad")
+	main.pad.active = false; G.set_setting("ui_scale", 1.0); await frames(10)
 	main.hud.stop_kind = "road"; main.hud.set_tool("stop"); map.look_at_point(w.point_at(r0, r0.len * 0.3), 3000); map.yaw = 0.5
 	main.overlay.hover = w.point_at(r0, r0.len * 0.3) + Vector2(400, 200)
 	await settle(map); await shot("06b-zones")

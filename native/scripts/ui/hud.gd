@@ -308,6 +308,7 @@ func _fill_chips() -> void:
 # ---------------------------------------------------------------- taps on the map
 func on_tap(p: Vector2, _sp: Vector2) -> void:
 	if w == null: return
+	print("[tap] tool=%s kind=%s mode=%s at %d,%d zoom %d" % [tool, stop_kind, line_mode, roundi(p.x), roundi(p.y), roundi(map.size)])   # for the crash log
 	match tool:
 		"stop":
 			var r := w.place_stop(stop_kind, p)
@@ -418,6 +419,7 @@ func _reset_draft() -> void:
 
 
 func _confirm_line() -> void:
+	print("[line] %s %s" % [line_mode, str(draft)])
 	var r := w.reshape_route(editing, draft) if editing >= 0 else w.create_route(line_mode, draft)
 	if r.has("err"): _err(r); return
 	var route: World.Route = r["route"]

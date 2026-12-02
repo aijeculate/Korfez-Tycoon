@@ -60,6 +60,7 @@ func map_geo(id: String) -> Geo:
 
 func _apply_scale() -> void:
 	var ws := Vector2(DisplayServer.window_get_size())
+	if ws.x < 2 or ws.y < 2: return   # no window (headless tests)
 	var f := 1.0
 	if OS.has_feature("mobile"): f = DisplayServer.screen_get_dpi() / 160.0 * 0.92
 	else: f = maxf(1.0, DisplayServer.screen_get_scale())
