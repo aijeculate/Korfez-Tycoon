@@ -38,7 +38,12 @@ Working notes for the port. The web game (index.html, js/) stays as it is; this 
 - [x] screenshots reviewed (menu, city, iso, list, phone portrait/landscape, pause, İstanbul)
 - [x] Android/Windows/Linux export: .github/workflows/native-build.yml -> release "native" (APK 66 MB, both cities)
 - [x] cities load on a worker thread (Game._build), menu shows "Şehir yükleniyor…"
-- [ ] save/load/export/import verified at run time (tests/shots.gd prints them)
+- [x] save/load/export/import verified at run time (tests/shots.gd prints them)
+- [x] buildings only for the 14 squares nearest the view, light baked into vertex colours
+
+## Not ported yet from the web game
+road building tool, adverts (World.advertise exists, no button), finder/search, people heat maps and catchment
+circles, terrain shading, music, first-run hints. Not yet tried on a real phone: frame rate and memory unmeasured.
 
 ## Build/test loop
 push -> "Native game check" (~4 min) -> git fetch origin native-check; git show FETCH_HEAD:test.txt / shots.txt / NN-name.png
