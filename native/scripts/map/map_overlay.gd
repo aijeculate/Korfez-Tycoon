@@ -29,8 +29,17 @@ func wish(a: Vector2, b: Vector2) -> void:
 	_wish = [[a, b, Time.get_ticks_msec()]]
 
 
+var _key := ""
+var _at := 0
+
+
+## Redraw when the view moves, when something is animating, and four times a second for the waiting counts.
 func _process(_d: float) -> void:
-	queue_redraw()
+	if map == null: return
+	var now := Time.get_ticks_msec()
+	var k := "%.1f|%.1f|%.1f|%.3f" % [map.target.x, map.target.y, map.size, map.yaw]
+	if k != _key or _rings.size() or _grow.size() or _wish.size() or now - _at > 250:
+		_key = k; _at = now; queue_redraw()
 
 
 func _draw() -> void:
