@@ -1,0 +1,47 @@
+; Engine configuration file.
+; Körfez Tycoon, native version. Opened and exported with Godot 4.5.
+
+config_version=5
+
+[application]
+
+config/name="Körfez Tycoon"
+config/description="Toplu taşıma tycoon oyunu: İzmir ve İstanbul."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.043, 0.043, 0.047, 1)
+boot_splash/show_image=false
+config/quit_on_go_back=false
+
+[autoload]
+
+Game="*res://scripts/core/game.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=6
+window/energy_saving/keep_screen_on=true
+window/vsync/vsync_mode=1
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+pointing/emulate_mouse_from_touch=true
+
+[gui]
+
+common/drop_mouse_on_gui_input_disabled=true
+timers/tooltip_delay_sec=0.6
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.07, 0.11, 0.15, 1)
+textures/vram_compression/import_etc2_astc=true

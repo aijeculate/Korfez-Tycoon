@@ -1,0 +1,52 @@
+# Checks the native game on GitHub's computers: imports the Godot project, runs the simulation tests headless and
+# takes screenshots with software rendering. Logs and pictures go to the native-out branch (check/).
+name: Native game check
+on:
+  push:
+    paths: ["native/**", ".github/workflows/native-check.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: native-check
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot
+        run: |
+          curl -fsSL -o /tmp/g.zip https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip
+          unzip -q /tmp/g.zip -d /tmp/godot && mv /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 /tmp/godot/godot
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-utils >/dev/null
+      - name: City data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/c native/cities
+          gh release download native-data -p 'city-*.zip' -D /tmp/c 2>/dev/null || echo "no map data release yet"
+          for z in /tmp/c/*.zip; do [ -f "$z" ] && unzip -q -o "$z" -d native/cities; done
+          if [ ! -f native/cities/izmir/world.json ]; then mkdir -p native/cities/izmir && cp data/world.json data/dem.bin data/dem.json native/cities/izmir/; fi
+          ls -la native/cities/*
+      - name: Import, test, screenshots
+        run: |
+          mkdir -p check
+          G=/tmp/godot/godot
+          (timeout 600 $G --headless --path native --import 2>&1 | grep -vE "^\s*$" | tail -60) > check/import.txt || true
+          (timeout 900 $G --headless --path native -s res://tests/run.gd 2>&1 | tail -200) > check/test.txt || true
+          if [ -f native/tests/shots.gd ]; then
+            (timeout 600 xvfb-run -a -s "-screen 0 1600x900x24" $G --path native --rendering-driver opengl3 -s res://tests/shots.gd 2>&1 | tail -120) > check/shots.txt || true
+            cp -r native/check-shots/. check/ 2>/dev/null || true
+          fi
+          cat check/import.txt | tail -30; cat check/test.txt
+      - name: Keep the results
+        if: always()
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "${{ github.sha }}" > check/commit.txt
+          cd /tmp && rm -rf no && (git clone -q --depth 1 --branch native-out "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" no 2>/dev/null || (mkdir no && cd no && git init -q -b native-out && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"))
+          cd /tmp/no && rm -rf check && cp -r "$GITHUB_WORKSPACE/check" . && git add -A && git commit -qm "Check ${{ github.sha }}" || true
+          for i in 1 2 3; do git pull -q --rebase origin native-out 2>/dev/null; git push -q origin HEAD:native-out && break; sleep 5; done

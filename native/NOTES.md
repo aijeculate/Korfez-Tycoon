@@ -1,0 +1,38 @@
+# Körfez Tycoon native (Godot 4.5.1, GDScript, gl_compatibility renderer)
+
+Working notes for the port. The web game (index.html, js/) stays as it is; this folder is the native game.
+
+## Decisions
+- Engine: Godot 4.5.1. Godot can't run in the dev workspace (downloading and running the engine binary there was
+  refused), so every check runs on GitHub Actions: .github/workflows/native-check.yml imports the project, runs
+  tests/run.gd headless and renders screenshots under xvfb + mesa (opengl3), then pushes logs and PNGs to the
+  `native-out` branch (check/). Read them with: git fetch origin native-out && git show origin/native-out:check/log.txt
+- Map data: tools/native/build_map.py + build_world_osm.py, run by .github/workflows/native-data.yml, uploaded as
+  release `native-data` assets city-izmir.zip / city-istanbul.zip (unzip into native/cities/). Not committed.
+  Binary format documented at the top of build_map.py. Coordinates: metres east/north of the game bbox centre.
+- Godot space: x = east metres, z = -north metres, y = up. 1 unit = 1 m.
+- Camera: orthographic-like top view when zoomed out, pitch eases to ~38° (isometric feel) as you zoom in; buildings
+  only load when zoomed in.
+- Sim port: scripts/core/world.gd mirrors js/sim.js (same names). Company (money, loan) is shared by every city in
+  a save (scripts/core/company.gd). All cities tick; the one on screen at full detail, others in bigger steps.
+- Game-sized numbers: demand (CFG.trips) cut to about a quarter, fares raised so a full vehicle earns more; a busy
+  line should need a handful of vehicles, not 30.
+- New mode TRAIN: rail stations ("rail" stop kind) serve passengers and cargo; trains carry both
+  (cap pax + cargo tonnes), surface track.
+- Saves: user://saves/<slot>.json (manual slots + "auto"), settings user://settings.json; export/import through
+  the system file dialog (DisplayServer.file_dialog_show) on Android and PC.
+
+## Layout
+- scripts/core: defs.gd (constants), geo.gd (polyline, projection), world.gd (sim), company.gd, game.gd (autoload Game)
+- scripts/map: map_view.gd (camera + chunk streaming), map_chunk.gd (bin -> meshes), net_layer.gd (stops/lines),
+  vehicles.gd (3D vehicles)
+- scripts/ui: theme.gd, hud.gd, sheets, menu.gd, pad.gd
+- tests/run.gd (headless sim checks), tests/shots.gd (screenshots)
+
+## Progress
+- [x] map/world data builder + workflow
+- [ ] core sim port
+- [ ] map renderer
+- [ ] vehicles
+- [ ] UI + menu + saves
+- [ ] Android export workflow
