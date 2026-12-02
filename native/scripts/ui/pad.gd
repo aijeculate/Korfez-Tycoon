@@ -62,10 +62,12 @@ func _win(p: Vector2) -> Vector2:
 	return p * Vector2(DisplayServer.window_get_size()) / vis
 
 
+## Clicks go straight to the game screen in its own coordinates (Input.parse_input_event converted window pixels
+## twice on a scaled interface, which put every click far from the cursor on phones).
 func _click(down: bool) -> void:
-	var m := InputEventMouseButton.new(); m.button_index = MOUSE_BUTTON_LEFT; m.pressed = down; m.position = _win(pos); m.global_position = _win(pos)
+	var m := InputEventMouseButton.new(); m.button_index = MOUSE_BUTTON_LEFT; m.pressed = down; m.position = pos; m.global_position = pos
 	m.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0; m.set_meta("pad", true)
-	Input.parse_input_event(m)
+	get_viewport().push_input(m, true)
 
 
 func _process(delta: float) -> void:
@@ -82,10 +84,10 @@ func _process(delta: float) -> void:
 		var before := pos
 		pos += l.normalized() * (mag - 0.15) / 0.85 * sp * delta
 		var vs := get_viewport_rect().size; pos = pos.clamp(Vector2.ZERO, vs)
-		var mv := InputEventMouseMotion.new(); mv.position = _win(pos); mv.global_position = _win(pos); mv.set_meta("pad", true)
-		mv.relative = _win(pos) - _win(before)
+		var mv := InputEventMouseMotion.new(); mv.position = pos; mv.global_position = pos; mv.set_meta("pad", true)
+		mv.relative = pos - before
 		mv.button_mask = MOUSE_BUTTON_MASK_LEFT if Input.is_joy_button_pressed(dev, JOY_BUTTON_A) else 0
-		Input.parse_input_event(mv)
+		get_viewport().push_input(mv, true)
 		# at the edge of the screen the map scrolls
 		if Game.settings.get("edge_pan", true) and not main.menu.visible:
 			var edge := Vector2.ZERO; var mgn := 24.0
