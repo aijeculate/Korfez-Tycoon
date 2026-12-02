@@ -62,14 +62,14 @@ func rebuild() -> void:
 	for r: World.Route in w.routes.values():
 		var col := Defs.color(r.mode)
 		var px := 4.0 if r.mode in ["METRO", "TRAIN"] else 3.0
-		MapChunk.ribbon(_offset(r.coords, (n % 3 - 1) * 0.0), 0.0, col.darkened(0.05), px, 8.0, vs, cs, cu, ix)
+		MapChunk.ribbon(_offset(r.coords, (n % 3 - 1) * 0.0), 0.0, col.darkened(0.05), px, 4.0, vs, cs, cu, ix)
 		n += 1
 	_lines.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
 	var svs := PackedVector3Array(); var scs := PackedColorArray(); var scu := PackedFloat32Array(); var six := PackedInt32Array()
 	var r: World.Route = w.routes.get(selected_route)
 	if r:
-		MapChunk.ribbon(r.coords, 0.3, Color.WHITE, 8.0, 16.0, svs, scs, scu, six)
-		MapChunk.ribbon(r.coords, 0.6, Defs.color(r.mode).lightened(0.15), 5.0, 10.0, svs, scs, scu, six)
+		MapChunk.ribbon(r.coords, 0.3, Color.WHITE, 8.0, 8.0, svs, scs, scu, six)
+		MapChunk.ribbon(r.coords, 0.6, Defs.color(r.mode).lightened(0.15), 5.0, 5.0, svs, scs, scu, six)
 	_sel.mesh = MapChunk.mesh_from([svs, scs, scu, six], "line")
 
 
@@ -82,8 +82,8 @@ func show_draft(coords: PackedVector2Array, mode: String, ok := true) -> void:
 	if coords.size() < 2: _draft.mesh = null; return
 	var vs := PackedVector3Array(); var cs := PackedColorArray(); var cu := PackedFloat32Array(); var ix := PackedInt32Array()
 	var col := Defs.color(mode) if ok else Color("#e0484b")
-	MapChunk.ribbon(coords, 0.2, Color("#ffffff"), 7.0, 14.0, vs, cs, cu, ix)
-	MapChunk.ribbon(coords, 0.4, col, 4.5, 9.0, vs, cs, cu, ix)
+	MapChunk.ribbon(coords, 0.2, Color("#ffffff"), 7.0, 7.0, vs, cs, cu, ix)
+	MapChunk.ribbon(coords, 0.4, col, 4.5, 4.5, vs, cs, cu, ix)
 	_draft.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
 
 

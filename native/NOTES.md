@@ -35,8 +35,17 @@ Working notes for the port. The web game (index.html, js/) stays as it is; this 
 - [x] map renderer (map_view.gd, map_chunk.gd, shaders/), overlay labels/rings
 - [x] vehicles (vehicles.gd, MultiMesh per model, line colour via INSTANCE_CUSTOM)
 - [x] UI first cut (hud.gd, menu.gd, pad.gd, i18n.gd, sfx.gd, theme.gd, icon.gd)
-- [ ] screenshots reviewed and polished
-- [ ] Android export workflow (native-android.yml, release tag "native")
+- [x] screenshots reviewed (menu, city, iso, list, phone portrait/landscape, pause, İstanbul)
+- [x] Android/Windows/Linux export: .github/workflows/native-build.yml -> release "native" (APK 66 MB, both cities)
+- [x] cities load on a worker thread (Game._build), menu shows "Şehir yükleniyor…"
+- [ ] save/load/export/import verified at run time (tests/shots.gd prints them)
+
+## Build/test loop
+push -> "Native game check" (~4 min) -> git fetch origin native-check; git show FETCH_HEAD:test.txt / shots.txt / NN-name.png
+push -> "Build the native game" (~2 min, cached templates) -> release "native"; logs on branch native-build-log
+data: "Native game map data" (~30 min per city) -> release "native-data"; logs on branches data-log-<city>
+MultiMesh INSTANCE_CUSTOM came out black in the compatibility renderer: vehicles carry their mode colour in the
+mesh; stops use use_colors (multiplied into COLOR).
 
 ## Gotchas found
 - `var x := <dictionary/array subscript>` is a hard parse error ("cannot infer"): give the type or use `=`.

@@ -45,6 +45,7 @@ var _vel := Vector2.ZERO
 var _fly: Tween
 var _dirty := true
 var _long_fired := false
+var _tasks: Array = []
 
 
 func _ready() -> void:
@@ -266,7 +267,7 @@ func _stream() -> void:
 	for k in want:
 		if not _chunks.has(k):
 			_chunks[k] = {"state": 1, "used": now}
-			WorkerThreadPool.add_task(_load.bind(k), false, "map square")
+			_tasks.append(WorkerThreadPool.add_task(_load.bind(k), false, "map square"))
 		else: _chunks[k]["used"] = now
 	var show_b := size <= BUILD_SIZE
 	for k in _chunks:
@@ -293,7 +294,18 @@ func _load(k: Vector2i) -> void:
 	_mutex.lock(); _done.append(out); _mutex.unlock()
 
 
+func _exit_tree() -> void:
+	for t in _tasks: WorkerThreadPool.wait_for_task_completion(t)
+	_tasks = []
+
+
 func _finish_loads() -> void:
+	if _tasks.size() > 8:
+		var still: Array = []
+		for t in _tasks:
+			if WorkerThreadPool.is_task_completed(t): WorkerThreadPool.wait_for_task_completion(t)
+			else: still.append(t)
+		_tasks = still
 	if _done.is_empty(): return
 	_mutex.lock(); var batch := _done.slice(0, 2); _done = _done.slice(2); _mutex.unlock()   # two per frame keeps frames smooth
 	for o in batch:
