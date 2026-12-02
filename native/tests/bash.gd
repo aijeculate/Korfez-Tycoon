@@ -160,7 +160,7 @@ func run() -> void:
 	step("money panel, borrow and repay")
 	hud.set_tool("money"); G.company.borrow(); hud.render_sheet(true); G.company.repay(); hud.render_sheet(true)
 	step("search")
-	hud.set_tool("find"); hud._find_text = "kar"; hud._find_results(); await frames(2)
+	hud.set_tool("find"); hud._find_text = "kar"; await frames(3); hud._find_results(); await frames(2)
 	step("camera: zoom, turn, tilt, north up")
 	map.zoom_at(Vector2(400, 300), 0.3); map.turn_at(Vector2(400, 300), 1.0); await frames(5); map.north_up(); await frames(30)
 	step("controller cursor click lands under the cursor (interface scaled 2x)")

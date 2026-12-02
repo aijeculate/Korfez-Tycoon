@@ -836,6 +836,7 @@ func _sheet_find() -> void:
 
 
 func _find_results() -> void:
+	if _find_box == null or not is_instance_valid(_find_box): return
 	for c in _find_box.get_children(): c.queue_free()
 	var q := _find_text.strip_edges().to_lower()
 	if q.length() < 2: return
