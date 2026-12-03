@@ -39,6 +39,24 @@ static func _weight(f: FontFile, w: int) -> FontVariation:
 	return v
 
 
+## How much bigger the interface is drawn on a monitor. Only the interface: the map, its labels and the 3D city stay
+## at the screen's own resolution, and text and icons are drawn at this size (not stretched), so they stay sharp.
+static var k := 1.0
+
+
+static func decide_k() -> void:
+	if OS.has_feature("mobile"): k = 1.0; return
+	var sh := float(DisplayServer.screen_get_size(DisplayServer.window_get_current_screen()).y)
+	if sh < 10: sh = 1080.0
+	k = clampf(sh / 1080.0, 1.0, 2.4) * 1.12
+
+
+static func s(v: float) -> float: return roundf(v * k)
+
+
+static func fs(n: int) -> int: return roundi(n * k)
+
+
 static func box(bg: Color, radius := 8, border := RULE, bw := 1, pad := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new(); s.bg_color = bg; s.set_corner_radius_all(radius); s.border_color = border; s.set_border_width_all(bw)
 	s.content_margin_left = pad; s.content_margin_right = pad; s.content_margin_top = pad * 0.6; s.content_margin_bottom = pad * 0.6
@@ -50,7 +68,7 @@ static func build() -> Theme:
 	if theme: return theme
 	fonts()
 	var t := Theme.new()
-	t.default_font = sans; t.default_font_size = 15
+	t.default_font = sans; t.default_font_size = fs(15)
 	for c in ["Label", "Button", "LineEdit", "CheckBox", "OptionButton", "RichTextLabel"]: t.set_color("font_color", c, INK)
 	t.set_color("font_color", "Label", INK)
 	# buttons: quiet by default, the board's press colour when touched, amber outline when focused (controller, keys)
@@ -61,7 +79,7 @@ static func build() -> Theme:
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new()); t.set_stylebox("disabled", "Button", plain)
 	t.set_color("font_color", "Button", INK); t.set_color("font_hover_color", "Button", INK); t.set_color("font_pressed_color", "Button", AMBER)
 	t.set_color("font_focus_color", "Button", INK); t.set_color("font_disabled_color", "Button", Color(INK, 0.35))
-	t.set_font("font", "Button", sans_bold); t.set_font_size("font_size", "Button", 15)
+	t.set_font("font", "Button", sans_bold); t.set_font_size("font_size", "Button", fs(15))
 	t.set_constant("h_separation", "Button", 8)
 	# a filled amber button for the main action
 	t.set_type_variation("Primary", "Button")
@@ -79,10 +97,10 @@ static func build() -> Theme:
 	t.set_type_variation("Row", "PanelContainer"); t.set_stylebox("panel", "Row", box(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0))
 	t.set_stylebox("panel", "Panel", box(BOARD, 8, RULE, 1))
 	# text styles
-	t.set_type_variation("Dots", "Label"); t.set_font("font", "Dots", dots); t.set_color("font_color", "Dots", AMBER); t.set_font_size("font_size", "Dots", 22)
-	t.set_type_variation("Quiet", "Label"); t.set_color("font_color", "Quiet", INK2); t.set_font_size("font_size", "Quiet", 13)
-	t.set_type_variation("Title", "Label"); t.set_font("font", "Title", sans_black); t.set_font_size("font_size", "Title", 19)
-	t.set_type_variation("Head", "Label"); t.set_font("font", "Head", sans_bold); t.set_font_size("font_size", "Head", 13); t.set_color("font_color", "Head", INK2)
+	t.set_type_variation("Dots", "Label"); t.set_font("font", "Dots", dots); t.set_color("font_color", "Dots", AMBER); t.set_font_size("font_size", "Dots", fs(22))
+	t.set_type_variation("Quiet", "Label"); t.set_color("font_color", "Quiet", INK2); t.set_font_size("font_size", "Quiet", fs(13))
+	t.set_type_variation("Title", "Label"); t.set_font("font", "Title", sans_black); t.set_font_size("font_size", "Title", fs(19))
+	t.set_type_variation("Head", "Label"); t.set_font("font", "Head", sans_bold); t.set_font_size("font_size", "Head", fs(13)); t.set_color("font_color", "Head", INK2)
 	t.set_type_variation("Bold", "Label"); t.set_font("font", "Bold", sans_bold)
 	# scrolling: a thin bar
 	var grab := box(Color(1, 1, 1, 0.18), 3, Color(0, 0, 0, 0), 0); var track := box(Color(0, 0, 0, 0), 3, Color(0, 0, 0, 0), 0)
@@ -90,7 +108,7 @@ static func build() -> Theme:
 		t.set_stylebox("grabber", sb, grab); t.set_stylebox("grabber_highlight", sb, grab); t.set_stylebox("grabber_pressed", sb, grab); t.set_stylebox("scroll", sb, track)
 	t.set_stylebox("panel", "ScrollContainer", box(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0))
 	t.set_stylebox("normal", "LineEdit", box(PRESS, 8, RULE, 1, 12)); t.set_stylebox("focus", "LineEdit", box(PRESS, 8, AMBER, 2, 12))
-	t.set_font("font", "LineEdit", dots); t.set_font_size("font_size", "LineEdit", 21); t.set_color("font_color", "LineEdit", AMBER)
+	t.set_font("font", "LineEdit", dots); t.set_font_size("font_size", "LineEdit", fs(21)); t.set_color("font_color", "LineEdit", AMBER)
 	t.set_color("caret_color", "LineEdit", AMBER); t.set_color("font_placeholder_color", "LineEdit", Color(INK2, 0.6))
 	t.set_stylebox("panel", "TooltipPanel", box(BOARD, 6, RULE, 1, 8))
 	t.set_color("font_color", "TooltipLabel", INK)
@@ -139,7 +157,7 @@ static func hover_or(normal: StyleBox, hover: StyleBox) -> StyleBox:
 static func label(text: String, variation := "", size := 0) -> Label:
 	var l := Label.new(); l.text = text
 	if variation != "": l.theme_type_variation = variation
-	if size > 0: l.add_theme_font_size_override("font_size", size)
+	if size > 0: l.add_theme_font_size_override("font_size", fs(size))
 	return l
 
 

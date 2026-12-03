@@ -84,8 +84,8 @@ func _layout() -> void:
 		var rgt := maxf(12, vs.x - (sa.position.x + sa.size.x) * k + 12) if OS.has_feature("mobile") and sa.size.x > 0 else 12.0
 		board.position = Vector2(lft, maxf(top, vs.y * 0.3)); board.size = Vector2(vs.x - lft - rgt, vs.y - board.position.y - 16)
 	var small := vs.y < 520
-	title_box.get_child(0).add_theme_font_size_override("font_size", 40 if small else 54)
-	title_box.get_child(1).add_theme_font_size_override("font_size", 26 if small else 34)
+	title_box.get_child(0).add_theme_font_size_override("font_size", UI.fs(40 if small else 54))
+	title_box.get_child(1).add_theme_font_size_override("font_size", UI.fs(26 if small else 34))
 	logo.custom_minimum_size = Vector2(60, 60) if small else Vector2(84, 84)
 	title_box.get_node("Tag").visible = not small
 	shade.queue_redraw()
@@ -263,9 +263,9 @@ func _load() -> void:
 		var name: String = T.t("autoSave") if s["slot"] == "auto" else s["slot"]
 		var row := _row("save", name, _slot_sub(s) + "  ·  " + str(s["made"]).replace("T", " ").left(16), func(): _load_slot(s["slot"]))
 		var acts := HBoxContainer.new(); acts.add_theme_constant_override("separation", 8); acts.alignment = BoxContainer.ALIGNMENT_END
-		var ex := UI.button(T.t("exportSave"), "Plain", "export"); ex.add_theme_font_size_override("font_size", 13)
+		var ex := UI.button(T.t("exportSave"), "Plain", "export"); ex.add_theme_font_size_override("font_size", UI.fs(13))
 		ex.pressed.connect(func(): _pick_save_path(s["slot"]))
-		var del := UI.button(T.t("delete"), "Danger"); del.add_theme_font_size_override("font_size", 13)
+		var del := UI.button(T.t("delete"), "Danger"); del.add_theme_font_size_override("font_size", UI.fs(13))
 		del.pressed.connect(func(): Game.delete_slot(s["slot"]); stack.pop_back(); show_page("load"))
 		acts.add_child(ex); acts.add_child(del); page_box.add_child(acts)
 	_row("import", T.t("importSave"), "", _pick_import)
@@ -303,7 +303,7 @@ func _choice(label_key: String, key: String, options: Array) -> void:
 	var l := UI.label(T.t(label_key), "Bold", 15); v.add_child(l)
 	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 6); h.add_theme_constant_override("v_separation", 6); v.add_child(h)
 	for o in options:
-		var b := UI.button(o[1], "Plain"); b.add_theme_font_size_override("font_size", 13); b.custom_minimum_size = Vector2(0, 40)
+		var b := UI.button(o[1], "Plain"); b.add_theme_font_size_override("font_size", UI.fs(13)); b.custom_minimum_size = Vector2(0, 40)
 		if str(Game.settings.get(key)) == str(o[0]):
 			b.add_theme_stylebox_override("normal", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10)); b.add_theme_color_override("font_color", UI.AMBER_INK)
 			b.add_theme_stylebox_override("hover", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10)); b.add_theme_color_override("font_hover_color", UI.AMBER_INK)
@@ -334,7 +334,7 @@ func _settings() -> void:
 		var h := HBoxContainer.new(); h.custom_minimum_size.y = 52
 		var l := UI.label(T.t("opt_economy"), "Bold", 15); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(l)
 		for e in ["easy", "normal", "hard"]:
-			var b := UI.button(T.t("eco_" + e), "Plain"); b.add_theme_font_size_override("font_size", 13)
+			var b := UI.button(T.t("eco_" + e), "Plain"); b.add_theme_font_size_override("font_size", UI.fs(13))
 			if w.opt["economy"] == e: b.add_theme_stylebox_override("normal", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10)); b.add_theme_color_override("font_color", UI.AMBER_INK)
 			b.pressed.connect(func():
 				for c in Game.cities.values(): c.opt["economy"] = e

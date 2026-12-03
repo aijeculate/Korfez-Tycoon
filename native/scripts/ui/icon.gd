@@ -68,6 +68,7 @@ static var _cache := {}
 
 
 static func tex(name: String, px := 22, col := Color("#e9edf1")) -> Texture2D:
+	px = roundi(px * UI.k)
 	var key := "%s|%d|%s" % [name, px, col.to_html(false)]
 	if _cache.has(key): return _cache[key]
 	var c := "#" + col.to_html(false)

@@ -14,6 +14,7 @@ var _drift := 0.0
 
 func _ready() -> void:
 	get_tree().set_auto_accept_quit(false)
+	UI.decide_k()
 	get_viewport().size_changed.connect(_apply_scale); _apply_scale()
 	Game.settings_changed.connect(_apply_settings)
 	var env := WorldEnvironment.new(); var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color("#0c1c28")
@@ -66,10 +67,7 @@ func _apply_scale() -> void:
 	if ws.x < 2 or ws.y < 2: return   # no window (headless tests)
 	var f := 1.0
 	if OS.has_feature("mobile"): f = DisplayServer.screen_get_dpi() / 160.0 * 0.92
-	else:
-		# on a monitor the interface is sized to the window's height, as games do: a 1080p window shows it at about 1.45×,
-		# 1440p at about 1.9×, so nothing looks like a phone screen blown up on a desk
-		f = maxf(maxf(1.0, DisplayServer.screen_get_scale()), ws.y / 745.0)
+	else: f = maxf(1.0, DisplayServer.screen_get_scale())   # a monitor shows the game at its own resolution; UI.k sizes the interface
 	f *= float(Game.settings.get("ui_scale", 1.0))
 	f = clampf(f, 0.75, ws.x / 340.0)
 	get_tree().root.content_scale_size = Vector2i(ws / f)

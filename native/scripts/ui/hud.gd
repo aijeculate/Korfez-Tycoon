@@ -78,7 +78,7 @@ func _ready() -> void:
 
 func bind(world: World) -> void:
 	w = world; draft = []; draft_plan = {}; editing = -1; open_route = -1; sel = {}; net.selected_route = -1
-	_cash_shown = Game.company.money; _sheet_key = ""; city_btn.text = Defs.CITIES[w.city]["name"]
+	_cash_shown = Game.company.money; _sheet_key = ""
 	refresh_all()
 
 
@@ -86,62 +86,54 @@ func bind(world: World) -> void:
 func _build_top() -> void:
 	top = PanelContainer.new(); add_child(top)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 0); top.add_child(row)
-	# the money keeps the room it needs; the city name takes what is left and shortens itself, so the two never overlap
-	readout = Button.new(); readout.flat = true; readout.focus_mode = Control.FOCUS_NONE; readout.custom_minimum_size.y = 56
+	# the money, big, then the buttons: the city (it lists the cities to switch between), pause, speed, find, menu
+	readout = Button.new(); readout.flat = true; readout.focus_mode = Control.FOCUS_NONE; readout.custom_minimum_size.y = UI.s(56)
+	readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	readout.pressed.connect(func(): set_tool("money"))
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 0); rv.alignment = BoxContainer.ALIGNMENT_CENTER
-	rv.set_anchors_preset(Control.PRESET_FULL_RECT); rv.offset_left = 12; rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rv.set_anchors_preset(Control.PRESET_FULL_RECT); rv.offset_left = UI.s(14); rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cash = UI.label("₺0", "Dots", 25); cash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	when = UI.label("", "Quiet", 12); when.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	when.clip_text = true; when.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	rv.add_child(cash); rv.add_child(when); readout.add_child(rv); row.add_child(readout)
-	# the city: tapping it lists the cities to switch between
-	city_btn = _top_btn("", "city"); city_btn.add_theme_font_override("font", UI.sans_bold); city_btn.add_theme_font_size_override("font_size", 14)
-	city_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT; city_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	city_btn.clip_text = true; city_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	city_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; city_btn.custom_minimum_size.x = 52
-	city_btn.pressed.connect(set_tool.bind("cities"))
-	row.add_child(city_btn)
+	city_btn = _top_btn("", "city"); city_btn.pressed.connect(set_tool.bind("cities")); row.add_child(city_btn)
 	pause_btn = _top_btn("", "pause"); pause_btn.pressed.connect(_toggle_pause); row.add_child(pause_btn)
-	speed_btn = _top_btn("1×", ""); speed_btn.add_theme_font_override("font", UI.dots); speed_btn.add_theme_font_size_override("font_size", 19)
+	speed_btn = _top_btn("1×", ""); speed_btn.add_theme_font_override("font", UI.dots); speed_btn.add_theme_font_size_override("font_size", UI.fs(19))
 	speed_btn.add_theme_color_override("font_color", UI.AMBER); speed_btn.pressed.connect(_cycle_speed); row.add_child(speed_btn)
 	var find := _top_btn("", "find"); find.pressed.connect(set_tool.bind("find")); row.add_child(find)
 	var menu := _top_btn("", "menu"); menu.pressed.connect(func(): open_menu.emit()); row.add_child(menu)
 
 
-## The top bar on a narrow phone: the buttons get a little narrower and the money's digits a little smaller, so all of
-## it fits on one row with the city icon still there, instead of running off the side of the screen.
-var _top_fs := 25
+## On a narrow phone the buttons get a little narrower so the money keeps its big digits; only if it still can't fit
+## do the digits get a touch smaller. Nothing runs off the side of the screen.
+var _top_fs := 0
 var _top_w := 400.0   # the width layout() gives the top bar (its own size grows with whatever is inside it)
 func _fit_top() -> void:
 	var row0 := top.get_child(0)
-	var fixed: Array = [pause_btn, speed_btn, row0.get_child(4), row0.get_child(5)]
-	var narrow := _top_w < 560
-	var ct: String = "" if narrow else str(Defs.CITIES[w.city]["name"])   # on a phone the city is its icon alone
-	if city_btn.text != ct: city_btn.text = ct
-	var pad := 7.0 if narrow else 10.0
-	for bb: Button in fixed + [city_btn]:
-		var sb := bb.get_theme_stylebox("normal") as StyleBoxFlat
-		if sb and sb.content_margin_left != pad:
+	var btns: Array = row0.get_children().slice(1)
+	var narrow := _top_w < UI.s(560)
+	var pad := 6.0 if narrow else 10.0
+	var bw := UI.s(44) if narrow else UI.s(52)
+	var used := 0.0
+	for bb: Button in btns:
+		if bb.custom_minimum_size.x != bw:
+			bb.custom_minimum_size.x = bw
 			for k in ["normal", "hover", "pressed"]:
 				var x := bb.get_theme_stylebox(k) as StyleBoxFlat
 				if x: x.content_margin_left = pad; x.content_margin_right = pad
-			bb.custom_minimum_size.x = 38.0 if narrow else 52.0
-	var used := 0.0
-	for bb: Button in fixed: used += bb.get_combined_minimum_size().x
-	used += city_btn.get_combined_minimum_size().x if narrow else 130.0
-	var room := _top_w - used - 26
-	var f := cash.get_theme_font("font")
-	var tw := f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
-	var fs := clampi(floori(25.0 * room / maxf(1, tw)), 13, 25)
+		used += maxf(bw, bb.get_combined_minimum_size().x)
+	var room := _top_w - used - UI.s(26)
+	var f := cash.get_theme_font("font"); var big := UI.fs(25)
+	var tw := f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+	var fs := clampi(floori(big * room / maxf(1, tw)), UI.fs(19), big)
 	if fs != _top_fs: _top_fs = fs; cash.add_theme_font_size_override("font_size", fs)
-	var rw := maxf(f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 96) + 22
+	var rw := maxf(f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, UI.s(96)) + UI.s(24)
 	if absf(readout.custom_minimum_size.x - rw) > 1: readout.custom_minimum_size.x = rw
 	if top.size.x > _top_w + 1: top.size.x = _top_w   # shrink back once the contents fit again
 
 
 func _top_btn(text: String, icon: String) -> Button:
-	var b := UI.button(text); b.custom_minimum_size = Vector2(52, 56)
+	var b := UI.button(text); b.custom_minimum_size = Vector2(UI.s(52), UI.s(56))
 	if icon != "": Icon.attach(b, icon, 22, UI.AMBER)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var sep := StyleBoxFlat.new(); sep.bg_color = Color(0, 0, 0, 0); sep.border_color = UI.RULE; sep.border_width_left = 1
@@ -171,7 +163,7 @@ var _chip_btns := {}   # "stop:road", "line:BUS", ... -> Button
 ## The dock: on the left the mode switch (build / people) as an outlined pill, then the tools of that mode. Each tool is
 ## an icon over its name, centred; the chosen one turns amber with a short bar under it.
 func _make_tools() -> void:
-	mode_btn = Button.new(); mode_btn.focus_mode = Control.FOCUS_NONE; mode_btn.custom_minimum_size = Vector2(64, 56)
+	mode_btn = Button.new(); mode_btn.focus_mode = Control.FOCUS_NONE; mode_btn.custom_minimum_size = Vector2(UI.s(64), UI.s(56))
 	var pill := UI.box(Color(UI.AMBER, 0.1), 14, Color(UI.AMBER, 0.55), 1); var pill_h := UI.box(Color(UI.AMBER, 0.2), 14, UI.AMBER, 1)
 	mode_btn.add_theme_stylebox_override("normal", pill); mode_btn.add_theme_stylebox_override("hover", pill)
 	mode_btn.add_theme_stylebox_override("pressed", pill_h); mode_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -192,7 +184,7 @@ func _stack(b: Button, icon: String, col: Color) -> void:
 	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 3); v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ic := TextureRect.new(); ic.texture = Icon.tex(icon, 22, col); ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	ic.custom_minimum_size = Vector2(0, 24); ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.custom_minimum_size = Vector2(0, UI.s(24)); ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lb := UI.label("", "Bold", 11); lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lb.add_theme_color_override("font_color", col); lb.clip_text = true
 	var bar := Panel.new(); bar.custom_minimum_size = Vector2(0, 3); bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -202,7 +194,7 @@ func _stack(b: Button, icon: String, col: Color) -> void:
 
 
 func _tool_button(icon: String, text: String) -> Button:
-	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size = Vector2(52, 56)
+	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size = Vector2(UI.s(52), UI.s(56))
 	var n := UI.box(Color(0, 0, 0, 0), 12, Color(0, 0, 0, 0), 0); var h := UI.box(UI.PRESS, 12, Color(0, 0, 0, 0), 0)
 	b.add_theme_stylebox_override("normal", n); b.add_theme_stylebox_override("hover", UI.hover_or(n, h)); b.add_theme_stylebox_override("pressed", h)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -226,6 +218,7 @@ func _fill_tools() -> void:
 		for k in TOOLS[m]:
 			var b: Button = tool_btns[k]; b.visible = m == mode; (b.get_meta("lb") as Label).text = T.t("tool_" + k)
 	_mark_tools()
+	if _wide: layout.call_deferred()   # the column on the right is as tall as the tools in it
 
 
 func _ticon(k: String) -> String:
@@ -262,7 +255,7 @@ func _build_sheet() -> void:
 ## Everything floats on the map with the same margins. Tall screens: top bar across, the dock along the bottom, panels
 ## rising from the dock. Wide screens: the top bar on the left, panels as a column under it, the dock and the chips
 ## centred in the space to the right of that column, messages over that space too.
-const DOCK_H := 68.0
+var DOCK_H := UI.s(68)
 var _side_w := 0.0       # wide screens: the panel column's width
 var _dock_x := Vector2() # wide screens: the span the dock is centred in
 
@@ -276,31 +269,30 @@ func layout() -> void:
 	var B := maxf(10, vs.y - _safe.end.y + 8)
 	_wide = vs.x > vs.y * 1.15 and vs.x >= 640
 	tool_row.vertical = _wide
+	var TH := UI.s(56); var top_end := Tm + TH + 10; var cw := 46.0
 	if _wide:
-		# wide screens (a PC, a tablet or phone on its side): panels down the left, the dock as a column down the right,
-		# from under the top bar to the bottom, the way strategy games on a monitor lay it out
-		_side_w = clampf(vs.x * 0.34, 320, 460)
-		var top_end := Tm + 56 + 10
-		var col_w: float = tool_row.get_combined_minimum_size().x + 14
-		col_w = maxf(col_w, 86)
-		tools_bar.position = Vector2(vs.x - R - col_w, top_end); tools_bar.size = Vector2(col_w, vs.y - top_end - B)
-		_top_w = minf(vs.x - L - R, 760); top.position = Vector2(L, Tm); top.size = Vector2(_top_w, 56)
+		# wide screens (a PC, a tablet or phone on its side): panels down the left, the dock as a slim column on the
+		# right, just as tall as its buttons, in the middle of the screen's height
+		_side_w = clampf(vs.x * 0.3, UI.s(320), UI.s(440))
+		var col := tool_row.get_combined_minimum_size() + Vector2(14, 14)
+		col.x = maxf(col.x, UI.s(84)); col.y = minf(col.y, vs.y - top_end - B)
+		tools_bar.size = col; tools_bar.position = Vector2(vs.x - R - col.x, top_end + (vs.y - top_end - B - col.y) / 2)
+		_top_w = minf(vs.x - L - R, UI.s(620)); top.position = Vector2(L, Tm); top.size = Vector2(_top_w, TH)
 		var x0 := L + _side_w + 10; var x1 := tools_bar.position.x - 10
 		_dock_x = Vector2(x0, x1)
 		sheet.position = Vector2(L, top_end); sheet.custom_minimum_size = Vector2(_side_w, 0); sheet.size = Vector2(_side_w, 0)
 		_sheet_max = vs.y - top_end - B
-		chips.position = Vector2(x0, vs.y - B - 52); chips.size = Vector2(x1 - x0, 52)
-		toast_box.position = Vector2(x0, top_end); toast_box.size = Vector2(minf(420, x1 - x0 - 56), 10)
-		compass.position = Vector2(x1 - 46, top_end)
+		chips.position = Vector2(x0, vs.y - B - UI.s(52)); chips.size = Vector2(x1 - x0, UI.s(52))
+		toast_box.position = Vector2(x0, top_end); toast_box.size = Vector2(minf(UI.s(420), x1 - x0 - cw - 10), 10)
+		compass.position = Vector2(vs.x - R - cw, top_end)
 	else:
-		_top_w = vs.x - L - R; top.position = Vector2(L, Tm); top.size = Vector2(_top_w, 56)
+		_top_w = vs.x - L - R; top.position = Vector2(L, Tm); top.size = Vector2(_top_w, TH)
 		tools_bar.position = Vector2(L, vs.y - B - DOCK_H); tools_bar.size = Vector2(vs.x - L - R, DOCK_H)
-		var top_end := Tm + 56 + 10
 		sheet.position.x = L; sheet.custom_minimum_size = Vector2(vs.x - L - R, 0); sheet.size.x = vs.x - L - R
 		_sheet_max = (vs.y - top_end - DOCK_H - B) * 0.55
-		chips.position = Vector2(L, tools_bar.position.y - 60); chips.size = Vector2(vs.x - L - R, 52)
-		toast_box.position = Vector2(L, top_end); toast_box.size = Vector2(vs.x - L - R - 56, 10)
-		compass.position = Vector2(vs.x - R - 46, Tm + 56 + 10)
+		chips.position = Vector2(L, tools_bar.position.y - UI.s(60)); chips.size = Vector2(vs.x - L - R, UI.s(52))
+		toast_box.position = Vector2(L, top_end); toast_box.size = Vector2(vs.x - L - R - cw - 10, 10)
+		compass.position = Vector2(vs.x - R - cw, top_end)
 	_fit_sheet()
 
 
@@ -327,7 +319,7 @@ func _fit_sheet() -> void:
 	if _collapsed and sheet_scroll.scroll_vertical != 0: sheet_scroll.scroll_vertical = 0
 	sheet_scroll.custom_minimum_size.y = want - 2
 	sheet.size.y = want
-	if _wide: sheet.position.y = top.position.y + 56 + 10
+	if _wide: sheet.position.y = top.position.y + UI.s(56) + 10
 	else:
 		var bottom := chips.position.y - 8 if chips.visible else tools_bar.position.y - 8
 		sheet.position.y = bottom - want
@@ -448,7 +440,7 @@ func set_tool(k: String) -> void:
 
 
 func _make_chip(kind: String, k: String) -> void:
-	var b := UI.button(""); b.add_theme_font_size_override("font_size", 13); b.custom_minimum_size = Vector2(0, 42); b.visible = false
+	var b := UI.button(""); b.add_theme_font_size_override("font_size", UI.fs(13)); b.custom_minimum_size = Vector2(0, UI.s(42)); b.visible = false
 	b.add_theme_stylebox_override("normal", UI.box(Color(0, 0, 0, 0), 14, Color(0, 0, 0, 0), 0, 12)); b.add_theme_stylebox_override("hover", UI.box(UI.PRESS, 14, Color(0, 0, 0, 0), 0, 12))
 	b.add_theme_stylebox_override("pressed", UI.box(UI.PRESS, 14, Color(0, 0, 0, 0), 0, 12))
 	b.pressed.connect(_chip.bind(kind, k)); chip_row.add_child(b); _chip_btns[kind + ":" + k] = b
@@ -686,7 +678,7 @@ func _restore_scroll(v: int) -> void:
 func _show_sheet(on: bool, fresh: bool) -> void:
 	if on == _sheet_open and not fresh: return
 	if on and not sheet.visible:
-		sheet.visible = true; sheet.modulate.a = 0.0; _sheet_open = true; _sheet_h = 56.0; _fit_sheet()
+		sheet.visible = true; sheet.modulate.a = 0.0; _sheet_open = true; _sheet_h = UI.s(56); _fit_sheet()
 		if _sheet_tw: _sheet_tw.kill()
 		_sheet_tw = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_sheet_tw.tween_property(sheet, "modulate:a", 1.0, 0.2)
@@ -1280,7 +1272,7 @@ func _sheet_events() -> void:
 		var now: bool = w.t >= ev["start"]
 		b.text = "%s · %s\n%s" % [T.t("evk_" + ev["kind"]), ev["name"], T.t("evNow") if now else _when(ev["start"])]
 		if ev["kind"] != "storm": b.text += "  ·  " + T.t("evCrowd", {"n": UI.num(ev["crowd"])})
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", UI.fs(13))
 		if now: b.add_theme_color_override("font_color", UI.AMBER)
 		b.pressed.connect(open_event.bind(ev))
 		box.add_child(b)
@@ -1379,7 +1371,7 @@ func _sheet_subs() -> void:
 		var name := _sub_name(x)
 		var left := roundi((x["until"] - w.t) / 60.0)
 		var b := UI.button("%s\n%s" % [name, T.t("subWon" if x["won"] else "subOpen", {"h": left})], "Plain"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", UI.fs(13))
 		if x["won"]: b.add_theme_color_override("font_color", UI.GOOD)
 		b.pressed.connect(func():
 			var a: Vector2; var c: Vector2
