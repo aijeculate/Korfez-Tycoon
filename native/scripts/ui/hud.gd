@@ -31,7 +31,7 @@ var readout: Button
 var pause_btn: Button
 var speed_btn: Button
 var tools_bar: PanelContainer
-var tool_row: HBoxContainer
+var tool_row: BoxContainer
 var mode_btn: Button
 var tool_btns := {}
 var chips: PanelContainer
@@ -108,6 +108,25 @@ func _build_top() -> void:
 	var menu := _top_btn("", "menu"); menu.pressed.connect(func(): open_menu.emit()); row.add_child(menu)
 
 
+## The top bar on a narrow phone: the buttons get a little narrower and the money's digits a little smaller, so all of
+## it fits on one row with the city icon still there, instead of running off the side of the screen.
+var _top_fs := 25
+func _fit_top() -> void:
+	var row0 := top.get_child(0)
+	var btns: Array = [pause_btn, speed_btn, city_btn, row0.get_child(4), row0.get_child(5)]
+	var narrow := top.size.x < 560
+	var bw := 46.0 if narrow else 52.0
+	for b: Button in btns:
+		if b != city_btn and b.custom_minimum_size.x != bw: b.custom_minimum_size.x = bw
+	var room := top.size.x - bw * 4 - (bw if narrow else 120.0) - 30
+	var f := cash.get_theme_font("font")
+	var tw := f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+	var fs := clampi(floori(25.0 * room / maxf(1, tw)), 15, 25)
+	if fs != _top_fs: _top_fs = fs; cash.add_theme_font_size_override("font_size", fs)
+	var rw := maxf(f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, when.get_minimum_size().x) + 24
+	if absf(readout.custom_minimum_size.x - rw) > 1: readout.custom_minimum_size.x = rw
+
+
 func _top_btn(text: String, icon: String) -> Button:
 	var b := UI.button(text); b.custom_minimum_size = Vector2(52, 56)
 	if icon != "": Icon.attach(b, icon, 22, UI.AMBER)
@@ -122,7 +141,7 @@ func _top_btn(text: String, icon: String) -> Button:
 func _build_tools() -> void:
 	tools_bar = PanelContainer.new(); add_child(tools_bar)
 	tools_bar.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 18, UI.RULE, 1, 6))
-	tool_row = HBoxContainer.new(); tool_row.add_theme_constant_override("separation", 2); tools_bar.add_child(tool_row)
+	tool_row = BoxContainer.new(); tool_row.add_theme_constant_override("separation", 2); tools_bar.add_child(tool_row)   # a plain box: it turns into a column on wide screens
 	chips = PanelContainer.new(); add_child(chips); chips.visible = false
 	chips.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 18, UI.RULE, 1, 5))
 	var sc := ScrollContainer.new(); sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -328,7 +347,8 @@ func _flights(ap: World.Stop) -> void:
 		var hrs: float = (P["slow"] * 2 * c["km"] / float(P["speed"]) * 60 + P["board"]) / 60.0
 		nv.add_child(UI.label(T.t("flMeta", {"km": UI.num(c["km"]), "h": "%.1f" % hrs, "f": UI.money(w._ticket(c))}), "Quiet", 12))
 		top_row.add_child(nv)
-		var n_lb := UI.label("", "Dots", 20); n_lb.add_theme_color_override("font_color", UI.AMBER); top_row.add_child(n_lb)
+		var n_lb := UI.label("", "Bold", 15); n_lb.add_theme_color_override("font_color", UI.AMBER); n_lb.custom_minimum_size.x = 76
+		n_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; top_row.add_child(n_lb)
 		var st := UI.label("", "Quiet", 12); st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(st)
 		var btns := HBoxContainer.new(); btns.add_theme_constant_override("separation", 8); v.add_child(btns)
 		var buy := UI.button(T.t("buyPlane", {"c": UI.money(P["price"])}), "Plain", "plus"); buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -337,14 +357,14 @@ func _flights(ap: World.Stop) -> void:
 			else: _err({"err": "money"})
 			render_sheet())
 		btns.add_child(buy)
-		var sell := UI.button(T.t("sellPlane"), "Plain", "minus")
+		var sell := UI.button(T.t("sellPlane"), "Plain", "minus"); sell.custom_minimum_size.x = 92
 		sell.pressed.connect(func():
 			if w.remove_plane(id): Sfx.play("tick"); render_sheet()
 			else: toast(T.t("planeAway")))
 		btns.add_child(sell)
 		var upd := func():
 			var mine: Array = w.planes.filter(func(p): return p["city"] == id)
-			n_lb.text = "×%d" % mine.size() if mine.size() > 0 else ""
+			n_lb.text = T.t("planesN", {"n": mine.size()}) if mine.size() > 0 else ""
 			sell.disabled = mine.is_empty()
 			if mine.is_empty(): st.text = T.t("flNone"); return
 			var parts: Array = []
@@ -367,8 +387,7 @@ func _process(delta: float) -> void:
 	var m := Game.company.money
 	_cash_shown = lerpf(_cash_shown, m, 1 - pow(0.001, delta)) if absf(m - _cash_shown) > 2000 else m
 	cash.text = UI.money(_cash_shown); cash.add_theme_color_override("font_color", UI.BAD if m < 0 else UI.AMBER)
-	var rw := maxf(cash.get_minimum_size().x, when.get_minimum_size().x) + 26
-	if absf(readout.custom_minimum_size.x - rw) > 1: readout.custom_minimum_size.x = rw
+	_fit_top()
 	var want_c := 1.0 if absf(map.yaw) > 0.03 else 0.0
 	compass.modulate.a = move_toward(compass.modulate.a, want_c, delta * 5.0); compass.visible = compass.modulate.a > 0.01
 	_needle.rotation = map.yaw
