@@ -111,20 +111,22 @@ func _build_top() -> void:
 ## The top bar on a narrow phone: the buttons get a little narrower and the money's digits a little smaller, so all of
 ## it fits on one row with the city icon still there, instead of running off the side of the screen.
 var _top_fs := 25
+var _top_w := 400.0   # the width layout() gives the top bar (its own size grows with whatever is inside it)
 func _fit_top() -> void:
 	var row0 := top.get_child(0)
 	var btns: Array = [pause_btn, speed_btn, city_btn, row0.get_child(4), row0.get_child(5)]
-	var narrow := top.size.x < 560
+	var narrow := _top_w < 560
 	var bw := 46.0 if narrow else 52.0
 	for b: Button in btns:
 		if b != city_btn and b.custom_minimum_size.x != bw: b.custom_minimum_size.x = bw
-	var room := top.size.x - bw * 4 - (bw if narrow else 120.0) - 30
+	var room := _top_w - bw * 4 - (bw if narrow else 120.0) - 30
 	var f := cash.get_theme_font("font")
 	var tw := f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
 	var fs := clampi(floori(25.0 * room / maxf(1, tw)), 15, 25)
 	if fs != _top_fs: _top_fs = fs; cash.add_theme_font_size_override("font_size", fs)
 	var rw := maxf(f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, when.get_minimum_size().x) + 24
 	if absf(readout.custom_minimum_size.x - rw) > 1: readout.custom_minimum_size.x = rw
+	if top.size.x > _top_w + 1: top.size.x = _top_w   # shrink back once the contents fit again
 
 
 func _top_btn(text: String, icon: String) -> Button:
@@ -271,7 +273,7 @@ func layout() -> void:
 		var col_w: float = tool_row.get_combined_minimum_size().x + 14
 		col_w = maxf(col_w, 86)
 		tools_bar.position = Vector2(vs.x - R - col_w, top_end); tools_bar.size = Vector2(col_w, vs.y - top_end - B)
-		top.position = Vector2(L, Tm); top.size = Vector2(minf(vs.x - L - R, 760), 56)
+		_top_w = minf(vs.x - L - R, 760); top.position = Vector2(L, Tm); top.size = Vector2(_top_w, 56)
 		var x0 := L + _side_w + 10; var x1 := tools_bar.position.x - 10
 		_dock_x = Vector2(x0, x1)
 		sheet.position = Vector2(L, top_end); sheet.custom_minimum_size = Vector2(_side_w, 0); sheet.size = Vector2(_side_w, 0)
@@ -280,7 +282,7 @@ func layout() -> void:
 		toast_box.position = Vector2(x0, top_end); toast_box.size = Vector2(minf(420, x1 - x0 - 56), 10)
 		compass.position = Vector2(x1 - 46, top_end)
 	else:
-		top.position = Vector2(L, Tm); top.size = Vector2(vs.x - L - R, 56)
+		_top_w = vs.x - L - R; top.position = Vector2(L, Tm); top.size = Vector2(_top_w, 56)
 		tools_bar.position = Vector2(L, vs.y - B - DOCK_H); tools_bar.size = Vector2(vs.x - L - R, DOCK_H)
 		var top_end := Tm + 56 + 10
 		sheet.position.x = L; sheet.custom_minimum_size = Vector2(vs.x - L - R, 0); sheet.size.x = vs.x - L - R
@@ -1078,7 +1080,8 @@ func _sheet_cities() -> void:
 		var nm := UI.label(c["name"], "Bold", 17); nm.clip_text = true; v.add_child(nm)
 		var sb := UI.label(sub, "Quiet", 12); sb.clip_text = true; v.add_child(sb); h.add_child(v)
 		if ok and not here:
-			var go := UI.label(T.t("cityGo") if Game.cities.has(id) else T.t("cityStart"), "Bold", 13); go.add_theme_color_override("font_color", UI.AMBER); h.add_child(go)
+			var go := UI.label(T.t("cityGo") if Game.cities.has(id) else T.t("cityStart"), "Bold", 13); go.add_theme_color_override("font_color", UI.AMBER)
+			go.custom_minimum_size.x = 84; go.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; h.add_child(go)
 		for cc in h.find_children("*", "Control", true, false): (cc as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var cid: String = id
