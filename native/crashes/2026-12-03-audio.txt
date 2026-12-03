@@ -1,0 +1,20 @@
+*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+Build fingerprint: 'samsung/pa3qxtur/pa3q:17/CP2A.260605.016/S938BXXUDDZJB_OXMDDZJB:user/release-keys'
+pid: 12040, tid: 12281  >>> io.github.aijeculate.korfezgame <<<
+signal 11 (SIGSEGV), code 2 (SEGV_ACCERR), fault addr 0x-4bffff8616125000
+
+crashing thread "AudioTrack"
+backtrace:
+      #00 pc 0000000002ad01cc  /data/app/~~hU1G9vxUKt0o-PBIOCqVcA==/io.github.aijeculate.korfezgame-2s4Tuij_0dFCogUNMWoFJw==/lib/arm64/libgodot_android.so (BuildId: 51ca91226c11fafc)
+      #01 pc 0000000003227528  /data/app/~~hU1G9vxUKt0o-PBIOCqVcA==/io.github.aijeculate.korfezgame-2s4Tuij_0dFCogUNMWoFJw==/lib/arm64/libgodot_android.so (BuildId: 51ca91226c11fafc)
+      #02 pc 000000000303dbd4  /data/app/~~hU1G9vxUKt0o-PBIOCqVcA==/io.github.aijeculate.korfezgame-2s4Tuij_0dFCogUNMWoFJw==/lib/arm64/libgodot_android.so (BuildId: 51ca91226c11fafc)
+      #03 pc 000000000303b9d8  /data/app/~~hU1G9vxUKt0o-PBIOCqVcA==/io.github.aijeculate.korfezgame-2s4Tuij_0dFCogUNMWoFJw==/lib/arm64/libgodot_android.so (BuildId: 51ca91226c11fafc)
+      #04 pc 0000000001114894  /data/app/~~hU1G9vxUKt0o-PBIOCqVcA==/io.github.aijeculate.korfezgame-2s4Tuij_0dFCogUNMWoFJw==/lib/arm64/libgodot_android.so (BuildId: 51ca91226c11fafc)
+      #05 pc 0000000000023804  /system/lib64/libwilhelm.so (android::AudioTrackCallback::onMoreData(android::AudioTrack::Buffer const&)+128) (BuildId: 8fd46dd60307f39256fddff76334da20)
+      #06 pc 000000000005a148  /system/lib64/libaudioclient.so (android::AudioTrack::processAudioBuffer()+2864) (BuildId: 64cfc3dbcb9767daac28a5161339717c)
+      #07 pc 000000000006acdc  /system/lib64/libaudioclient.so (android::AudioTrack::AudioTrackThread::threadLoop()+428) (BuildId: 64cfc3dbcb9767daac28a5161339717c)
+      #08 pc 00000000000191c8  /system/lib64/libutils.so (android::Thread::_threadLoop(void*)+576) (BuildId: 1ee2a840ddea101d441e3fc7554bf829)
+      #09 pc 00000000001e6774  /system/lib64/libandroid_runtime.so (android::AndroidRuntime::javaThreadShell(void*)+96) (BuildId: 2c3e7ab85b5795f4299bb0ee59787208)
+      #10 pc 000000000001b520  /system/lib64/libutils.so (libutil_thread_trampoline(void*) (.__uniq.226528677032898775202282855395389835431)+24) (BuildId: 1ee2a840ddea101d441e3fc7554bf829)
+      #11 pc 000000000008e2bc  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*) (.__uniq.67847048707805468364044055584648682506)+184) (BuildId: 8dd29b5be3344cf1545af1db8c58e42c)
+      #12 pc 000000000007f58c  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+68) (BuildId: 8dd29b5be3344cf1545af1db8c58e42c)
