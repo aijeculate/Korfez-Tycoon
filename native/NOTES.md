@@ -153,3 +153,11 @@ mesh; stops use use_colors (multiplied into COLOR).
   the stop panel (setting "density").
 - Animation: panel height eases (_sheet_h), new panels' rows fade in staggered, toasts pop, tool bar grows, chips and
   dock mode fade, compass fades, a ring on selection.
+
+## Logo (round 11)
+- Chosen: "lira sun" (logo drafts canvas, Ferry D): a ferry crossing the gulf under a rising gold lira coin, dark board.
+  icon.png (512, rounded tile; window/taskbar + Windows exe via modify_resources), icons/icon_192.png (Android
+  legacy), icons/adaptive_fg/bg/mono.png (Android adaptive + themed; foreground scaled 0.7 into the safe circle),
+  icons/logo_square_1024.png (full-bleed, for listings). Logo.gd holds the SVG for the menu header
+  (icon + "Körfez" heavy / "Tycoon" light amber).
+- Commits are made as aijeculate <36103227+aijeculate@users.noreply.github.com>, no co-author/session trailers.

@@ -8,6 +8,7 @@ var board: PanelContainer
 var page_box: VBoxContainer
 var title_box: VBoxContainer
 var scroll: ScrollContainer
+var logo: TextureRect
 var shade: Control
 var stack: Array = []
 var page := ""
@@ -25,8 +26,14 @@ func _ready() -> void:
 	for s in ["left", "right"]: m.add_theme_constant_override("margin_" + s, 22)
 	m.add_theme_constant_override("margin_top", 20); m.add_theme_constant_override("margin_bottom", 18); board.add_child(m)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 14); m.add_child(v)
-	title_box = VBoxContainer.new(); title_box.add_theme_constant_override("separation", -6); v.add_child(title_box)
-	var t1 := UI.label("KÖRFEZ", "Dots", 62); var t2 := UI.label("TYCOON", "Dots", 30); t2.add_theme_color_override("font_color", Color(UI.AMBER, 0.75))
+	# the logo: the app icon beside the name, "Körfez" heavy and "Tycoon" light in amber, as on the icon's artwork
+	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 16); v.add_child(head)
+	logo = TextureRect.new(); logo.texture = Logo.tex(168); logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; logo.custom_minimum_size = Vector2(84, 84); logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(logo)
+	title_box = VBoxContainer.new(); title_box.add_theme_constant_override("separation", -4); title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; head.add_child(title_box)
+	var t1 := UI.label("Körfez", "", 54); t1.add_theme_font_override("font", UI.sans_black); t1.add_theme_color_override("font_color", Color("#f1f1ee"))
+	var t2 := UI.label("Tycoon", "", 34); t2.add_theme_font_override("font", UI.sans_light); t2.add_theme_color_override("font_color", UI.AMBER)
 	title_box.add_child(t1); title_box.add_child(t2)
 	var tag := UI.label(T.t("tagline"), "Quiet", 14); tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; tag.custom_minimum_size.x = 200; title_box.add_child(tag)
 	tag.name = "Tag"
@@ -77,8 +84,9 @@ func _layout() -> void:
 		var rgt := maxf(12, vs.x - (sa.position.x + sa.size.x) * k + 12) if OS.has_feature("mobile") and sa.size.x > 0 else 12.0
 		board.position = Vector2(lft, maxf(top, vs.y * 0.3)); board.size = Vector2(vs.x - lft - rgt, vs.y - board.position.y - 16)
 	var small := vs.y < 520
-	title_box.get_child(0).add_theme_font_size_override("font_size", 44 if small else 62)
-	title_box.get_child(1).add_theme_font_size_override("font_size", 22 if small else 30)
+	title_box.get_child(0).add_theme_font_size_override("font_size", 40 if small else 54)
+	title_box.get_child(1).add_theme_font_size_override("font_size", 26 if small else 34)
+	logo.custom_minimum_size = Vector2(60, 60) if small else Vector2(84, 84)
 	title_box.get_node("Tag").visible = not small
 	shade.queue_redraw()
 

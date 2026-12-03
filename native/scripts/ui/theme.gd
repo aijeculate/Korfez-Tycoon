@@ -17,6 +17,7 @@ const GOOD := Color("#7fd49b")
 static var sans: Font
 static var sans_bold: Font
 static var sans_black: Font
+static var sans_light: Font
 static var dots: Font
 static var theme: Theme
 
@@ -26,7 +27,7 @@ static func fonts() -> void:
 	var ov: FontFile = load("res://fonts/overpass.woff2")
 	var ox: FontFile = load("res://fonts/overpass-ext.woff2")
 	ov.fallbacks = [ox]
-	sans = _weight(ov, 400); sans_bold = _weight(ov, 700); sans_black = _weight(ov, 800)
+	sans = _weight(ov, 400); sans_bold = _weight(ov, 700); sans_black = _weight(ov, 800); sans_light = _weight(ov, 300)
 	var d: FontFile = load("res://fonts/doto.woff2")
 	var dx: FontFile = load("res://fonts/doto-ext.woff2")
 	d.fallbacks = [dx, ov]
