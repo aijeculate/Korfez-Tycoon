@@ -1027,7 +1027,7 @@ func _sheet_inds() -> void:
 	for k in Defs.INDUSTRY:
 		if Defs.INDUSTRY[k].get("in", []).is_empty(): continue
 		var n := w.industries.filter(func(i): return i.active and i.type == k).size()
-		var on := ind_focus == k
+		var on: bool = ind_focus == k
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UI.box(UI.PRESS if on else Color(0, 0, 0, 0), 8, UI.AMBER if on else UI.RULE, 2 if on else 1, 10))
 		var f := HFlowContainer.new(); f.add_theme_constant_override("h_separation", 5); f.add_theme_constant_override("v_separation", 5); f.mouse_filter = Control.MOUSE_FILTER_IGNORE
