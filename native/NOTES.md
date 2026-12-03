@@ -142,3 +142,14 @@ mesh; stops use use_colors (multiplied into COLOR).
 - Trams/metros/trains: 3D models at every zoom with the old scale max(1, 22*mpp/len); only buses/lorries/boats are dots.
 - Panels: drawn under the top bar and dock; fade only (no slide into the dock); fold button in every title (_collapsed);
   UI.fit_width clips one-line text with an ellipsis so nothing widens a panel past its column; settings rows wrap.
+
+## Round 10 (events like the web game, transfers, people map, animation)
+- Events: web EV_COL purple tiles (storm slate) with white signs + time/"now" plate; live ones pulse; badges pop
+  (overlay.pop_event) on announce/start with sound (Sfx event/crowd/storm) and a toast; evEnd says how many came.
+  Tap a badge (overlay.ev_at) -> event panel (sel t "ev"): expected/came, the stop it can use or "build a stop nearby".
+- Transfers: dotted links between walkable stops of different kinds, white ring on both, ⇄ tag up close; building one
+  toasts tXfer.
+- People map (net.density) while the stop tool is on: per-block radial discs, blue->amber->red by homes+jobs, toggle in
+  the stop panel (setting "density").
+- Animation: panel height eases (_sheet_h), new panels' rows fade in staggered, toasts pop, tool bar grows, chips and
+  dock mode fade, compass fades, a ring on selection.

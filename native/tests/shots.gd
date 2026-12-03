@@ -115,6 +115,10 @@ func run() -> void:
 	w.ev_next = 0.0; w._event_plan()
 	main.hud.set_tool("events"); await settle(map); await shot("06e-events")
 	main.hud.set_tool("")
+	var evs: Array = w.city_ev.filter(func(e): return e["kind"] != "storm")
+	if evs.size():
+		main.hud.open_event(evs[0]); await settle(map); await frames(20); await shot("06i-event")
+	main.hud.sel = {}
 	var ind: World.Industry = null
 	for i2: World.Industry in w.industries:
 		if i2.active and not Defs.INDUSTRY[i2.type].get("in", []).is_empty(): ind = i2; break

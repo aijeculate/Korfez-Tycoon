@@ -2,6 +2,12 @@ class_name T
 ## Words in Turkish first, English second. T.t("key", {"name": ...}) fills {name}.
 
 const TR := {
+	"densOn": "Nüfus haritası: açık", "densOff": "Nüfus haritası: kapalı", "densHelp": "Sıcak renkler: çok kişinin yaşadığı ya da çalıştığı yerler. Durağı oralara kur.",
+	"tXfer": "{name} kuruldu, {other} ({kind}) ile aktarmalı.",
+	"evCrowdCap": "Beklenen", "evCameCap": "Hatlarınla gelen",
+	"tEvStart_match": "Seyirci {name} yolunda!", "tEvStart_fair": "Fuar kalabalığı {name} yolunda.", "tEvStart_concert": "Konser kalabalığı {name} yolunda.",
+	"tEvDone": "{where}: hatlarınla {n} kişi geldi.", "tEvMissed": "{where} bitti; hatlarınla kimse gelemedi.", "tStormOff": "Fırtına geçti, vapurlar yeniden çalışıyor.",
+	"evBuildHere": "Yakına durak kur", "evSoonTag": "{h}",
 	"chainsHelp": "Hangi sanayi hangisini besler. Bir satıra dokun, o zincir haritada öne çıksın; bir sanayiye dokun, en yakın ortaklarını gör.",
 	"markets": "pazarlar", "cat_agri": "Tarım ve balıkçılık", "cat_mine": "Maden ve hurda", "cat_make": "Sanayi", "cat_trade": "Ticaret ve hizmet",
 	"indKm": "{t}, {km} km",
@@ -95,6 +101,12 @@ const TR := {
 }
 
 const EN := {
+	"densOn": "People map: on", "densOff": "People map: off", "densHelp": "Warm colours: where many people live or work. Put your stops there.",
+	"tXfer": "{name} built, with a transfer to {other} ({kind}).",
+	"evCrowdCap": "Expected", "evCameCap": "Came on your lines",
+	"tEvStart_match": "The crowd is heading to {name}!", "tEvStart_fair": "Fairgoers are heading to {name}.", "tEvStart_concert": "Concertgoers are heading to {name}.",
+	"tEvDone": "{where}: {n} people came on your lines.", "tEvMissed": "{where} is over; nobody could come on your lines.", "tStormOff": "The storm has passed; ferries are running again.",
+	"evBuildHere": "Build a stop nearby", "evSoonTag": "{h}",
 	"chainsHelp": "Which industry feeds which. Tap a row to pick that chain out on the map; tap an industry to see its nearest partners.",
 	"markets": "markets", "cat_agri": "Farming and fishing", "cat_mine": "Mining and scrap", "cat_make": "Industry", "cat_trade": "Trade and services",
 	"indKm": "{t}, {km} km",

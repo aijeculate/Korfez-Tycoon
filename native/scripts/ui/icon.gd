@@ -47,6 +47,7 @@ const SVG := {
 	"truck": '<path d="M2.5 21V9.5l9.5-6 9.5 6V21" S/><rect x="7" y="13" width="10" height="8" S/><path d="M7 16.5h10" S/>',
 	"airport": '<path d="M11 2.5h2l.5 7.2 7.5 4.2v2.1l-7.6-2.1-.4 5 2.4 1.8v1.6L12 21.4l-3.4.9v-1.6l2.4-1.8-.4-5-7.6 2.1v-2.1l7.5-4.2z" F/>',
 	"road_tool": '<path d="M8 21 11 3M16 21 13 3M12 7v2M12 13v2M12 18v2" S/>',
+	"xfer": '<path d="M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4" S/>',
 	"chev_down": '<path d="M6 9l6 6 6-6" S/>',
 	"chev_up": '<path d="M6 15l6-6 6 6" S/>',
 	"back": '<path d="M15 5l-7 7 7 7" S/>',

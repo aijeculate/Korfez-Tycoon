@@ -17,6 +17,32 @@ var _bold: Font
 var _plate := StyleBoxFlat.new()
 
 
+const EV_COL := {"match": Color("#6d3a99"), "fair": Color("#6d3a99"), "concert": Color("#6d3a99"), "storm": Color("#3f5468")}
+var _pops := {}   # event id -> when its badge popped up (ms)
+var _ev_box := StyleBoxFlat.new()
+
+
+func pop_event(id: int) -> void:
+	_pops[id] = Time.get_ticks_msec()
+
+
+func _ev_badge(sp: Vector2, s: float, kind: String) -> void:
+	var h := 13.0 * s
+	_ev_box.bg_color = EV_COL[kind]
+	draw_style_box(_ev_box, Rect2(sp - Vector2(h, h), Vector2(h, h) * 2))
+	var ic := Icon.tex("ev_" + kind, 18, Color.WHITE)
+	draw_texture_rect(ic, Rect2(sp - Vector2(9, 9) * s, Vector2(18, 18) * s), false)
+
+
+## The event whose badge is under a point on screen, or {}.
+func ev_at(sp: Vector2) -> Dictionary:
+	if w == null: return {}
+	for ev in w.city_ev:
+		if ev["end"] + 90 <= w.t: continue
+		if map.ground_to_screen(ev["p"]).distance_to(sp) < 22: return ev
+	return {}
+
+
 ## The industry whose picture is under a point on screen, or null.
 func ind_at(sp: Vector2) -> World.Industry:
 	if w == null or map.size >= 30000: return null
@@ -34,6 +60,7 @@ func ind_at(sp: Vector2) -> World.Industry:
 
 func _ready() -> void:
 	_plate.bg_color = Color(UI.BOARD, 0.86); _plate.set_corner_radius_all(5); _plate.anti_aliasing = true
+	_ev_box.set_corner_radius_all(7); _ev_box.border_color = UI.PAPER; _ev_box.set_border_width_all(2); _ev_box.anti_aliasing = true
 	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.fonts(); _font = UI.sans_bold; _bold = UI.sans_black
 
@@ -79,7 +106,8 @@ func _process(_d: float) -> void:
 	var now := Time.get_ticks_msec()
 	var k := "%.1f|%.1f|%.1f|%.3f" % [map.target.x, map.target.y, map.size, map.yaw]
 	k += "|%.0f|%.0f" % [hover.x, hover.y] if hover != Vector2.INF else ""
-	if k != _key or _rings.size() or _grow.size() or _wish.size() or now - _at > 250:
+	var anim: bool = w != null and w.city_ev.any(func(e): return w.t >= e["start"] - 120 and w.t < e["end"] + 90 and e["kind"] != "storm")
+	if k != _key or _rings.size() or _grow.size() or _wish.size() or anim or now - _at > 250:
 		_key = k; _at = now; queue_redraw()
 
 
@@ -129,6 +157,26 @@ func _draw() -> void:
 				var wt := str(s.wait_n); var ww := UI.dots.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 				var c := UI.BAD if s.wait_n > 500 else UI.AMBER
 				draw_string(UI.dots, Vector2(r.end.x + 4, r.position.y + 14), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, c)
+	# transfers: stops of different kinds close enough to walk between, joined by dots, as in the web game
+	if w and map.size < 16000:
+		var ends := {}
+		for st: World.Stop in w.stops:
+			if st.dead: continue
+			for wk in st.walk:
+				var o: World.Stop = w.stops[wk[0]]
+				if o.dead or o.kind == st.kind or o.id < st.id: continue
+				var a := map.ground_to_screen(st.pos); var b := map.ground_to_screen(o.pos)
+				if not Rect2(Vector2.ZERO, vs).grow(60).intersects(Rect2(a, Vector2.ZERO).expand(b)): continue
+				var n := maxi(1, int(a.distance_to(b) / 7.0))
+				for q in range(1, n):
+					var c := a.lerp(b, float(q) / n)
+					draw_circle(c, 2.4, Color(0, 0, 0, 0.55)); draw_circle(c, 1.6, Color(1, 1, 1, 0.9))
+				ends[st.id] = a; ends[o.id] = b
+				if map.size < 7000 and a.distance_to(b) > 30:
+					var m := (a + b) / 2
+					draw_circle(m, 10, Color(UI.BOARD, 0.92)); draw_arc(m, 10, 0, TAU, 24, Color(1, 1, 1, 0.8), 1.5, true)
+					draw_texture_rect(Icon.tex("xfer", 14, Color.WHITE), Rect2(m - Vector2(7, 7), Vector2(14, 14)), false)
+		for id in ends: draw_arc(ends[id], 12, 0, TAU, 28, Color(1, 1, 1, 0.85), 2.0, true)   # a ring: this stop is a transfer
 	# coverage: who a stop serves. While placing stops, every stop of that kind and the spot under the cursor
 	if w and hud and hud.visible:
 		var kind := ""
@@ -188,19 +236,31 @@ func _draw() -> void:
 		var ap := map.ground_to_screen(w.airport_pos())
 		if Rect2(Vector2.ZERO, vs).grow(20).has_point(ap):
 			draw_circle(ap, 13, Color(UI.BOARD, 0.9)); draw_texture_rect(Icon.tex("AIR", 18, UI.AMBER), Rect2(ap - Vector2(9, 9), Vector2(18, 18)), false)
-	# city events: where the crowd will be, and the 900 m it walks
+	# city events, as in the web game: a purple tile (slate for a storm) with a white sign, its time or "now" under it;
+	# a live one sends out slow pulses, a new one pops up
 	if w and hud:
 		for ev in w.city_ev:
-			if ev["end"] <= w.t or ev["kind"] == "storm": continue
-			var live: bool = w.t >= ev["start"]
-			if live or hud.tool == "events": _zone(ev["p"], 900.0, UI.AMBER, 0.06 if live else 0.03, live)
+			if ev["end"] + 90 <= w.t: continue
+			var live: bool = w.t >= ev["start"] - 120
+			var chosen: bool = hud.sel.get("t") == "ev" and hud.sel.get("id") == ev["id"]
+			if ev["kind"] != "storm" and (live or chosen or hud.tool == "events"):
+				_zone(ev["p"], 900.0, EV_COL[ev["kind"]].lightened(0.35), 0.07 if live or chosen else 0.03, live or chosen)
 			var sp := map.ground_to_screen(ev["p"])
-			if not Rect2(Vector2.ZERO, vs).grow(30).has_point(sp): continue
-			_badge(sp, 14.0, UI.AMBER, Icon.tex("ev_" + ev["kind"], 18, UI.AMBER_INK))
-			if map.size < 30000:
-				var txt: String = ev["name"]
-				draw_string_outline(_bold, sp + Vector2(18, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.85))
-				draw_string(_bold, sp + Vector2(18, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.AMBER)
+			if not Rect2(Vector2.ZERO, vs).grow(40).has_point(sp): continue
+			if live:
+				for n in 2:
+					var u := fmod(now / 1600.0 + n * 0.5, 1.0)
+					draw_arc(sp, 16 + 34 * sqrt(u), 0, TAU, 40, Color(EV_COL[ev["kind"]].lightened(0.4), 0.7 * (1 - u)), 2.5, true)
+			var s := 1.0 + (0.25 if chosen else 0.0)
+			var t0: int = _pops.get(ev["id"], -100000)
+			var u2 := (now - t0) / 700.0
+			if u2 < 1: s *= 1.0 + 0.6 * exp(-5.0 * u2) * sin(u2 * 11.0)   # a springy pop
+			_ev_badge(sp, s, ev["kind"])
+			if chosen: draw_arc(sp, 22 * s, 0, TAU, 40, UI.AMBER, 2.5, true)
+			var tag: String = T.t("evNow") if live else hud._when(ev["start"]).get_slice(", ", 1)
+			var tw := _bold.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var r := Rect2(sp + Vector2(-tw / 2 - 6, 17 * s), Vector2(tw + 12, 17))
+			draw_style_box(_plate, r); draw_string(_bold, r.position + Vector2(6, 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE if live else UI.INK2)
 	# rings
 	var keep: Array = []
 	for g in _rings:

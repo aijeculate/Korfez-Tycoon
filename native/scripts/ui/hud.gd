@@ -65,7 +65,7 @@ func _ready() -> void:
 	toast_box.add_theme_constant_override("separation", 6); add_child(toast_box)
 	compass = UI.button(""); compass.custom_minimum_size = Vector2(46, 46); compass.size = Vector2(46, 46)
 	compass.add_theme_stylebox_override("normal", UI.box(UI.BOARD, 23, UI.RULE, 1)); compass.add_theme_stylebox_override("hover", UI.box(UI.PRESS, 23, UI.RULE, 1))
-	compass.pressed.connect(func(): map.north_up(); Sfx.play("tick")); add_child(compass); compass.visible = false
+	compass.pressed.connect(func(): map.north_up(); Sfx.play("tick")); add_child(compass); compass.visible = false; compass.modulate.a = 0.0
 	_needle = Control.new(); _needle.mouse_filter = Control.MOUSE_FILTER_IGNORE; _needle.size = Vector2(46, 46); _needle.pivot_offset = Vector2(23, 23)
 	_needle.draw.connect(func():
 		_needle.draw_colored_polygon(PackedVector2Array([Vector2(23, 8), Vector2(29, 23), Vector2(17, 23)]), UI.BAD)
@@ -157,7 +157,7 @@ func _stack(b: Button, icon: String, col: Color) -> void:
 	ic.custom_minimum_size = Vector2(0, 24); ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lb := UI.label("", "Bold", 11); lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lb.add_theme_color_override("font_color", col); lb.clip_text = true
-	var bar := Panel.new(); bar.custom_minimum_size = Vector2(18, 3); bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var bar := Panel.new(); bar.custom_minimum_size = Vector2(0, 3); bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	bar.add_theme_stylebox_override("panel", UI.box(UI.AMBER, 2, UI.AMBER, 0)); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.modulate.a = 0
 	v.add_child(ic); v.add_child(lb); v.add_child(bar); b.add_child(v)
 	b.set_meta("ic", ic); b.set_meta("lb", lb); b.set_meta("bar", bar); b.set_meta("icon", icon)
@@ -176,6 +176,7 @@ func _tool_button(icon: String, text: String) -> Button:
 func flip_mode() -> void:
 	mode = "people" if mode == "build" else "build"
 	print("[ui] mode ", mode)
+	tool_row.modulate.a = 0.35; tool_row.create_tween().tween_property(tool_row, "modulate:a", 1.0, 0.22)
 	set_tool(""); _fill_tools()
 
 
@@ -199,7 +200,11 @@ func _mark_tools() -> void:
 		var b: Button = tool_btns[k]; var col := UI.AMBER if on else UI.INK2
 		(b.get_meta("ic") as TextureRect).texture = Icon.tex(b.get_meta("icon"), 22, UI.AMBER if on else UI.INK)
 		(b.get_meta("lb") as Label).add_theme_color_override("font_color", col)
-		var bar: Panel = b.get_meta("bar"); bar.modulate.a = 1.0 if on else 0.0
+		var bar: Panel = b.get_meta("bar")
+		if b.get_meta("on", false) != on:
+			b.set_meta("on", on)
+			var tw := bar.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(bar, "custom_minimum_size:x", 18.0 if on else 0.0, 0.22); tw.tween_property(bar, "modulate:a", 1.0 if on else 0.0, 0.18)
 
 
 func _build_sheet() -> void:
@@ -261,13 +266,19 @@ var _sheet_max := 400.0
 
 
 var _collapsed := false    # the panel folded down to its title row
+var _sheet_h := 0.0        # the panel's height as shown, easing towards what its content needs
 
 
 func _fit_sheet() -> void:
 	if not sheet.visible: return
 	var full := sheet_box.get_combined_minimum_size().y + 26
 	if _collapsed and sheet_box.get_child_count() > 0: full = (sheet_box.get_child(0) as Control).get_combined_minimum_size().y + 26
-	var want := minf(full, _sheet_max)
+	var target := minf(full, _sheet_max)
+	# the height eases to where it should be: panels grow, fold and change size smoothly instead of jumping
+	var dt := get_process_delta_time()
+	_sheet_h = target if _sheet_h <= 0 else lerpf(_sheet_h, target, 1.0 - pow(0.00002, dt))
+	if absf(_sheet_h - target) < 0.5: _sheet_h = target
+	var want := _sheet_h
 	sheet_scroll.custom_minimum_size.y = want - 2
 	sheet.size.y = want
 	if _wide: sheet.position.y = top.position.y + 56 + 10
@@ -289,8 +300,11 @@ func _process(delta: float) -> void:
 	var m := Game.company.money
 	_cash_shown = lerpf(_cash_shown, m, 1 - pow(0.001, delta)) if absf(m - _cash_shown) > 2000 else m
 	cash.text = UI.money(_cash_shown); cash.add_theme_color_override("font_color", UI.BAD if m < 0 else UI.AMBER)
-	compass.visible = absf(map.yaw) > 0.03; _needle.rotation = map.yaw
+	var want_c := 1.0 if absf(map.yaw) > 0.03 else 0.0
+	compass.modulate.a = move_toward(compass.modulate.a, want_c, delta * 5.0); compass.visible = compass.modulate.a > 0.01
+	_needle.rotation = map.yaw
 	net.people = mode == "people"
+	net.density = tool == "stop" and Game.settings.get("density", true) and stop_kind != "truck"
 	_slow += delta
 	if _slow > 0.5:
 		_slow = 0; refresh_hud(); _events()
@@ -350,7 +364,11 @@ func _chip(kind: String, k: String) -> void:
 
 ## Shows the chips that belong to the current tool and marks the chosen one.
 func _fill_chips() -> void:
+	var was := chips.visible; var set_was: String = chips.get_meta("set", "")
 	chips.visible = tool in ["stop", "line"]
+	if chips.visible and (not was or set_was != tool):
+		chips.set_meta("set", tool); chips.modulate.a = 0.0
+		chips.create_tween().set_trans(Tween.TRANS_CUBIC).tween_property(chips, "modulate:a", 1.0, 0.2)
 	for key: String in _chip_btns:
 		var b: Button = _chip_btns[key]
 		var kind := key.get_slice(":", 0); var k := key.get_slice(":", 1)
@@ -375,18 +393,24 @@ func on_tap(p: Vector2, _sp: Vector2) -> void:
 			if r.has("err"): _err(r)
 			else:
 				Sfx.play("build"); haptic(12); main.ring(r["stop"].pos, NetLayer.STOP_COL.get(stop_kind, Color.WHITE))
-				toast(T.t("tBuilt", {"what": T.t("kind_" + stop_kind), "name": r["stop"].name, "c": UI.money(Defs.STOPS[stop_kind]["cost"])}))
+				var ns: World.Stop = r["stop"]; var other: World.Stop = null
+				for wk in ns.walk:
+					if w.stops[wk[0]].kind != ns.kind: other = w.stops[wk[0]]; break
+				if other: toast(T.t("tXfer", {"name": ns.name, "other": other.name, "kind": T.t("kind_" + other.kind)})); main.ring(other.pos, Color.WHITE)
+				else: toast(T.t("tBuilt", {"what": T.t("kind_" + stop_kind), "name": ns.name, "c": UI.money(Defs.STOPS[stop_kind]["cost"])}))
 			render_sheet(true)
 		"line": _line_tap(p)
 		"districts":
 			var d := w.district_at(p); sel = {"t": "district", "id": d.id}; render_sheet(true); Sfx.play("tick")
 		_:
+			var ev: Dictionary = main.overlay.ev_at(_sp)
+			if not ev.is_empty(): open_event(ev); return
 			var s := net.stop_at(p)
 			if s >= 0: select_stop(s); return
 			var r := net.route_at(p)
 			if r >= 0: show_route(r); return
 			var ind: World.Industry = main.overlay.ind_at(_sp)
-			if ind: sel = {"t": "ind", "id": ind.id}; render_sheet(true); Sfx.play("tick"); return
+			if ind: sel = {"t": "ind", "id": ind.id}; main.ring(ind.pos, UI.AMBER); render_sheet(true); Sfx.play("tick"); return
 			if not sel.is_empty() or tool == "": sel = {}; net.highlight_stop = -1; render_sheet(true)
 
 
@@ -397,6 +421,7 @@ func on_long_press(p: Vector2, _sp: Vector2) -> void:
 
 func select_stop(id: int) -> void:
 	sel = {"t": "stop", "id": id}; net.highlight_stop = id
+	if main: main.ring(w.stops[id].pos, UI.AMBER)
 	if tool in ["stop", "line"]: pass
 	else: tool = ""; _mark_tools(); chips.visible = false
 	render_sheet(true); Sfx.play("tick")
@@ -497,6 +522,7 @@ func start_edit(r: World.Route) -> void:
 # ---------------------------------------------------------------- the panel
 var _render_queued := false
 var _render_fresh := false
+var _new_panel := false
 
 
 ## The panel is rebuilt after the current input event has been handled, never during it: rebuilding removes the
@@ -513,7 +539,8 @@ func _render_now() -> void:
 	_render_queued = false; var fresh := _render_fresh; _render_fresh = false
 	if w == null: return
 	var key := "%s|%s|%s|%d|%d|%d" % [tool, mode, str(sel), open_route, draft.size(), editing]
-	if key != _sheet_key: print("[ui] panel ", key); _collapsed = false   # a different panel opens unfolded
+	_new_panel = key != _sheet_key
+	if _new_panel: print("[ui] panel ", key); _collapsed = false   # a different panel opens unfolded
 	if fresh or key != _sheet_key: _sheet_key = key
 	var keep := sheet_scroll.scroll_vertical
 	_live = []
@@ -521,6 +548,7 @@ func _render_now() -> void:
 	var has := true
 	if sel.get("t") == "stop": _sheet_stop(w.stops[sel["id"]])
 	elif sel.get("t") == "ind": _sheet_ind(w.industries[sel["id"]])
+	elif sel.get("t") == "ev": _sheet_event()
 	elif tool == "stop": _sheet_build_stop()
 	elif tool == "line": _sheet_line()
 	elif tool == "list": _sheet_list()
@@ -535,6 +563,13 @@ func _render_now() -> void:
 	elif tool == "subs": _sheet_subs()
 	else: has = false
 	UI.let_scroll(sheet_box); UI.fit_width(sheet_box)
+	if _new_panel:   # a different panel: its rows come in one after another
+		var n := 0
+		for c in sheet_box.get_children():
+			if n > 10: break
+			c.modulate.a = 0.0
+			var tw := c.create_tween(); tw.tween_interval(0.03 * n); tw.tween_property(c, "modulate:a", 1.0, 0.18)
+			n += 1
 	_show_sheet(has, fresh)
 	_restore_scroll.call_deferred(keep)
 
@@ -547,7 +582,7 @@ func _restore_scroll(v: int) -> void:
 func _show_sheet(on: bool, fresh: bool) -> void:
 	if on == _sheet_open and not fresh: return
 	if on and not sheet.visible:
-		sheet.visible = true; sheet.modulate.a = 0.0; _sheet_open = true; _fit_sheet()
+		sheet.visible = true; sheet.modulate.a = 0.0; _sheet_open = true; _sheet_h = 56.0; _fit_sheet()
 		if _sheet_tw: _sheet_tw.kill()
 		_sheet_tw = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_sheet_tw.tween_property(sheet, "modulate:a", 1.0, 0.2)
@@ -591,6 +626,11 @@ func _acts(buttons: Array) -> void:
 
 func _sheet_build_stop() -> void:
 	_title(T.t("kind_" + stop_kind), T.t("hint_stop_" + stop_kind, {"c": UI.money(Defs.STOPS[stop_kind]["cost"])}))
+	if stop_kind == "truck": return
+	var on: bool = Game.settings.get("density", true)
+	if on: _text(T.t("densHelp"))
+	var b := UI.button(T.t("densOn") if on else T.t("densOff"), "Plain", "people")
+	b.pressed.connect(func(): Game.set_setting("density", not on); render_sheet(true); Sfx.play("tick")); _acts([b])
 
 
 func _sheet_line() -> void:
@@ -1058,6 +1098,38 @@ func _when(tt: float) -> String:
 	return T.t("evAt", {"d": int(tt / 1440) + 1, "h": "%02d:%02d" % [m / 60, m % 60]})
 
 
+func open_event(ev: Dictionary) -> void:
+	sel = {"t": "ev", "id": ev["id"]}; main.overlay.pop_event(ev["id"]); Sfx.play("tick")
+	main.fly(ev["p"], 5000 if ev["kind"] != "storm" else 30000); render_sheet(true)
+
+
+## One event: what, when, how many, and whether your network reaches it.
+func _sheet_event() -> void:
+	var evs: Array = w.city_ev.filter(func(e): return e["id"] == sel["id"])
+	if evs.is_empty(): sel = {}; return
+	var ev: Dictionary = evs[0]
+	var live: bool = w.t >= ev["start"] - 120 and w.t < ev["end"] + 90
+	_title(T.t("evk_" + ev["kind"]) + ": " + ev["name"], T.t("evNow") if live else _when(ev["start"]))
+	if ev["kind"] == "storm":
+		_text(T.t("evStorm", {"h": "%02d:00" % (int(fmod(ev["start"], 1440)) / 60), "n": roundi((ev["end"] - ev["start"]) / 60)})); return
+	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 24)
+	var came := UI.label("", "Dots", 18)
+	for cell in [[T.t("evCrowdCap"), UI.label(UI.num(ev["crowd"]), "Dots", 18)], [T.t("evCameCap"), came]]:
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", -2)
+		v.add_child(UI.label(cell[0], "Quiet", 11)); v.add_child(cell[1]); g.add_child(v)
+	_add(g)
+	var upd := func(): came.text = UI.num(ev["came"])
+	upd.call(); _live.append(upd)
+	var st := w.ev_stop(ev)
+	_text(T.t("evStop", {"s": w.stops[st].name}) if st >= 0 else T.t("evNoStop"))
+	if st >= 0:
+		var b := UI.button(w.stops[st].name, "Plain", w.stops[st].kind); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func(): select_stop(st)); _add(b)
+	else:
+		var go := UI.button(T.t("evBuildHere"), "Primary", "stop")
+		go.pressed.connect(func(): sel = {}; stop_kind = "road"; set_tool("stop"); main.fly(ev["p"], 3000)); _acts([go])
+
+
 func _sheet_events() -> void:
 	_title(T.t("tool_events"), T.t("eventsSub"))
 	var evs: Array = w.city_ev.filter(func(e): return e["end"] > w.t)
@@ -1071,7 +1143,7 @@ func _sheet_events() -> void:
 		if ev["kind"] != "storm": b.text += "  ·  " + T.t("evCrowd", {"n": UI.num(ev["crowd"])})
 		b.add_theme_font_size_override("font_size", 13)
 		if now: b.add_theme_color_override("font_color", UI.AMBER)
-		b.pressed.connect(func(): main.fly(ev["p"], 5000 if ev["kind"] != "storm" else 30000))
+		b.pressed.connect(open_event.bind(ev))
 		box.add_child(b)
 		var note := ""
 		if ev["kind"] == "storm": note = T.t("evStorm", {"h": "%02d:00" % (int(fmod(ev["start"], 1440)) / 60), "n": roundi((ev["end"] - ev["start"]) / 60)})
@@ -1197,6 +1269,9 @@ func toast(text: String, bad := false) -> void:
 	p.add_child(l); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.add_child(p)
 	if toast_box.get_child_count() > 3: toast_box.get_child(0).queue_free()
 	p.modulate.a = 0; var tw := p.create_tween(); tw.tween_property(p, "modulate:a", 1.0, 0.18)   # the fade lives and dies with its message
+	p.resized.connect(func(): p.pivot_offset = Vector2(0, p.size.y / 2))
+	p.scale = Vector2(0.94, 0.94)
+	p.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(p, "scale", Vector2.ONE, 0.32)
 	tw.tween_interval(3.2 if not bad else 4.2); tw.tween_property(p, "modulate:a", 0.0, 0.3); tw.tween_callback(p.queue_free)
 
 
@@ -1217,10 +1292,19 @@ func _events() -> void:
 			"shift":
 				if e["h"] == 1:
 					toast(T.t("tShift1"))
-			"evSoon": toast(T.t("tEvSoon_" + e["ev"]["kind"], {"name": e["ev"]["name"]})); Sfx.play("event")
+			"evSoon":
+				toast(T.t("tEvSoon_" + e["ev"]["kind"], {"name": e["ev"]["name"]}))
+				Sfx.play("storm" if e["ev"]["kind"] == "storm" else "event")
+				main.overlay.pop_event(e["ev"]["id"]); main.ring(e["ev"]["p"], UI.AMBER)
 			"evStart":
-				if e["ev"]["kind"] == "storm":
-					toast(T.t("tStormOn"), true)
+				main.overlay.pop_event(e["ev"]["id"]); main.ring(e["ev"]["p"], Color("#b48ee0"))
+				if e["ev"]["kind"] == "storm": toast(T.t("tStormOn"), true); Sfx.play("storm")
+				else: toast(T.t("tEvStart_" + e["ev"]["kind"], {"name": e["ev"]["name"]})); Sfx.play("crowd"); haptic(15)
+			"evEnd":
+				var v: Dictionary = e["ev"]
+				if v["kind"] == "storm": toast(T.t("tStormOff"))
+				elif v["came"] > 0: toast(T.t("tEvDone", {"where": v["name"], "n": UI.num(v["came"])})); Sfx.play("money")
+				else: toast(T.t("tEvMissed", {"where": v["name"]}), true)
 			"indOpen": toast(T.t("tIndOpen", {"x": T.t("ind_" + e["i"].type), "t": e["i"].town}))
 			"indClose": toast(T.t("tIndClose", {"x": T.t("ind_" + e["i"].type), "t": e["i"].town}), true)
 	w.events.clear()

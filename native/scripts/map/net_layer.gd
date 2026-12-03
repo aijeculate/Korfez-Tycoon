@@ -23,6 +23,9 @@ var people := false            # show the people map (who lives where, served or
 var _heat: MeshInstance3D
 var _heat_key := ""
 var highlight_stop := -1
+var density := false            # while placing stops: where people live and work, as a heat map
+var _dens: MeshInstance3D
+var _dens_key := ""
 
 
 func _ready() -> void:
@@ -39,6 +42,7 @@ func _ready() -> void:
 	var hm := StandardMaterial3D.new(); hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; hm.vertex_color_use_as_albedo = true; hm.vertex_color_is_srgb = true
 	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; hm.no_depth_test = false; hm.cull_mode = BaseMaterial3D.CULL_DISABLED; hm.render_priority = -1
 	_heat.material_override = hm; _heat.position.y = 0.55
+	_dens = MeshInstance3D.new(); _dens.material_override = hm; _dens.position.y = 0.5; _dens.visible = false; add_child(_dens)
 
 
 func bind(m: MapView, world: World) -> void:
@@ -54,6 +58,10 @@ func _process(_d: float) -> void:
 	var sk := "%s|%d" % [k, highlight_stop]
 	if sk != _stops_key: _stops_key = sk; _build_stops()
 	_heat.visible = people
+	_dens.visible = density
+	if density:
+		var dk := "%d|%d" % [w.day(), w.blocks.size()]
+		if dk != _dens_key: _dens_key = dk; _build_density()
 	if people:
 		var hk := "%d|%d" % [w.version, roundi(w.covered * 10000)]
 		if hk != _heat_key: _heat_key = hk; _build_heat()
@@ -99,6 +107,30 @@ func _build_heat() -> void:
 		var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = vs; arr[Mesh.ARRAY_COLOR] = cs; arr[Mesh.ARRAY_INDEX] = ix
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	_heat.mesh = m
+
+
+## Where people live and work, as soft glowing spots: each 500 m block a disc that fades out at its edge, so
+## neighbouring blocks blend into hot areas. Cool blue where few are, amber, then red where most are.
+func _build_density() -> void:
+	var vs := PackedVector3Array(); var cs := PackedColorArray(); var ix := PackedInt32Array()
+	var lo := Color("#3b6fd1"); var mid := Color("#ffb020"); var hi := Color("#ff4d3d")
+	for b: World.Block in w.blocks:
+		var n := b.pop + b.jobs
+		if n < 60: continue
+		var v := clampf(sqrt(n / 9000.0), 0.0, 1.0)
+		var c := lo.lerp(mid, v * 2) if v < 0.5 else mid.lerp(hi, v * 2 - 1)
+		c.a = 0.16 + 0.42 * v
+		var k := vs.size(); var r := 420.0
+		vs.append(Vector3(b.pos.x, 0, -b.pos.y)); cs.append(c)
+		for i in 12:
+			var a := TAU * i / 12.0
+			vs.append(Vector3(b.pos.x + cos(a) * r, 0, -(b.pos.y + sin(a) * r))); cs.append(Color(c, 0.0))
+		for i in 12: ix.append_array(PackedInt32Array([k, k + 1 + i, k + 1 + (i + 1) % 12]))
+	var m := ArrayMesh.new()
+	if vs.size():
+		var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = vs; arr[Mesh.ARRAY_COLOR] = cs; arr[Mesh.ARRAY_INDEX] = ix
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_dens.mesh = m
 
 
 func _offset(pts: PackedVector2Array, _d: float) -> PackedVector2Array:
