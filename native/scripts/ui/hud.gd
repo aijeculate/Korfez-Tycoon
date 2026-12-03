@@ -27,6 +27,7 @@ var top: PanelContainer
 var cash: Label
 var when: Label
 var city_btn: Button
+var readout: Button
 var pause_btn: Button
 var speed_btn: Button
 var tools_bar: PanelContainer
@@ -85,15 +86,20 @@ func bind(world: World) -> void:
 func _build_top() -> void:
 	top = PanelContainer.new(); add_child(top)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 0); top.add_child(row)
-	var readout := Button.new(); readout.flat = true; readout.focus_mode = Control.FOCUS_NONE; readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL; readout.custom_minimum_size.y = 56
+	# the money keeps the room it needs; the city name takes what is left and shortens itself, so the two never overlap
+	readout = Button.new(); readout.flat = true; readout.focus_mode = Control.FOCUS_NONE; readout.custom_minimum_size.y = 56
 	readout.pressed.connect(func(): set_tool("money"))
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 0); rv.alignment = BoxContainer.ALIGNMENT_CENTER
 	rv.set_anchors_preset(Control.PRESET_FULL_RECT); rv.offset_left = 14; rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cash = UI.label("₺0", "Dots", 25); cash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	when = UI.label("", "Quiet", 12); when.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rv.add_child(cash); rv.add_child(when); readout.add_child(rv); row.add_child(readout)
-	city_btn = _top_btn("", ""); city_btn.add_theme_font_override("font", UI.sans_bold); city_btn.add_theme_font_size_override("font_size", 14)
-	city_btn.custom_minimum_size.x = 0; city_btn.pressed.connect(func(): open_menu.emit())
+	# the city: tapping it lists the cities to switch between
+	city_btn = _top_btn("", "city"); city_btn.add_theme_font_override("font", UI.sans_bold); city_btn.add_theme_font_size_override("font_size", 14)
+	city_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT; city_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	city_btn.clip_text = true; city_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	city_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; city_btn.custom_minimum_size.x = 52
+	city_btn.pressed.connect(set_tool.bind("cities"))
 	row.add_child(city_btn)
 	pause_btn = _top_btn("", "pause"); pause_btn.pressed.connect(_toggle_pause); row.add_child(pause_btn)
 	speed_btn = _top_btn("1×", ""); speed_btn.add_theme_font_override("font", UI.dots); speed_btn.add_theme_font_size_override("font_size", 19)
@@ -140,7 +146,7 @@ func _make_tools() -> void:
 	_stack(mode_btn, "build", UI.AMBER)
 	mode_btn.pressed.connect(flip_mode)
 	tool_row.add_child(mode_btn)
-	var gap := Control.new(); gap.custom_minimum_size.x = 4; tool_row.add_child(gap)
+	var gap := Control.new(); gap.custom_minimum_size = Vector2(4, 4); tool_row.add_child(gap)
 	for m in TOOLS:
 		for k in TOOLS[m]:
 			var b := _tool_button(_ticon(k), ""); b.pressed.connect(set_tool.bind(k)); tool_row.add_child(b); tool_btns[k] = b
@@ -237,19 +243,23 @@ func layout() -> void:
 	var L := maxf(10, _safe.position.x + 10); var R := maxf(10, vs.x - _safe.end.x + 10); var Tm := maxf(10, _safe.position.y + 8)
 	var B := maxf(10, vs.y - _safe.end.y + 8)
 	_wide = vs.x > vs.y * 1.15 and vs.x >= 640
-	var dock_w: float = tool_row.get_combined_minimum_size().x + 14
+	tool_row.vertical = _wide
 	if _wide:
-		_side_w = clampf(vs.x * 0.36, 300, 420)
-		top.position = Vector2(L, Tm); top.size = Vector2(minf(vs.x - L - R - 56, 720), 56)
-		var x0 := L + _side_w + 10; var x1 := vs.x - R
-		dock_w = minf(maxf(dock_w, 420), x1 - x0)
-		_dock_x = Vector2(x0, x1)
-		tools_bar.position = Vector2((x0 + x1 - dock_w) / 2, vs.y - B - DOCK_H); tools_bar.size = Vector2(dock_w, DOCK_H)
+		# wide screens (a PC, a tablet or phone on its side): panels down the left, the dock as a column down the right,
+		# from under the top bar to the bottom, the way strategy games on a monitor lay it out
+		_side_w = clampf(vs.x * 0.34, 320, 460)
 		var top_end := Tm + 56 + 10
+		var col_w: float = tool_row.get_combined_minimum_size().x + 14
+		col_w = maxf(col_w, 86)
+		tools_bar.position = Vector2(vs.x - R - col_w, top_end); tools_bar.size = Vector2(col_w, vs.y - top_end - B)
+		top.position = Vector2(L, Tm); top.size = Vector2(minf(vs.x - L - R, 760), 56)
+		var x0 := L + _side_w + 10; var x1 := tools_bar.position.x - 10
+		_dock_x = Vector2(x0, x1)
 		sheet.position = Vector2(L, top_end); sheet.custom_minimum_size = Vector2(_side_w, 0); sheet.size = Vector2(_side_w, 0)
 		_sheet_max = vs.y - top_end - B
-		chips.position = Vector2(x0, tools_bar.position.y - 60); chips.size = Vector2(x1 - x0, 52)
+		chips.position = Vector2(x0, vs.y - B - 52); chips.size = Vector2(x1 - x0, 52)
 		toast_box.position = Vector2(x0, top_end); toast_box.size = Vector2(minf(420, x1 - x0 - 56), 10)
+		compass.position = Vector2(x1 - 46, top_end)
 	else:
 		top.position = Vector2(L, Tm); top.size = Vector2(vs.x - L - R, 56)
 		tools_bar.position = Vector2(L, vs.y - B - DOCK_H); tools_bar.size = Vector2(vs.x - L - R, DOCK_H)
@@ -258,7 +268,7 @@ func layout() -> void:
 		_sheet_max = (vs.y - top_end - DOCK_H - B) * 0.55
 		chips.position = Vector2(L, tools_bar.position.y - 60); chips.size = Vector2(vs.x - L - R, 52)
 		toast_box.position = Vector2(L, top_end); toast_box.size = Vector2(vs.x - L - R - 56, 10)
-	compass.position = Vector2(vs.x - R - 46, Tm + 56 + 10)
+		compass.position = Vector2(vs.x - R - 46, Tm + 56 + 10)
 	_fit_sheet()
 
 
@@ -279,6 +289,10 @@ func _fit_sheet() -> void:
 	_sheet_h = target if _sheet_h <= 0 else lerpf(_sheet_h, target, 1.0 - pow(0.00002, dt))
 	if absf(_sheet_h - target) < 0.5: _sheet_h = target
 	var want := _sheet_h
+	# a folded panel shows its title only, so nothing underneath may scroll into view
+	var mode := ScrollContainer.SCROLL_MODE_DISABLED if _collapsed else ScrollContainer.SCROLL_MODE_AUTO
+	if sheet_scroll.vertical_scroll_mode != mode: sheet_scroll.vertical_scroll_mode = mode
+	if _collapsed and sheet_scroll.scroll_vertical != 0: sheet_scroll.scroll_vertical = 0
 	sheet_scroll.custom_minimum_size.y = want - 2
 	sheet.size.y = want
 	if _wide: sheet.position.y = top.position.y + 56 + 10
@@ -290,8 +304,61 @@ func _fit_sheet() -> void:
 
 ## How much of the bottom of the screen the interface covers, so the map can keep things in view.
 func map_bottom_inset() -> float:
-	if not sheet.visible or _wide: return get_viewport_rect().size.y - tools_bar.position.y
+	if _wide: return get_viewport_rect().size.y - (chips.position.y if chips.visible else _safe.end.y)
+	if not sheet.visible: return get_viewport_rect().size.y - tools_bar.position.y
 	return get_viewport_rect().size.y - sheet.position.y
+
+
+## The airport's routes: every city it can fly to, how many planes fly there, and who flew last time. A plane is bought
+## for one route and shuttles there and back; travellers reach the airport on your lines and pay a fare by distance.
+func _flights(ap: World.Stop) -> void:
+	_head(T.t("flights"))
+	var P: Dictionary = Defs.PLANE
+	var lounge := _text("")
+	var lu := func(): lounge.text = T.t("loungeN", {"n": roundi(w.lounge)}) + ("  " + T.t("noLineAirport") if ap.routes.is_empty() else "")
+	lu.call(); _live.append(lu)
+	for c: Dictionary in w.cc["flights"]:
+		var id: String = c["id"]
+		var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", UI.box(UI.PRESS, 12, UI.RULE, 1, 10))
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); card.add_child(v)
+		var top_row := HBoxContainer.new(); top_row.add_theme_constant_override("separation", 10); v.add_child(top_row)
+		var ic := TextureRect.new(); ic.texture = Icon.tex("airport", 22, Color("#C9A6EA")); ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED; top_row.add_child(ic)
+		var nv := VBoxContainer.new(); nv.add_theme_constant_override("separation", -2); nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nm := UI.label(T.t("fl_" + id), "Bold", 16); nm.clip_text = true; nv.add_child(nm)
+		var hrs: float = (P["slow"] * 2 * c["km"] / float(P["speed"]) * 60 + P["board"]) / 60.0
+		nv.add_child(UI.label(T.t("flMeta", {"km": UI.num(c["km"]), "h": "%.1f" % hrs, "f": UI.money(w._ticket(c))}), "Quiet", 12))
+		top_row.add_child(nv)
+		var n_lb := UI.label("", "Dots", 20); n_lb.add_theme_color_override("font_color", UI.AMBER); top_row.add_child(n_lb)
+		var st := UI.label("", "Quiet", 12); st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(st)
+		var btns := HBoxContainer.new(); btns.add_theme_constant_override("separation", 8); v.add_child(btns)
+		var buy := UI.button(T.t("buyPlane", {"c": UI.money(P["price"])}), "Plain", "plus"); buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buy.pressed.connect(func():
+			if w.add_plane(id): Sfx.play("build"); haptic(10); toast(T.t("tPlane", {"to": T.t("fl_" + id)}))
+			else: _err({"err": "money"})
+			render_sheet())
+		btns.add_child(buy)
+		var sell := UI.button(T.t("sellPlane"), "Plain", "minus")
+		sell.pressed.connect(func():
+			if w.remove_plane(id): Sfx.play("tick"); render_sheet()
+			else: toast(T.t("planeAway")))
+		btns.add_child(sell)
+		var upd := func():
+			var mine: Array = w.planes.filter(func(p): return p["city"] == id)
+			n_lb.text = "×%d" % mine.size() if mine.size() > 0 else ""
+			sell.disabled = mine.is_empty()
+			if mine.is_empty(): st.text = T.t("flNone"); return
+			var parts: Array = []
+			for p in mine:
+				var left := roundi(maxf(0, p["until"] - w.t))
+				match p["phase"]:
+					"board": parts.append(T.t("phBoard", {"m": left}))
+					"out": parts.append(T.t("phOut"))
+					"away": parts.append(T.t("phAway", {"m": left}))
+					_: parts.append(T.t("phIn"))
+			var last: Dictionary = w.air_last.get(id, {})
+			st.text = "  ·  ".join(parts) + ("\n" + T.t("flLast", {"o": roundi(last.get("out", 0)), "i": roundi(last.get("in", 0))}) if not last.is_empty() else "")
+		upd.call(); _live.append(upd)
+		_add(card)
 
 
 # ---------------------------------------------------------------- every frame
@@ -300,10 +367,13 @@ func _process(delta: float) -> void:
 	var m := Game.company.money
 	_cash_shown = lerpf(_cash_shown, m, 1 - pow(0.001, delta)) if absf(m - _cash_shown) > 2000 else m
 	cash.text = UI.money(_cash_shown); cash.add_theme_color_override("font_color", UI.BAD if m < 0 else UI.AMBER)
+	var rw := maxf(cash.get_minimum_size().x, when.get_minimum_size().x) + 26
+	if absf(readout.custom_minimum_size.x - rw) > 1: readout.custom_minimum_size.x = rw
 	var want_c := 1.0 if absf(map.yaw) > 0.03 else 0.0
 	compass.modulate.a = move_toward(compass.modulate.a, want_c, delta * 5.0); compass.visible = compass.modulate.a > 0.01
 	_needle.rotation = map.yaw
 	net.people = mode == "people"
+	net.opinion = mode == "people" and tool != "wants"   # coverage only in the wants view; everywhere else, what districts think
 	net.density = tool == "stop" and Game.settings.get("density", true) and stop_kind != "truck"
 	_slow += delta
 	if _slow > 0.5:
@@ -398,6 +468,7 @@ func on_tap(p: Vector2, _sp: Vector2) -> void:
 					if w.stops[wk[0]].kind != ns.kind: other = w.stops[wk[0]]; break
 				if other: toast(T.t("tXfer", {"name": ns.name, "other": other.name, "kind": T.t("kind_" + other.kind)})); main.ring(other.pos, Color.WHITE)
 				else: toast(T.t("tBuilt", {"what": T.t("kind_" + stop_kind), "name": ns.name, "c": UI.money(Defs.STOPS[stop_kind]["cost"])}))
+				if ns.kind == "airport": set_tool(""); select_stop(ns.id); return
 			render_sheet(true)
 		"line": _line_tap(p)
 		"districts":
@@ -561,6 +632,7 @@ func _render_now() -> void:
 	elif tool == "inds": _sheet_inds()
 	elif tool == "events": _sheet_events()
 	elif tool == "subs": _sheet_subs()
+	elif tool == "cities": _sheet_cities()
 	else: has = false
 	UI.let_scroll(sheet_box); UI.fit_width(sheet_box)
 	if _new_panel:   # a different panel: its rows come in one after another
@@ -786,6 +858,7 @@ func _sheet_stop(s: World.Stop) -> void:
 		vals[0].text = str(s.wait_n); vals[1].text = "%d%%" % roundi(s.rating * 100); vals[2].text = UI.num(s.pop)
 	upd.call(); _live.append(upd)
 	_add(g)
+	if s.kind == "airport": _flights(s)
 	if Defs.freight_stop(s.kind):
 		var acc: Array = s.accepts.keys().map(func(c): return T.t("cargo_" + c))
 		var have: Array = []
@@ -947,6 +1020,9 @@ func _sheet_wants() -> void:
 
 func _sheet_districts() -> void:
 	_title(T.t("tool_districts"), T.t("districtsSub"))
+	var key := HFlowContainer.new(); key.add_theme_constant_override("h_separation", 6)
+	for k in [["opHate", -500.0], ["opNeutral", 200.0], ["opLike", 700.0]]: key.add_child(_tag_chip(T.t(k[0]), NetLayer.opinion_col(k[1])))
+	_add(key)
 	var ds := w.districts.duplicate(); ds.sort_custom(func(a, b): return a.pop > b.pop)
 	for d in ds.slice(0, 40):
 		var row := Button.new(); row.custom_minimum_size.y = 40; row.flat = true
@@ -956,8 +1032,38 @@ func _sheet_districts() -> void:
 		var nm := UI.label(d.name, "Bold", 14); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.clip_text = true; h.add_child(nm)
 		h.add_child(UI.label(UI.num(d.pop), "Quiet", 12))
 		var rp := UI.label(T.t("rep_" + Defs.rep_band(d.rep)), "Quiet", 12); rp.custom_minimum_size.x = 110; rp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		rp.add_theme_color_override("font_color", UI.GOOD if d.rep >= 400 else (UI.BAD if d.rep < 0 else UI.INK2)); h.add_child(rp)
+		rp.add_theme_color_override("font_color", NetLayer.opinion_col(d.rep).lightened(0.15)); h.add_child(rp)
 		for c in h.get_children(): c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_add(row)
+
+
+## The cities: the one you're in, the others the company already runs, and the ones it could start in. One bank
+## account and one clock across all of them. Built from Defs.CITY_ORDER, so a new city shows up here by itself.
+func _sheet_cities() -> void:
+	_title(T.t("cities"), T.t("citiesSub"))
+	for id in Defs.CITY_ORDER:
+		var c: Dictionary = Defs.CITIES[id]
+		var here: bool = id == Game.current; var ok := Game.city_available(id)
+		var sub := ""
+		if here: sub = T.t("here") + "  ·  " + T.t("running", {"n": w.routes.size()})
+		elif Game.cities.has(id): sub = T.t("running", {"n": Game.cities[id].routes.size()})
+		elif ok: sub = T.t("cityPeople", {"n": c["people"]})
+		else: sub = T.t("notReady")
+		var row := Button.new(); row.custom_minimum_size.y = 64; row.focus_mode = Control.FOCUS_NONE; row.disabled = not ok or here
+		var st := UI.box(Color(UI.AMBER, 0.08) if here else UI.PRESS, 12, Color(UI.AMBER, 0.6) if here else UI.RULE, 1)
+		for k in ["normal", "hover", "pressed", "disabled"]: row.add_theme_stylebox_override(k, st if k != "pressed" else UI.box(Color(UI.AMBER, 0.18), 12, UI.AMBER, 1))
+		var h := HBoxContainer.new(); h.set_anchors_preset(Control.PRESET_FULL_RECT); h.offset_left = 14; h.offset_right = -14
+		h.add_theme_constant_override("separation", 12); row.add_child(h)
+		var ic := TextureRect.new(); ic.texture = Icon.tex("city", 26, UI.AMBER if here or ok else UI.INK2); ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED; h.add_child(ic)
+		var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 0)
+		var nm := UI.label(c["name"], "Bold", 17); nm.clip_text = true; v.add_child(nm)
+		var sb := UI.label(sub, "Quiet", 12); sb.clip_text = true; v.add_child(sb); h.add_child(v)
+		if ok and not here:
+			var go := UI.label(T.t("cityGo") if Game.cities.has(id) else T.t("cityStart"), "Bold", 13); go.add_theme_color_override("font_color", UI.AMBER); h.add_child(go)
+		for cc in h.find_children("*", "Control", true, false): (cc as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var cid: String = id
+		row.pressed.connect(func(): set_tool(""); Game.open_city(cid))
 		_add(row)
 
 
@@ -967,7 +1073,7 @@ func _sheet_district(d: World.District) -> void:
 	var bar := Control.new(); bar.custom_minimum_size = Vector2(200, 22)
 	bar.draw.connect(func():
 		var f: float = (d.rep + 1000) / 2000.0; var wv := bar.size.x
-		bar.draw_rect(Rect2(0, 6, wv, 10), UI.PRESS); bar.draw_rect(Rect2(0, 6, wv * f, 10), UI.GOOD if d.rep >= 400 else (UI.BAD if d.rep < 0 else UI.AMBER))
+		bar.draw_rect(Rect2(0, 6, wv, 10), UI.PRESS); bar.draw_rect(Rect2(0, 6, wv * f, 10), NetLayer.opinion_col(d.rep))
 		bar.draw_line(Vector2(wv / 2, 2), Vector2(wv / 2, 20), UI.RULE, 1))
 	_add(UI.label(T.t("repIs", {"x": T.t("rep_" + Defs.rep_band(d.rep)), "n": roundi(d.rep)}), "Bold", 14)); _add(bar)
 	var why: Array = d.why.keys(); why.sort_custom(func(a, b): return absf(d.why[a]) > absf(d.why[b]))

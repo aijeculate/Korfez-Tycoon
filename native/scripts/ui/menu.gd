@@ -324,7 +324,7 @@ func _settings() -> void:
 	_choice("set_sound", "sound", onoff)
 	_choice("set_haptics", "haptics", onoff)
 	_choice("set_quality", "quality", [["high", T.t("q_high")], ["low", T.t("q_low")]])
-	_choice("set_ui_scale", "ui_scale", [[0.9, "90%"], [1.0, "100%"], [1.15, "115%"], [1.3, "130%"]])
+	_choice("set_ui_scale", "ui_scale", [[0.85, "85%"], [1.0, "100%"], [1.15, "115%"], [1.3, "130%"], [1.5, "150%"]])
 	_choice("set_labels", "labels", onoff)
 	_choice("set_pad_speed", "pad_speed", [[0.6, "−"], [1.0, "="], [1.5, "+"]])
 	_choice("set_autosave_min", "autosave_min", [[1, "1"], [2, "2"], [5, "5"]])

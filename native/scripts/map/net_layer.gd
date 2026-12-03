@@ -20,6 +20,7 @@ var _sel_mat: ShaderMaterial
 var _key := ""
 var selected_route := -1
 var people := false            # show the people map (who lives where, served or not)
+var opinion := false           # ...coloured instead by what each district thinks of you
 var _heat: MeshInstance3D
 var _heat_key := ""
 var highlight_stop := -1
@@ -63,7 +64,11 @@ func _process(_d: float) -> void:
 		var dk := "%d|%d" % [w.day(), w.blocks.size()]
 		if dk != _dens_key: _dens_key = dk; _build_density()
 	if people:
-		var hk := "%d|%d" % [w.version, roundi(w.covered * 10000)]
+		var hk := "%d|%d|%s" % [w.version, roundi(w.covered * 10000), str(opinion)]
+		if opinion:   # rebuild as opinions move, in steps of 25
+			var q := 0
+			for d: World.District in w.districts: q = q * 31 + roundi(d.rep / 25.0)
+			hk += "|%d" % q
 		if hk != _heat_key: _heat_key = hk; _build_heat()
 	if selected_route >= 0:
 		var g := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 260.0)
@@ -92,13 +97,24 @@ func rebuild() -> void:
 	_sel.mesh = MapChunk.mesh_from([svs, scs, scu, six], "line")
 
 
-## The people map: one tinted square per 500 m block, orange where no stop reaches, green where one does.
+## The people map: one tinted square per 500 m block. For "wants": orange where no stop reaches, green where one does.
+## For districts (opinion): each block in its district's colour, red where they dislike you, grey where they don't
+## mind, green where they like you, stronger the further from neutral.
+static func opinion_col(rep: float) -> Color:
+	if rep < 0: return Color("#9aa2ab").lerp(Color("#ff4d3d"), clampf(0.35 + -rep / 700.0, 0, 1))
+	if rep < 400: return Color("#9aa2ab")
+	return Color("#9aa2ab").lerp(Color("#3ecf6a"), clampf(0.45 + (rep - 400) / 600.0, 0, 1))
+
+
 func _build_heat() -> void:
 	var vs := PackedVector3Array(); var cs := PackedColorArray(); var ix := PackedInt32Array()
 	for b: World.Block in w.blocks:
 		if b.pop < 40: continue
 		var a := clampf(sqrt(b.pop / 4000.0), 0.1, 0.55)
 		var c := Color(UI.GOOD, a) if b.stop >= 0 else Color(UI.WARN, a)
+		if opinion:
+			var rep: float = w.districts[b.d].rep
+			c = Color(opinion_col(rep), clampf(a + (0.12 if absf(rep - 200) > 200 else 0.0), 0.15, 0.6))
 		var k := vs.size(); var h := 235.0
 		for o in [Vector2(-h, -h), Vector2(h, -h), Vector2(h, h), Vector2(-h, h)]: vs.append(Vector3(b.pos.x + o.x, 0, -(b.pos.y + o.y))); cs.append(c)
 		ix.append_array(PackedInt32Array([k, k + 1, k + 2, k, k + 2, k + 3]))

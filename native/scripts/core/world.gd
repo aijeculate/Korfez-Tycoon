@@ -11,7 +11,7 @@ class Edge:
 class District:
 	var id: int; var name: String; var pos: Vector2; var pop := 0.0; var jobs := 0.0; var blocks: Array = []
 	var cum_pop := PackedFloat64Array(); var cum_jobs := PackedFloat64Array(); var to_jobs := PackedFloat64Array(); var to_homes := PackedFloat64Array()
-	var rep := 500.0; var ad_until := -1.0; var grew := 0.0; var why := {}; var wants := false
+	var rep := 300.0; var ad_until := -1.0; var grew := 0.0; var why := {}; var wants := false
 
 class Block:
 	var id: int; var pos: Vector2; var pop: float; var jobs: float; var d: int; var name: String; var stop := -1

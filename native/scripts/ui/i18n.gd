@@ -2,6 +2,13 @@ class_name T
 ## Words in Turkish first, English second. T.t("key", {"name": ...}) fills {name}.
 
 const TR := {
+	"flights": "Uçuşlar", "loungeN": "Salonda bekleyen yolcu: {n}.", "noLineAirport": "Havalimanına henüz hat gitmiyor; yolcular buraya senin hatlarınla gelir.",
+	"flMeta": "{km} km  ·  gidiş-dönüş {h} sa  ·  bilet {f}", "buyPlane": "Uçak al  {c}", "sellPlane": "Sat", "planeAway": "Uçak şu an yolda; inince satabilirsin.",
+	"tPlane": "Yeni uçak: {to} seferleri başladı", "flNone": "Bu hatta uçağın yok. Bir uçak al, sefer başlasın.",
+	"phBoard": "biniş, {m} dk", "phOut": "kalkıyor", "phAway": "yolda, {m} dk", "phIn": "iniyor", "flLast": "Son sefer: {o} yolcu gitti, {i} yolcu geldi.",
+	"fl_ist": "İstanbul", "fl_izm": "İzmir", "fl_ank": "Ankara", "fl_ayt": "Antalya", "fl_tzx": "Trabzon", "fl_diy": "Diyarbakır", "fl_ber": "Berlin", "fl_lon": "Londra", "fl_dxb": "Dubai",
+	"cityGo": "Geç", "cityStart": "Başla",
+	"opHate": "Sevmiyor", "opNeutral": "Fark etmez", "opLike": "Seviyor",
 	"densOn": "Nüfus haritası: açık", "densOff": "Nüfus haritası: kapalı", "densHelp": "Sıcak renkler: çok kişinin yaşadığı ya da çalıştığı yerler. Durağı oralara kur.",
 	"tXfer": "{name} kuruldu, {other} ({kind}) ile aktarmalı.",
 	"evCrowdCap": "Beklenen", "evCameCap": "Hatlarınla gelen",
@@ -31,7 +38,7 @@ const TR := {
 	"hint_stop_road": "Bir caddeye dokun, durak oraya kurulur. {c}.", "hint_stop_metro": "Haritada bir yere dokun, istasyon oraya kurulur. {c}.",
 	"hint_stop_rail": "Tren istasyonu yolcu da yük de alır: yakındaki sanayinin yükünü trenler taşır. {c}.",
 	"hint_stop_pier": "Kıyıda istediğin yere dokun: yolcu vapurları ve yük gemileri buraya yanaşır, yakındaki sanayinin yükünü alır. {c}.", "hint_stop_truck": "Bir fabrikanın ya da çiftliğin yakınına kur; kamyonlar yükü buradan alır. {c}.",
-	"hint_stop_airport": "Havalimanına dokun. Uçaklar şehre yolcu getirir, götürür. {c}.",
+	"hint_stop_airport": "Havalimanına dokun ve kur. Sonra uçak alıp İstanbul, Ankara, Berlin gibi yerlere sefer başlat. Yolcular havalimanına senin hatlarınla gelir. {c}.",
 	"hint_line_road": "Duraklara sırayla dokun. Durak yoksa önce Durak aracıyla kur.", "needStop": "Burada {what} yok. Önce Durak aracıyla kur.",
 	"hint_line_bends": "İstasyonlara sırayla dokun; arada boş bir yere dokunursan hat oradan kıvrılır.",
 	"hint_ring": "İlk durağa yeniden dokunursan hat halka olur.", "hint_insert": "Hatta olmayan bir durağa dokun, en uygun yere girsin.",
@@ -49,7 +56,7 @@ const TR := {
 	"book_fares": "Biletler", "book_cargo": "Yük", "book_air": "Uçuşlar", "book_subsidy": "Teşvik", "book_build": "İnşaat", "book_vehicles": "Araçlar",
 	"book_running": "İşletme", "book_upkeep": "Bakım", "book_ads": "Reklam", "book_interest": "Faiz",
 	"wantsSub": "Hattın götürmediği yolculuklar: en çok istenenler.", "noWants": "Şimdilik bekleyen büyük bir istek yok.",
-	"districtsSub": "Nüfusa göre semtler ve sana bakışları.", "indsSub": "Ne üretir, ne ister. Turuncu olanlar yük bekliyor.",
+	"districtsSub": "Nüfusa göre semtler ve sana bakışları. Haritada her semt kendi renginde. Başta hepsi tarafsız; iyi hizmet sevdirir.", "indsSub": "Ne üretir, ne ister. Turuncu olanlar yük bekliyor.",
 	"subsSub": "Şehrin teşvik verdiği bağlantılar: ilk sen taşırsan 3 kat ödeme.", "noSubs": "Şu an teşvik yok.",
 	"subOpen": "Açık, {h} saat kaldı", "subWon": "Senin, {h} saat daha 3 kat", "subPax": "Yolcu: {a} ⇄ {b}", "subCargo": "{c}: {a} → {b}",
 	"rep_atrocious": "Berbat", "rep_veryPoor": "Çok kötü", "rep_poor": "Kötü", "rep_mediocre": "İdare eder", "rep_good": "İyi", "rep_veryGood": "Çok iyi", "rep_excellent": "Mükemmel", "rep_outstanding": "Muhteşem",
@@ -101,6 +108,13 @@ const TR := {
 }
 
 const EN := {
+	"flights": "Flights", "loungeN": "Travellers waiting in the lounge: {n}.", "noLineAirport": "No line reaches the airport yet; travellers get here on your lines.",
+	"flMeta": "{km} km  ·  {h} h round trip  ·  ticket {f}", "buyPlane": "Buy a plane  {c}", "sellPlane": "Sell", "planeAway": "That plane is in the air; sell it once it lands.",
+	"tPlane": "New plane: flights to {to} have started", "flNone": "No planes on this route. Buy one to start flying.",
+	"phBoard": "boarding, {m} min", "phOut": "taking off", "phAway": "away, {m} min", "phIn": "landing", "flLast": "Last trip: {o} flew out, {i} flew in.",
+	"fl_ist": "Istanbul", "fl_izm": "Izmir", "fl_ank": "Ankara", "fl_ayt": "Antalya", "fl_tzx": "Trabzon", "fl_diy": "Diyarbakır", "fl_ber": "Berlin", "fl_lon": "London", "fl_dxb": "Dubai",
+	"cityGo": "Switch", "cityStart": "Start here",
+	"opHate": "Dislikes you", "opNeutral": "Neutral", "opLike": "Likes you",
 	"densOn": "People map: on", "densOff": "People map: off", "densHelp": "Warm colours: where many people live or work. Put your stops there.",
 	"tXfer": "{name} built, with a transfer to {other} ({kind}).",
 	"evCrowdCap": "Expected", "evCameCap": "Came on your lines",
@@ -130,7 +144,7 @@ const EN := {
 	"hint_stop_road": "Tap a street to put a stop there. {c}.", "hint_stop_metro": "Tap the map to put a station there. {c}.",
 	"hint_stop_rail": "A railway station takes passengers and freight: trains carry the cargo of nearby industry. {c}.",
 	"hint_stop_pier": "Tap anywhere on the shore: ferries and cargo ships call here, and it takes the cargo of industry nearby. {c}.", "hint_stop_truck": "Build it next to a factory or farm; lorries load there. {c}.",
-	"hint_stop_airport": "Tap the airport. Planes bring travellers in and take them away. {c}.",
+	"hint_stop_airport": "Tap the airport to open it. Then buy planes and start flights to places like Ankara or Berlin. Travellers reach the airport on your lines. {c}.",
 	"hint_line_road": "Tap stops in order. No stop there yet? Build one with the Stop tool first.", "needStop": "No {what} here. Build one with the Stop tool first.",
 	"hint_line_bends": "Tap stations in order; tap an empty spot in between to bend the line.",
 	"hint_ring": "Tap the first stop again to make it a loop.", "hint_insert": "Tap a stop that isn't on the line to slot it in where it fits best.",
@@ -148,7 +162,7 @@ const EN := {
 	"book_fares": "Fares", "book_cargo": "Cargo", "book_air": "Flights", "book_subsidy": "Subsidy", "book_build": "Building", "book_vehicles": "Vehicles",
 	"book_running": "Running", "book_upkeep": "Upkeep", "book_ads": "Adverts", "book_interest": "Interest",
 	"wantsSub": "Trips your network can't take yet: the most wanted.", "noWants": "No big wishes waiting right now.",
-	"districtsSub": "Districts by population and what they think of you.", "indsSub": "What each makes and needs. Orange ones are waiting for deliveries.",
+	"districtsSub": "Districts by population and what they think of you, each in its colour on the map. They start out neutral; good service wins them over.", "indsSub": "What each makes and needs. Orange ones are waiting for deliveries.",
 	"subsSub": "Links the city pays extra for: be first to serve one and earn 3x.", "noSubs": "No subsidies right now.",
 	"subOpen": "Open, {h} h left", "subWon": "Yours, 3x for {h} h more", "subPax": "Passengers: {a} ⇄ {b}", "subCargo": "{c}: {a} → {b}",
 	"rep_atrocious": "Appalling", "rep_veryPoor": "Very poor", "rep_poor": "Poor", "rep_mediocre": "Mediocre", "rep_good": "Good", "rep_veryGood": "Very good", "rep_excellent": "Excellent", "rep_outstanding": "Outstanding",
