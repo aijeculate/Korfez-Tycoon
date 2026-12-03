@@ -94,4 +94,9 @@ mesh; stops use use_colors (multiplied into COLOR).
   (SEGV_ACCERR): the read hit the guard page after the buffer, so it crashed only when the allocation happened to end
   on a page -> "random" crashes some time into a session, on both renderers. Fix: loop_end = n - 1 plus silent
   padding; Sfx sounds padded too. All the earlier UI theories were wrong.
-- Still open: the user saw a newly built metro station's marker "bouncing like crazy" just before that crash.
+- The user saw the new metro station's marker spinning wildly in every direction right before that crash:
+  garbage instance data. Known RD-renderer bug (godot#124608): with visible_instance_count, instance data past it
+  isn't always uploaded and gets drawn from stale/uninitialised GPU memory. Vehicles.fit used exactly that pattern
+  (-1, resize, n) for stops and vehicles. Now: visible_instance_count is never touched; the buffer grows in steps of
+  32 and spare instances are written as a zero-size transform every frame, so the whole buffer is always valid.
+- Background music removed entirely (the user doesn't want it): music.gd, the setting, the test.

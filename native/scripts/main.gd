@@ -26,7 +26,6 @@ func _ready() -> void:
 	hud = Hud.new(); hud.main = self; hud.map = map; hud.net = net; hud.visible = false; ui.add_child(hud)
 	menu = Menu.new(); menu.main = self; ui.add_child(menu)
 	pad = Pad.new(); pad.main = self; ui.add_child(pad)
-	add_child(Music.new())
 	map.tapped.connect(_tap)
 	map.long_pressed.connect(_long)
 	hud.open_menu.connect(func(): menu.open_pause())

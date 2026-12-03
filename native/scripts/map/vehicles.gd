@@ -123,13 +123,16 @@ func _process(_d: float) -> void:
 			mm.set_instance_transform(i, list[i][0])
 
 
-## Room for n instances: the buffer grows in steps of 32 and is reused (reallocating it every time the count changes
-## is slow and some phone graphics drivers don't take it well); only the first n are drawn.
+## Room for n instances, the first n to be set by the caller. The buffer grows in steps of 32 and the spare
+## instances are parked: shrunk to nothing. Never visible_instance_count: on the phone's renderer (Godot RD) instances
+## past it are not always uploaded and get drawn from stale or uninitialised GPU memory (godot#124608) - a new stop's
+## marker spinning wildly before a crash. Every instance is written every time, so the whole buffer is always valid.
+const PARKED := Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)   # scaled to nothing
+
+
 static func fit(mm: MultiMesh, n: int) -> void:
-	if n > mm.instance_count:
-		mm.visible_instance_count = -1
-		mm.instance_count = (n / 32 + 1) * 32
-	mm.visible_instance_count = n
+	if n > mm.instance_count: mm.instance_count = (n / 32 + 1) * 32
+	for i in range(n, mm.instance_count): mm.set_instance_transform(i, PARKED)
 
 
 ## One vehicle (or car) at distance `pos` along the line, facing the way it moves, kept right on roads.

@@ -12,8 +12,9 @@ func ok(c: bool, what: String) -> void:
 
 func _init() -> void:
 	tombstone()
-	var m := Music._make()
-	ok(m.loop_end < m.data.size() / 2 - 1, "music loop stays inside its sound (end %d of %d samples)" % [m.loop_end, m.data.size() / 2])
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	Vehicles.fit(mm, 5); Vehicles.fit(mm, 40); Vehicles.fit(mm, 3)
+	ok(mm.instance_count == 64 and mm.visible_instance_count == -1, "markers: buffer grows in steps, every instance drawn (count %d, visible %d)" % [mm.instance_count, mm.visible_instance_count])
 	for id in ["izmir", "istanbul"]:
 		if FileAccess.file_exists("res://cities/%s/world.json" % id): city(id)
 		else: print("SKIP %s: no data" % id)

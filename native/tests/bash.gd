@@ -178,9 +178,9 @@ func run() -> void:
 	step("menus in game: pause, every page, settings, back")
 	main.menu.open_pause(); await frames(3)
 	for p in ["save", "load", "cities", "settings", "about"]: main.menu.show_page(p); await frames(3); main.menu.back(); await frames(2)
-	for k in [["lang", "en"], ["quality", "low"], ["labels", false], ["sound", false], ["music", false], ["terrain_shade", false], ["orientation", "landscape"]]:
+	for k in [["lang", "en"], ["quality", "low"], ["labels", false], ["sound", false], ["terrain_shade", false], ["orientation", "landscape"]]:
 		G.set_setting(k[0], k[1]); await frames(2)
-	for k in [["lang", "tr"], ["quality", "high"], ["labels", true], ["sound", true], ["music", true], ["terrain_shade", true], ["orientation", "auto"]]:
+	for k in [["lang", "tr"], ["quality", "high"], ["labels", true], ["sound", true], ["terrain_shade", true], ["orientation", "auto"]]:
 		G.set_setting(k[0], k[1])
 	main.menu.close(); await frames(5)
 
