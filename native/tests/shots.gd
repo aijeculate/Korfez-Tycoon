@@ -111,6 +111,10 @@ func run() -> void:
 	main.hud.set_tool(""); main.hud.mode = "people"; main.hud._fill_tools(); main.hud.set_tool("wants")
 	map.look_at_point(w.point_at(r0, r0.len * 0.5), 14000); map.yaw = 0
 	await settle(map); await shot("06c-people")
+	for d0: World.District in w.districts.slice(0, 4): d0.rep = -500.0
+	for d0: World.District in w.districts.slice(4, 9): d0.rep = 800.0
+	main.hud.set_tool("districts"); map.look_at_point(w.point_at(r0, r0.len * 0.5), 26000)
+	await settle(map); await shot("06d-districts")
 	# a city event, and an industry with its trading partners
 	w.ev_next = 0.0; w._event_plan()
 	main.hud.set_tool("events"); await settle(map); await shot("06e-events")
@@ -134,6 +138,21 @@ func run() -> void:
 	main.hud.select_stop(st.id); map.look_at_point(st.pos, 2500); await settle(map); await frames(10)
 	await shot("06g-stop")
 	main.hud.sel = {}; main.hud.render_sheet(true)
+	# the airport: built, one plane bought, its flights panel open; then folding a panel, then the city switcher
+	G.company.money += 5000000
+	var ra := w.place_stop("airport", w.airport_pos())
+	print("airport ", ra.get("err", "ok"))
+	if not ra.has("err"):
+		print("plane ", w.add_plane(w.cc["flights"][0]["id"]), " ", w.add_plane(w.cc["flights"][5]["id"]))
+		main.hud.select_stop(ra["stop"].id); map.look_at_point(ra["stop"].pos, 6000); await settle(map); await frames(20)
+		await shot("06j-airport")
+		main.hud._collapsed = true; main.hud.sheet_scroll.scroll_vertical = 300; await frames(30)
+		print("folded scroll ", main.hud.sheet_scroll.scroll_vertical, " mode ", main.hud.sheet_scroll.vertical_scroll_mode)
+		await shot("06l-folded")
+		main.hud._collapsed = false
+	main.hud.sel = {}; main.hud.set_tool("cities"); await frames(20)
+	await shot("06k-cities")
+	main.hud.set_tool("")
 	root.size = Vector2i(540, 1170); await frames(20)
 	main.hud.set_tool("list"); await settle(map)
 	await shot("07-phone")
@@ -152,6 +171,9 @@ func run() -> void:
 		map.look_at_point(wi.geo.xy(28.985, 41.02), 2600); map.yaw = -0.4
 		await settle(map, 40)
 		await shot("11-istanbul")
+		root.size = Vector2i(540, 1170); await frames(30)
+		await shot("11b-istanbul-phone")
+		root.size = Vector2i(1600, 900); await frames(20)
 		map.look_at_point(wi.geo.xy(29.0, 41.03), 40000); map.yaw = 0
 		await settle(map, 20)
 		await shot("12-istanbul-wide")
