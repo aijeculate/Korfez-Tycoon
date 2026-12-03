@@ -24,8 +24,8 @@ func step(what: String) -> void:
 
 
 ## A finger on a button, as a phone delivers it: a touch, which Godot also turns into a mouse click.
-func touch(c: Control) -> void:
-	if c == null or not c.is_visible_in_tree(): print("  (nothing to touch)"); return
+func touch(c) -> void:
+	if c == null or not is_instance_valid(c) or not c.is_visible_in_tree(): print("  (nothing to touch)"); return
 	var p := c.get_global_rect().get_center()
 	for down in [true, false]:
 		var t := InputEventScreenTouch.new(); t.index = 0; t.position = p; t.pressed = down
@@ -103,10 +103,12 @@ func run() -> void:
 	for kname in ["Metro", "Tren", "Otobüs"]:
 		await touch(find_button(hud.chip_row, kname))
 		await tap(bus[3].pos + Vector2(40, 0))
-	for tb in hud.tool_btns.values(): await touch(tb)
+	for k in hud.tool_btns.keys(): await touch(hud.tool_btns.get(k))   # looked up each time: touching one rebuilds them
 	await touch(hud.mode_btn); await touch(hud.mode_btn)
 	hud.set_tool("list"); await frames(3)
-	for b in hud.sheet_box.find_children("*", "Button", true, false).slice(0, 4): await touch(b)
+	for i in 4:
+		var bs: Array = hud.sheet_box.find_children("*", "Button", true, false)
+		if i < bs.size(): await touch(bs[i])
 	await touch(find_button(hud.sheet_box, "+")); await touch(find_button(hud.sheet_box, "Gündüz")); await frames(3)
 	step("TOUCH: menu rows")
 	main.menu.open_pause(); await frames(4)
