@@ -113,6 +113,23 @@ static func let_scroll(root: Node) -> void:
 	for c in root.find_children("*", "BaseButton", true, false): (c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
 
 
+## Nothing in a panel may make it wider than its column: one-line text and buttons shorten with "…" instead of
+## pushing the panel off the screen. Things in a wrapping row (HFlowContainer) keep their size, they wrap instead;
+## so do the little figures in a grid, which are short anyway.
+static func fit_width(root: Node) -> void:
+	for c in root.find_children("*", "", true, false):
+		if not (c is Button or c is Label): continue
+		var p := c.get_parent(); var in_flow := false
+		while p and p != root:
+			if p is HFlowContainer or p is GridContainer: in_flow = true; break
+			p = p.get_parent()
+		if in_flow: continue
+		if c is Button:
+			c.clip_text = true; c.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		elif c.autowrap_mode == TextServer.AUTOWRAP_OFF:
+			c.clip_text = true; c.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+
 ## On a touch screen "hover" only means a finger passing by: buttons don't light up for it there.
 static func hover_or(normal: StyleBox, hover: StyleBox) -> StyleBox:
 	return normal if OS.has_feature("mobile") else hover

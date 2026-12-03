@@ -122,6 +122,8 @@ func run() -> void:
 		main.hud.sel = {"t": "ind", "id": ind.id}; map.look_at_point(ind.pos, 16000); main.hud.render_sheet(true)
 		await settle(map); await shot("06f-industry")
 	main.hud.sel = {}
+	main.hud.set_tool("inds"); main.hud.ind_focus = "food"; main.hud.render_sheet(true); map.look_at_point(w.point_at(r0, r0.len * 0.5), 26000)
+	await settle(map); await shot("06h-chains")
 	main.hud.mode = "build"; main.hud._fill_tools(); main.hud.set_tool("")
 	# a stop's details: next vehicles, transfers, lines to join
 	var st: World.Stop = w.stops[r0.sid[1]]

@@ -20,6 +20,7 @@ var draft_plan := {}
 var editing := -1
 var open_route := -1
 var sel := {}                  # {t: "stop"|"ind"|"district", id}
+var ind_focus := ""            # an industry type picked from the chains list: its chain stands out on the map
 var road_a = null
 
 var top: PanelContainer
@@ -59,6 +60,7 @@ func _ready() -> void:
 	theme = UI.build()
 	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_top(); _build_tools(); _build_sheet()
+	move_child(sheet, 0)   # panels slide under the top bar and the dock, never over them
 	toast_box = VBoxContainer.new(); toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	toast_box.add_theme_constant_override("separation", 6); add_child(toast_box)
 	compass = UI.button(""); compass.custom_minimum_size = Vector2(46, 46); compass.size = Vector2(46, 46)
@@ -258,15 +260,20 @@ func layout() -> void:
 var _sheet_max := 400.0
 
 
+var _collapsed := false    # the panel folded down to its title row
+
+
 func _fit_sheet() -> void:
 	if not sheet.visible: return
-	var want := minf(sheet_box.get_combined_minimum_size().y + 26, _sheet_max)
+	var full := sheet_box.get_combined_minimum_size().y + 26
+	if _collapsed and sheet_box.get_child_count() > 0: full = (sheet_box.get_child(0) as Control).get_combined_minimum_size().y + 26
+	var want := minf(full, _sheet_max)
 	sheet_scroll.custom_minimum_size.y = want - 2
 	sheet.size.y = want
 	if _wide: sheet.position.y = top.position.y + 56 + 10
 	else:
 		var bottom := chips.position.y - 8 if chips.visible else tools_bar.position.y - 8
-		sheet.position.y = bottom - want + (0 if _sheet_open else 40)
+		sheet.position.y = bottom - want
 	map_bottom_inset()
 
 
@@ -316,6 +323,7 @@ func set_tool(k: String) -> void:
 	print("[ui] tool ", k if k != "" else "none")
 	if tool == "line" and k != "line": _reset_draft()
 	tool = k; sel = {}; net.highlight_stop = -1; road_a = null; road_b = null
+	if k != "inds": ind_focus = ""
 	if main: main.overlay.hover = Vector2.INF
 	if tool != "road": net.show_draft(PackedVector2Array(), "BUS")
 	if k != "list": open_route = -1; net.selected_route = -1
@@ -377,9 +385,8 @@ func on_tap(p: Vector2, _sp: Vector2) -> void:
 			if s >= 0: select_stop(s); return
 			var r := net.route_at(p)
 			if r >= 0: show_route(r); return
-			for i: World.Industry in w.industries:
-				if i.active and i.pos.distance_to(p) < 14 * map.mpp():
-					sel = {"t": "ind", "id": i.id}; render_sheet(true); Sfx.play("tick"); return
+			var ind: World.Industry = main.overlay.ind_at(_sp)
+			if ind: sel = {"t": "ind", "id": ind.id}; render_sheet(true); Sfx.play("tick"); return
 			if not sel.is_empty() or tool == "": sel = {}; net.highlight_stop = -1; render_sheet(true)
 
 
@@ -506,7 +513,7 @@ func _render_now() -> void:
 	_render_queued = false; var fresh := _render_fresh; _render_fresh = false
 	if w == null: return
 	var key := "%s|%s|%s|%d|%d|%d" % [tool, mode, str(sel), open_route, draft.size(), editing]
-	if key != _sheet_key: print("[ui] panel ", key)
+	if key != _sheet_key: print("[ui] panel ", key); _collapsed = false   # a different panel opens unfolded
 	if fresh or key != _sheet_key: _sheet_key = key
 	var keep := sheet_scroll.scroll_vertical
 	_live = []
@@ -527,7 +534,7 @@ func _render_now() -> void:
 	elif tool == "events": _sheet_events()
 	elif tool == "subs": _sheet_subs()
 	else: has = false
-	UI.let_scroll(sheet_box)
+	UI.let_scroll(sheet_box); UI.fit_width(sheet_box)
 	_show_sheet(has, fresh)
 	_restore_scroll.call_deferred(keep)
 
@@ -561,6 +568,11 @@ func _title(text: String, sub := "") -> void:
 	if sub != "":
 		var q := UI.label(sub, "Quiet"); q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(q)
 	h.add_child(v)
+	var fold := UI.button(""); Icon.attach(fold, "chev_down" if not _collapsed else "chev_up", 20, UI.INK2); fold.custom_minimum_size = Vector2(44, 44)
+	fold.pressed.connect(func():
+		_collapsed = not _collapsed; sheet_scroll.scroll_vertical = 0
+		Icon.attach(fold, "chev_down" if not _collapsed else "chev_up", 20, UI.INK2); _fit_sheet(); Sfx.play("tick"))
+	h.add_child(fold)
 	var x := UI.button(""); Icon.attach(x, "close", 20, UI.INK2); x.custom_minimum_size = Vector2(44, 44)
 	x.pressed.connect(func(): sel = {}; net.highlight_stop = -1; set_tool("") if tool != "" else render_sheet(true))
 	h.add_child(x); _add(h)
@@ -844,7 +856,7 @@ func _join_line(r: World.Route, s: World.Stop) -> void:
 
 func _sheet_ind(i: World.Industry) -> void:
 	var sp: Dictionary = Defs.INDUSTRY[i.type]
-	_title(T.t("ind_" + i.type), i.town)
+	_title(ind_name(i), T.t("ind_" + i.type) + "  ·  " + T.t("cat_" + sp["cat"]))
 	var ins: Array = sp.get("in", []).map(func(c): return T.t("cargo_" + c))
 	var outs: Array = sp.get("out", []).map(func(c): return T.t("cargo_" + c))
 	if ins.size(): _text(T.t("indNeeds", {"x": ", ".join(ins)}))
@@ -1000,20 +1012,44 @@ func _find_results() -> void:
 			if r[3] >= 0: select_stop(r[3]))
 		_find_box.add_child(b)
 	if res.is_empty(): _find_box.add_child(UI.label(T.t("noFind"), "Quiet"))
-	UI.let_scroll(_find_box)
+	UI.let_scroll(_find_box); UI.fit_width(_find_box)
 
 
+## Like OpenTTD's industry chain window: every industry that takes something in, with who supplies it, what it makes
+## and who buys that. Tapping a row picks that chain out on the map.
 func _sheet_inds() -> void:
-	_title(T.t("tool_inds"), T.t("indsSub"))
-	for i: World.Industry in w.industries:
-		if not i.active: continue
-		var sp: Dictionary = Defs.INDUSTRY[i.type]
-		var io := ", ".join(sp.get("in", []).map(func(c): return T.t("cargo_" + c))) + " → " + ", ".join(sp.get("out", []).map(func(c): return T.t("cargo_" + c)))
-		var b := UI.button("%s · %s\n%s" % [T.t("ind_" + i.type), i.town, io], "Plain"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 13)
-		if w.starved(i): b.add_theme_color_override("font_color", UI.WARN)
-		b.pressed.connect(func(): main.fly(i.pos, 4000))
-		_add(b)
+	_title(T.t("tool_inds"))
+	_text(T.t("chainsHelp"))
+	var legend := HFlowContainer.new(); legend.add_theme_constant_override("h_separation", 6); legend.add_theme_constant_override("v_separation", 6)
+	for c in IndArt.CAT_COL: legend.add_child(_tag_chip(T.t("cat_" + c), IndArt.CAT_COL[c]))
+	_add(legend)
+	var tag := func(kk: String) -> Control: return _tag_chip(T.t("ind_" + kk), IndArt.CAT_COL[Defs.INDUSTRY[kk]["cat"]])
+	for k in Defs.INDUSTRY:
+		if Defs.INDUSTRY[k].get("in", []).is_empty(): continue
+		var n := w.industries.filter(func(i): return i.active and i.type == k).size()
+		var on := ind_focus == k
+		var row := PanelContainer.new()
+		row.add_theme_stylebox_override("panel", UI.box(UI.PRESS if on else Color(0, 0, 0, 0), 8, UI.AMBER if on else UI.RULE, 2 if on else 1, 10))
+		var f := HFlowContainer.new(); f.add_theme_constant_override("h_separation", 5); f.add_theme_constant_override("v_separation", 5); f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var arrow := func(): f.add_child(UI.label("→", "Quiet", 14))
+		for sk in suppliers(k): f.add_child(tag.call(sk))
+		arrow.call()
+		f.add_child(tag.call(k))
+		var cnt := UI.label(str(n), "Quiet", 12); f.add_child(cnt)
+		var outs: Array = Defs.INDUSTRY[k].get("out", [])
+		if outs.size():
+			arrow.call()
+			var cg := UI.label(", ".join(outs.map(func(c): return T.t("cargo_" + c))), "Dots", 15); f.add_child(cg)
+			var buy := buyers(k); var market := outs.any(func(c): return c == "goods" or c == "food")
+			if buy.size() or market:
+				arrow.call()
+				for bk in buy: f.add_child(tag.call(bk))
+				if market: f.add_child(_tag_chip(T.t("markets"), Color("#9aa2ab")))
+		row.add_child(f)
+		_tap_cover(row, func():
+			ind_focus = "" if ind_focus == k else k
+			Sfx.play("tick"); render_sheet(true))
+		_add(row)
 
 
 # ---------------------------------------------------------------- city events
@@ -1048,39 +1084,81 @@ func _sheet_events() -> void:
 
 
 # ---------------------------------------------------------------- industry chains
-## Who a chosen industry trades with: for each thing it needs, the nearest few that make it; for each thing it makes,
-## the nearest few that take it. [industry, cargo, "in" or "out", metres]. Also drawn on the map as lines.
+## A site's name as on its sign: "Menemen Food plant", or just the site's own name when it has one ("1. Sanayi Sitesi").
+func ind_name(i: World.Industry) -> String:
+	return i.town if i.town.split(" ").size() >= 2 else "%s %s" % [i.town, T.t("ind_" + i.type)]
+
+
+## Industry types that make something this one needs / that need something this one makes.
+func suppliers(type: String) -> Array:
+	var need: Array = Defs.INDUSTRY[type].get("in", [])
+	return Defs.INDUSTRY.keys().filter(func(k): return Defs.INDUSTRY[k].get("out", []).any(func(c): return c in need))
+
+
+func buyers(type: String) -> Array:
+	var out: Array = Defs.INDUSTRY[type].get("out", [])
+	return Defs.INDUSTRY.keys().filter(func(k): return Defs.INDUSTRY[k].get("in", []).any(func(c): return c in out))
+
+
+## A type with everything it trades with: what stands out on the map when its chain is picked.
+func chain_family(type: String) -> Dictionary:
+	var f := {type: true}
+	for k in suppliers(type) + buyers(type): f[k] = true
+	return f
+
+
+## The nearest three suppliers and nearest three buyers of a chosen industry: [industry, type, "in" or "out", metres].
 func partners(i: World.Industry) -> Array:
-	var sp: Dictionary = Defs.INDUSTRY[i.type]; var out: Array = []
+	var out: Array = []
 	for way in ["in", "out"]:
-		for c in sp.get(way, []):
-			var cands: Array = []
-			for o: World.Industry in w.industries:
-				if not o.active or o == i: continue
-				var other: Array = Defs.INDUSTRY[o.type].get("out" if way == "in" else "in", [])
-				if c in other: cands.append([o, c, way, o.pos.distance_to(i.pos)])
-			cands.sort_custom(func(a, b): return a[3] < b[3])
-			out.append_array(cands.slice(0, 3))
+		var types: Array = suppliers(i.type) if way == "in" else buyers(i.type)
+		var cands: Array = []
+		for o: World.Industry in w.industries:
+			if o.active and o != i and o.type in types: cands.append([o, o.type, way, o.pos.distance_to(i.pos)])
+		cands.sort_custom(func(a, b): return a[3] < b[3])
+		out.append_array(cands.slice(0, 3))
 	return out
 
 
+## Partner rows: a dot in its group's colour, the site's name, its kind and how far.
 func _partner_rows(i: World.Industry) -> void:
 	var ps := partners(i)
 	for way in ["in", "out"]:
-		var sp: Dictionary = Defs.INDUSTRY[i.type]
-		if sp.get(way, []).is_empty(): continue
+		if (suppliers(i.type) if way == "in" else buyers(i.type)).is_empty(): continue
 		_head(T.t("pFrom") if way == "in" else T.t("pTo"))
 		var any := false
 		for p in ps:
 			if p[2] != way: continue
 			any = true
 			var o: World.Industry = p[0]
-			var b := UI.button("%s · %s  ·  %s  ·  %.1f km" % [T.t("ind_" + o.type), o.town, T.t("cargo_" + p[1]), p[3] / 1000.0], "Plain")
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13)
-			b.icon = Icon.tex("cat_" + Defs.INDUSTRY[o.type]["cat"], 18, UI.INK2)
-			b.pressed.connect(func(): sel = {"t": "ind", "id": o.id}; main.fly(o.pos, map.size); render_sheet(true))
-			_add(b)
+			var row := PanelContainer.new(); row.add_theme_stylebox_override("panel", UI.box(Color(0, 0, 0, 0), 8, UI.RULE, 1, 10))
+			var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var dot := Panel.new(); dot.custom_minimum_size = Vector2(10, 10); dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER; dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			dot.add_theme_stylebox_override("panel", UI.box(IndArt.CAT_COL[Defs.INDUSTRY[o.type]["cat"]], 5, Color(0, 0, 0, 0), 0))
+			var v := VBoxContainer.new(); v.add_theme_constant_override("separation", -1); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(UI.label(ind_name(o), "Bold", 14)); v.add_child(UI.label(T.t("indKm", {"t": T.t("ind_" + o.type), "km": "%.1f" % (p[3] / 1000.0)}), "Quiet", 12))
+			h.add_child(dot); h.add_child(v); row.add_child(h)
+			_tap_cover(row, func(): sel = {"t": "ind", "id": o.id}; main.fly(o.pos, map.size); render_sheet(true))
+			_add(row)
 		if not any: _text(T.t("pNone"))
+
+
+## Makes a whole panel tappable: a see-through button laid over it (a container sizes it to the panel).
+func _tap_cover(panel: Control, f: Callable) -> void:
+	var b := Button.new(); b.flat = true; b.focus_mode = Control.FOCUS_NONE
+	var n := StyleBoxEmpty.new(); b.add_theme_stylebox_override("normal", n); b.add_theme_stylebox_override("focus", n)
+	var h := UI.box(Color(1, 1, 1, 0.05), 8, Color(0, 0, 0, 0), 0)
+	b.add_theme_stylebox_override("hover", UI.hover_or(n, h)); b.add_theme_stylebox_override("pressed", h)
+	b.pressed.connect(f); panel.add_child(b)
+
+
+## A coloured tag for an industry type (its group's colour), as in the web game's chains list.
+func _tag_chip(text: String, col: Color) -> Control:
+	var p := PanelContainer.new(); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := UI.box(Color(col, 0.2), 4, col, 0); st.border_width_left = 3; st.content_margin_left = 7; st.content_margin_right = 7
+	st.content_margin_top = 2; st.content_margin_bottom = 1; p.add_theme_stylebox_override("panel", st)
+	var l := UI.label(text, "Bold", 12.5); l.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(l)
+	return p
 
 
 func _sheet_subs() -> void:

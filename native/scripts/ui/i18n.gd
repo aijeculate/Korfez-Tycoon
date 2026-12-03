@@ -2,6 +2,9 @@ class_name T
 ## Words in Turkish first, English second. T.t("key", {"name": ...}) fills {name}.
 
 const TR := {
+	"chainsHelp": "Hangi sanayi hangisini besler. Bir satıra dokun, o zincir haritada öne çıksın; bir sanayiye dokun, en yakın ortaklarını gör.",
+	"markets": "pazarlar", "cat_agri": "Tarım ve balıkçılık", "cat_mine": "Maden ve hurda", "cat_make": "Sanayi", "cat_trade": "Ticaret ve hizmet",
+	"indKm": "{t}, {km} km",
 	"tool_events": "Etkinlik", "eventsSub": "Kalabalık, 900 m içindeki duraklarını kullanır; iki saat önceden gelmeye başlar.",
 	"noEvents": "Yakında etkinlik yok. Etkinlikler birkaç saat önceden duyurulur.", "evk_match": "Maç", "evk_fair": "Fuar", "evk_concert": "Konser", "evk_storm": "Fırtına",
 	"evNow": "Şimdi", "evAt": "{d}. gün, {h}", "evCrowd": "yaklaşık {n} kişi", "evStop": "Kalabalık {s} durağını kullanabilir.",
@@ -92,6 +95,9 @@ const TR := {
 }
 
 const EN := {
+	"chainsHelp": "Which industry feeds which. Tap a row to pick that chain out on the map; tap an industry to see its nearest partners.",
+	"markets": "markets", "cat_agri": "Farming and fishing", "cat_mine": "Mining and scrap", "cat_make": "Industry", "cat_trade": "Trade and services",
+	"indKm": "{t}, {km} km",
 	"tool_events": "Events", "eventsSub": "The crowd uses your stops within 900 m and starts arriving two hours before.",
 	"noEvents": "No events coming up. They're announced a few hours ahead.", "evk_match": "Match", "evk_fair": "Fair", "evk_concert": "Concert", "evk_storm": "Storm",
 	"evNow": "Now", "evAt": "Day {d}, {h}", "evCrowd": "about {n} people", "evStop": "The crowd can use {s}.",

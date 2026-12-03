@@ -73,7 +73,9 @@ func _layout() -> void:
 		board.position = Vector2(maxf(24, sa.position.x * k + 16) if OS.has_feature("mobile") else 40.0, top)
 		board.size = Vector2(bw, vs.y - top - 24)
 	else:
-		board.position = Vector2(12, maxf(top, vs.y * 0.3)); board.size = Vector2(vs.x - 24, vs.y - board.position.y - 16)
+		var lft := maxf(12, sa.position.x * k + 12) if OS.has_feature("mobile") else 12.0
+		var rgt := maxf(12, vs.x - (sa.position.x + sa.size.x) * k + 12) if OS.has_feature("mobile") and sa.size.x > 0 else 12.0
+		board.position = Vector2(lft, maxf(top, vs.y * 0.3)); board.size = Vector2(vs.x - lft - rgt, vs.y - board.position.y - 16)
 	var small := vs.y < 520
 	title_box.get_child(0).add_theme_font_size_override("font_size", 44 if small else 62)
 	title_box.get_child(1).add_theme_font_size_override("font_size", 22 if small else 30)
@@ -145,7 +147,7 @@ func _show_page_now(p: String) -> void:
 		"cities": _cities()
 		"settings": _settings()
 		"about": _about()
-	UI.let_scroll(page_box)
+	UI.let_scroll(page_box); UI.fit_width(page_box)
 	# rows come in one after another
 	var i := 0
 	for c in page_box.get_children():
@@ -289,8 +291,9 @@ func _cities() -> void:
 
 
 func _choice(label_key: String, key: String, options: Array) -> void:
-	var h := HBoxContainer.new(); h.custom_minimum_size.y = 52
-	var l := UI.label(T.t(label_key), "Bold", 15); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(l)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6)
+	var l := UI.label(T.t(label_key), "Bold", 15); v.add_child(l)
+	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 6); h.add_theme_constant_override("v_separation", 6); v.add_child(h)
 	for o in options:
 		var b := UI.button(o[1], "Plain"); b.add_theme_font_size_override("font_size", 13); b.custom_minimum_size = Vector2(0, 40)
 		if str(Game.settings.get(key)) == str(o[0]):
@@ -301,7 +304,8 @@ func _choice(label_key: String, key: String, options: Array) -> void:
 			stack.pop_back(); show_page("settings")
 			if key == "lang": main.hud._fill_tools(); main.hud._fill_chips())
 		h.add_child(b)
-	page_box.add_child(h)
+	var sp := Control.new(); sp.custom_minimum_size.y = 6; v.add_child(sp)
+	page_box.add_child(v)
 
 
 func _settings() -> void:

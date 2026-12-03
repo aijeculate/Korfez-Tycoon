@@ -1,8 +1,8 @@
 class_name Vehicles
 extends Node3D
-## Every bus, tram, metro, train, ferry and lorry moving along its line. Up close (the tilted, isometric view) each is
-## a small 3D model in its line's colours. Zoomed out the models would be specks or giants, so instead buses, lorries
-## and boats are dots and trams, metros and trains tiny top-down trains.
+## Every bus, tram, metro, train, ferry and lorry moving along its line, as a small 3D model in its line's colours.
+## Trams, metros and trains stay models at every zoom, drawn bigger than life when zoomed out so you can still see
+## them; buses, lorries and boats turn into dots when zoomed out, where a model would only be clutter.
 
 const LIVERY := 1.0
 var map: MapView
@@ -11,7 +11,8 @@ var _mm := {}         # model name -> MultiMeshInstance3D
 var _mat: ShaderMaterial
 var _len := {}        # model name -> length in metres
 var _plane: MultiMeshInstance3D
-const MODEL_SIZE := 3200.0   # view height (m) below which the 3D models show
+const MODEL_SIZE := 3200.0   # view height (m) below which buses, lorries and boats show as models
+const RAIL := ["tram", "metro", "loco", "coach", "wagon"]   # these are models at every zoom
 var _far: MeshInstance3D
 var _far_mat: ShaderMaterial
 
@@ -104,12 +105,12 @@ func _process(_d: float) -> void:
 	var mpp := map.mpp()
 	var far := map.size > MODEL_SIZE
 	_far.visible = far
-	for k in _mm: _mm[k].visible = not far or k == "plane"
+	for k in _mm: _mm[k].visible = not far or k == "plane" or k in RAIL
 	if far: _markers(mpp)
 	var put := {}
 	for k in _mm: put[k] = []
 	for r: World.Route in w.routes.values():
-		if far: break
+		if far and not r.mode in ["TRAM", "METRO", "TRAIN"]: continue
 		var col := Defs.color(r.mode)
 		for v: World.Vehicle in r.vehicles:
 			if v.parked: continue
@@ -129,7 +130,7 @@ func _process(_d: float) -> void:
 		var basis := Basis(Vector3.UP, -hd + PI / 2).scaled(Vector3(s, s, s))
 		put["plane"].append([Transform3D(basis, Vector3(at[0].x, h, -at[0].y)), Color(0.95, 0.95, 0.95)])
 	for k in put:
-		if far and k != "plane": continue
+		if far and k != "plane" and not k in RAIL: continue
 		var mm: MultiMesh = _mm[k].multimesh; var list: Array = put[k]
 		Vehicles.fit(mm, list.size())
 		for i in list.size():
@@ -153,16 +154,7 @@ static func model_scale(mpp: float, len: float) -> float:
 	return clampf(14.0 * mpp / len, 1.0, 4.0)
 
 
-# ---------------------------------------------------------------- zoomed out: dots and little trains
-## Zoomed out: buses, lorries and boats are dots; trams, metros and trains are tiny top-down trains, each car its real
-## shape and length but never shorter than a few pixels, so where the 3D models take over a metro is as long as before.
-const CARS := {   # mode -> [length m, width m, min length px] per car, front first
-	"TRAM": [[10.6, 2.4, 3.0], [10.6, 2.4, 3.0], [10.6, 2.4, 3.0]],
-	"METRO": [[19.4, 2.8, 3.6], [19.4, 2.8, 3.6], [19.4, 2.8, 3.6], [19.4, 2.8, 3.6]],
-}
-const DARK := Color(0.055, 0.06, 0.07)
-
-
+# ---------------------------------------------------------------- zoomed out: dots for buses, lorries and boats
 func _markers(mpp: float) -> void:
 	_far_mat.set_shader_parameter("mpp", mpp)
 	var vs := PackedVector3Array(); var cs := PackedColorArray(); var cu := PackedFloat32Array(); var ix := PackedInt32Array()
@@ -170,53 +162,19 @@ func _markers(mpp: float) -> void:
 		var col := Defs.color(r.mode)
 		for v: World.Vehicle in r.vehicles:
 			if v.parked: continue
-			if r.mode in ["TRAM", "METRO", "TRAIN"]:
-				var cars: Array = CARS.get(r.mode, []) if r.mode != "TRAIN" else _train_cars(r, v)
-				var back := 0.0
-				for c in cars:
-					var L: float = maxf(c[0], c[2] * mpp); var W: float = maxf(c[1], 4.5 * mpp)
-					var at := v.pos - v.dir * (back + L / 2)
-					if r.ring: at = fposmod(at, r.len)
-					at = clampf(at, 0, r.len)
-					var p := w.point_at(r, at); var d := w.seg_dir(r, at) * v.dir
-					var body: Color = c[3] if c.size() > 3 else col.lightened(0.2)
-					_quad(p, d, L + 2 * mpp, W + 2 * mpp, 0.0, DARK, vs, cs, cu, ix)
-					_quad(p, d, L, W, 0.3, body, vs, cs, cu, ix)
-					_quad(p, d, L - 1.5 * mpp, W * 0.42, 0.6, body.lightened(0.55), vs, cs, cu, ix)   # the roof
-					back += L + 1.2 * mpp
-			else:
-				var boat := r.mode in ["FERRY", "SHIP"]
-				var p := w.point_at(r, clampf(v.pos, 0, r.len))
-				MapChunk.disc(p, 0.0, Color.WHITE, 10.0 if boat else 8.0, vs, cs, cu, ix, 10)
-				MapChunk.disc(p, 0.3, col, 6.5 if boat else 5.0, vs, cs, cu, ix, 10)
+			if r.mode in ["TRAM", "METRO", "TRAIN"]: continue   # models, see above
+			var boat := r.mode in ["FERRY", "SHIP"]
+			var p := w.point_at(r, clampf(v.pos, 0, r.len))
+			MapChunk.disc(p, 0.0, Color.WHITE, 10.0 if boat else 8.0, vs, cs, cu, ix, 10)
+			MapChunk.disc(p, 0.3, col, 6.5 if boat else 5.0, vs, cs, cu, ix, 10)
 	_far.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
-
-
-## A train's cars as for the 3D model: locomotive in the line's colour, three coaches, goods wagons when it has cargo.
-func _train_cars(r: World.Route, v: World.Vehicle) -> Array:
-	var col := Defs.color(r.mode)
-	var out: Array = [[19.0, 2.9, 3.6, col.lightened(0.1)]]
-	for i in 3: out.append([25.0, 2.9, 3.6, Color(0.84, 0.86, 0.88)])
-	var wag := clampi(ceili(v.cn / 40.0), 0, 4)
-	if wag == 0 and r.m.get("cargo", false): wag = 1
-	for i in wag: out.append([15.0, 2.8, 3.0, Color("#8a6644")])
-	return out
-
-
-## A rectangle centred on `p`, `L` long along `d` and `W` wide, in metres (the ribbon shader leaves it as it is).
-func _quad(p: Vector2, d: Vector2, L: float, W: float, y: float, c: Color, vs: PackedVector3Array, cs: PackedColorArray, cu: PackedFloat32Array, ix: PackedInt32Array) -> void:
-	var n := Vector2(-d.y, d.x) * W / 2; var f := d * L / 2
-	var k := vs.size()
-	for q in [p - f - n, p + f - n, p + f + n, p - f + n]:
-		vs.append(Vector3(q.x, y, -q.y)); cs.append(c); cu.append(0.0); cu.append(0.0); cu.append(0.0); cu.append(0.0)
-	ix.append_array(PackedInt32Array([k, k + 1, k + 2, k, k + 2, k + 3]))
 
 
 ## One vehicle (or car) at distance `pos` along the line, facing the way it moves, kept right on roads.
 func _xf(r: World.Route, pos: float, dir: int, mpp: float, len: float, side: float) -> Transform3D:
 	pos = clampf(pos, 0, r.len)
 	var p := w.point_at(r, pos); var d := w.seg_dir(r, pos) * dir
-	var s := model_scale(mpp, len)
+	var s := maxf(1.0, 22.0 * mpp / len) if r.mode in ["TRAM", "METRO", "TRAIN"] else model_scale(mpp, len)
 	var right := Vector2(d.y, -d.x)
 	p += right * side * minf(s, 3.0)
 	var fwd := Vector3(d.x, 0, -d.y); var rt := Vector3(right.x, 0, -right.y)
@@ -230,7 +188,7 @@ func _one(put: Dictionary, k: String, r: World.Route, v: World.Vehicle, pos: flo
 
 ## A train: locomotive, then passenger coaches, then goods wagons when it has cargo on board.
 func _train(put: Dictionary, r: World.Route, v: World.Vehicle, col: Color, mpp: float) -> void:
-	var s := model_scale(mpp, 19.0)
+	var s := maxf(1.0, 22.0 * mpp / 19.0)
 	var cars := ["loco", "coach", "coach", "coach"]
 	var wag := clampi(ceili(v.cn / 40.0), 0, 4)
 	if wag == 0 and r.m.get("cargo", false): wag = 1

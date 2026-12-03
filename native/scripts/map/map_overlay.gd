@@ -14,7 +14,26 @@ var _font: Font
 var _bold: Font
 
 
+var _plate := StyleBoxFlat.new()
+
+
+## The industry whose picture is under a point on screen, or null.
+func ind_at(sp: Vector2) -> World.Industry:
+	if w == null or map.size >= 30000: return null
+	var k: float = clampf(remap(map.size, 30000.0, 3000.0, 0.55, 1.0), 0.55, 1.0)
+	var best: World.Industry = null; var bd := INF
+	for i: World.Industry in w.industries:
+		if not i.active: continue
+		var p := map.ground_to_screen(i.pos)
+		var r := Rect2(p - Vector2(22 * k, 40 * k), Vector2(44 * k, 46 * k))
+		if r.has_point(sp):
+			var d := p.distance_to(sp)
+			if d < bd: bd = d; best = i
+	return best
+
+
 func _ready() -> void:
+	_plate.bg_color = Color(UI.BOARD, 0.86); _plate.set_corner_radius_all(5); _plate.anti_aliasing = true
 	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.fonts(); _font = UI.sans_bold; _bold = UI.sans_black
 
@@ -127,38 +146,48 @@ func _draw() -> void:
 			var sp := map.ground_to_screen(hover) + Vector2(16, -18)
 			draw_string_outline(_font, sp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.85))
 			draw_string(_font, sp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.AMBER)
-	# industries and the airport: where cargo comes from and goes to
-	if w and map.size < 22000:
-		var cat_col := {"agri": Color("#7fbf6a"), "mine": Color("#b8a27a"), "make": Color("#d08a4a"), "trade": Color("#6aa7d8")}
-		for i: World.Industry in w.industries:
-			if not i.active: continue
+	# industries: each its own little picture, its name on a sign close in (or when it's part of what you're looking at)
+	if w and map.size < 30000:
+		var selI: World.Industry = w.industries[hud.sel["id"]] if hud and hud.sel.get("t") == "ind" else null
+		var wanted := {}
+		if selI:
+			wanted[selI.id] = true
+			for p in hud.partners(selI): wanted[p[0].id] = true
+		var fam: Dictionary = hud.chain_family(hud.ind_focus) if hud and hud.ind_focus != "" else {}
+		var k: float = clampf(remap(map.size, 30000.0, 3000.0, 0.55, 1.0), 0.55, 1.0)
+		if selI or not fam.is_empty(): k = maxf(k, 0.8)
+		# links first, under the pictures: dashed, amber from suppliers in, green out to buyers (as in the web game)
+		if selI:
+			var a := map.ground_to_screen(selI.pos)
+			for p in hud.partners(selI):
+				var b := map.ground_to_screen(p[0].pos)
+				var col := UI.AMBER if p[2] == "in" else Color("#7fd49b")
+				draw_dashed_line(b if p[2] == "in" else a, a if p[2] == "in" else b, Color(0, 0, 0, 0.55), 4.5, 9.0, true)
+				draw_dashed_line(b if p[2] == "in" else a, a if p[2] == "in" else b, col, 2.2, 9.0, true)
+		var list: Array = w.industries.filter(func(o): return o.active)
+		list.sort_custom(func(a, b): return a.pos.y > b.pos.y)   # further north drawn first: nearer ones stand in front
+		for i: World.Industry in list:
 			var sp := map.ground_to_screen(i.pos)
-			if sp.x < -20 or sp.y < -20 or sp.x > vs.x + 20 or sp.y > vs.y + 20: continue
-			var c: Color = cat_col[Defs.INDUSTRY[i.type]["cat"]]
-			if w.starved(i): c = UI.WARN
-			var cat: String = Defs.INDUSTRY[i.type]["cat"]
-			_badge(sp, 11.0, c, Icon.tex("cat_" + cat, 14, UI.AMBER_INK))
-			if map.size < 9000:
-				var name := T.t("ind_" + i.type)
-				var tr := Rect2(sp + Vector2(12, -9), _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12) + Vector2(8, 4))
-				if not taken.any(func(o): return o.intersects(tr)):
-					taken.append(tr); draw_string_outline(_font, tr.position + Vector2(4, 13), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.8))
-					draw_string(_font, tr.position + Vector2(4, 13), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c.lightened(0.3))
+			if sp.x < -40 or sp.y < -10 or sp.x > vs.x + 40 or sp.y > vs.y + 50: continue
+			var dim: bool = (selI != null and not wanted.has(i.id)) or (not fam.is_empty() and not fam.has(i.type))
+			var sz := IndArt.SIZE * k * (1.25 if i == selI else 1.0)
+			draw_texture_rect(IndArt.tex(i.type), Rect2(sp - Vector2(sz.x / 2, sz.y), sz), false, Color(1, 1, 1, 0.22 if dim else 1.0))
+			if dim: continue
+			if w.starved(i): draw_circle(sp + Vector2(sz.x * 0.42, -sz.y * 0.9), 4.5 * k, UI.WARN)
+			if map.size < 9000 or wanted.has(i.id) or not fam.is_empty():
+				var name: String = hud.ind_name(i) if hud else i.town
+				var cat: Color = IndArt.CAT_COL[Defs.INDUSTRY[i.type]["cat"]]
+				var tw := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+				var r := Rect2(sp + Vector2(-tw / 2 - 7, 3), Vector2(tw + 14, 18))
+				if taken.any(func(o): return o.intersects(r)) and not wanted.has(i.id): continue
+				taken.append(r)
+				draw_style_box(_plate, r)
+				draw_rect(Rect2(r.position + Vector2(0, 3), Vector2(3, 12)), cat)
+				draw_string(_font, r.position + Vector2(8, 13.5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UI.INK)
+		# the airport
 		var ap := map.ground_to_screen(w.airport_pos())
 		if Rect2(Vector2.ZERO, vs).grow(20).has_point(ap):
 			draw_circle(ap, 13, Color(UI.BOARD, 0.9)); draw_texture_rect(Icon.tex("AIR", 18, UI.AMBER), Rect2(ap - Vector2(9, 9), Vector2(18, 18)), false)
-	# a chosen industry's trading partners: what comes in (green) and where its goods can go (amber)
-	if w and hud and hud.sel.get("t") == "ind":
-		var me: World.Industry = w.industries[hud.sel["id"]]
-		var a := map.ground_to_screen(me.pos)
-		for p in hud.partners(me):
-			var b := map.ground_to_screen(p[0].pos)
-			var col := Color("#7fd49b") if p[2] == "in" else UI.AMBER
-			var from := b if p[2] == "in" else a; var to := a if p[2] == "in" else b
-			draw_line(from, to, Color(0, 0, 0, 0.6), 5.0, true); draw_line(from, to, col, 2.5, true)
-			var d := (to - from).normalized(); var tip := to - d * 14
-			draw_colored_polygon(PackedVector2Array([tip + d * 8, tip - d * 4 + d.orthogonal() * 6, tip - d * 4 - d.orthogonal() * 6]), col)
-		draw_arc(a, 16, 0, TAU, 32, UI.AMBER, 2.5, true)
 	# city events: where the crowd will be, and the 900 m it walks
 	if w and hud:
 		for ev in w.city_ev:

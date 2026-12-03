@@ -131,3 +131,14 @@ mesh; stops use use_colors (multiplied into COLOR).
 - Stop panel: rating reason, next vehicle per line (_next_at), where waiting people go, transfers, add to a nearby
   line (_join_line). Line detail: headway / round trip / holding. People mode: Events tool + map markers;
   industry panel: suppliers/buyers (partners()) with arrows on the map. New icons (vehicles, stops, events, groups).
+
+## Round 9 (industries like the web game, rail always 3D, panels)
+- IndArt (scripts/ui/ind_art.gd): the web game's 23 industry drawings (js/main.js drawIndustry) ported to SVG (40x38,
+  group-colour ground line), rasterised at 2x; drawn anchored at the bottom; names on dark signs
+  (hud.ind_name: the site's own name, or town + kind); tap hit-test in screen space (overlay.ind_at).
+- Chosen industry: nearest 3 suppliers + 3 buyers (web's partners()), dashed links (amber in, green out), everything
+  else faded. Chains list = web chainsHtml / OpenTTD industry chain: supplier chips -> industry (count) -> cargo ->
+  buyers/markets; tapping a row fades all but that chain (hud.ind_focus, chain_family).
+- Trams/metros/trains: 3D models at every zoom with the old scale max(1, 22*mpp/len); only buses/lorries/boats are dots.
+- Panels: drawn under the top bar and dock; fade only (no slide into the dock); fold button in every title (_collapsed);
+  UI.fit_width clips one-line text with an ellipsis so nothing widens a panel past its column; settings rows wrap.
