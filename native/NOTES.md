@@ -88,3 +88,10 @@ mesh; stops use use_colors (multiplied into COLOR).
 - toolbar and chips are made once and only shown/hidden/restyled (nothing freed under a finger); toast fades are
   bound to the toast; [ui] tool/chip/panel and [mem] lines every 30 s in the log.
 - native-check is manual now (the build runs the sim tests and the parse check on every push).
+- FOUND (first Android crash record, symbolized with native-symbolize): SIGSEGV on the "AudioTrack" thread in
+  AudioStreamPlaybackWAV::decode_samples<short> (audio_stream_wav.cpp:193) <- AudioServer::_mix_step. Godot plays
+  and reads the sample AT loop_end; Music had loop_end = n (one past the data). Fault address page-aligned
+  (SEGV_ACCERR): the read hit the guard page after the buffer, so it crashed only when the allocation happened to end
+  on a page -> "random" crashes some time into a session, on both renderers. Fix: loop_end = n - 1 plus silent
+  padding; Sfx sounds padded too. All the earlier UI theories were wrong.
+- Still open: the user saw a newly built metro station's marker "bouncing like crazy" just before that crash.

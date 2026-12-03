@@ -5,6 +5,7 @@ extends AudioStreamPlayer
 
 const RATE := 22050
 const BAR := 5.0    # seconds per chord
+const PAD := 64     # silent samples after the end, so the player never reads outside the sound
 
 
 func _ready() -> void:
@@ -30,7 +31,7 @@ static func _make() -> AudioStreamWAV:
 		[220.0, 261.63, 329.63], [146.83, 220.0, 293.66], [174.61, 220.0, 261.63], [164.81, 207.65, 246.94]]
 	var melody := [659.25, 0.0, 523.25, 587.33, 0.0, 493.88, 523.25, 0.0, 440.0, 0.0, 523.25, 493.88, 0.0, 440.0, 392.0, 0.0]
 	var n := int(chords.size() * BAR * RATE)
-	var data := PackedByteArray(); data.resize(n * 2)
+	var data := PackedByteArray(); data.resize((n + PAD) * 2)   # the tail stays silent: see loop_end below
 	for i in n:
 		var t := float(i) / RATE
 		var ci := int(t / BAR); var tb := fmod(t, BAR)
@@ -44,6 +45,10 @@ static func _make() -> AudioStreamWAV:
 			v += sin(TAU * mf * t) * 0.09 * exp(-tm * 1.6) + sin(TAU * mf * 2 * t) * 0.025 * exp(-tm * 3.0)
 		var s := int(clampf(v, -1, 1) * 30000)
 		data.encode_s16(i * 2, s)
+	for i in range(n, n + PAD): data.encode_s16(i * 2, 0)
 	var w := AudioStreamWAV.new(); w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = RATE; w.stereo = false; w.data = data
-	w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = n
+	# loop_end is the last sample Godot plays, and it reads that sample too: loop_end = n read one sample past the
+	# data, which crashed the game on the phone whenever the music came round (SIGSEGV in decode_samples, on
+	# Android's audio thread). So: the last real sample, with silent padding after it all the same.
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = n - 1
 	return w

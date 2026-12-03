@@ -12,6 +12,8 @@ func ok(c: bool, what: String) -> void:
 
 func _init() -> void:
 	tombstone()
+	var m := Music._make()
+	ok(m.loop_end < m.data.size() / 2 - 1, "music loop stays inside its sound (end %d of %d samples)" % [m.loop_end, m.data.size() / 2])
 	for id in ["izmir", "istanbul"]:
 		if FileAccess.file_exists("res://cities/%s/world.json" % id): city(id)
 		else: print("SKIP %s: no data" % id)

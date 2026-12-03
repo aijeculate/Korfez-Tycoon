@@ -25,6 +25,7 @@ static func _make(notes: Array) -> AudioStreamWAV:
 			var v := sin(TAU * f * t) * 0.75 + sin(TAU * f * 2 * t) * 0.18
 			var s := int(clampf(v * env * vol, -1, 1) * 32000)
 			data.append(s & 0xff); data.append((s >> 8) & 0xff)
+	for i in 128: data.append(0)   # silent tail: the player must never read past the sound (see Music)
 	var w := AudioStreamWAV.new(); w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = RATE; w.stereo = false; w.data = data
 	return w
 
