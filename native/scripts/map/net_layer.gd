@@ -114,13 +114,15 @@ func _build_heat() -> void:
 func _build_density() -> void:
 	var vs := PackedVector3Array(); var cs := PackedColorArray(); var ix := PackedInt32Array()
 	var lo := Color("#3b6fd1"); var mid := Color("#ffb020"); var hi := Color("#ff4d3d")
+	var top := 1.0   # measured against the busiest block, so the city's own hot spots stand out
+	for b: World.Block in w.blocks: top = maxf(top, b.pop + b.jobs)
 	for b: World.Block in w.blocks:
 		var n := b.pop + b.jobs
 		if n < 60: continue
-		var v := clampf(sqrt(n / 9000.0), 0.0, 1.0)
+		var v := clampf(pow(n / top, 0.6), 0.0, 1.0)
 		var c := lo.lerp(mid, v * 2) if v < 0.5 else mid.lerp(hi, v * 2 - 1)
-		c.a = 0.16 + 0.42 * v
-		var k := vs.size(); var r := 420.0
+		c.a = 0.03 + 0.42 * v * v   # quiet places barely tinted, busy ones glowing
+		var k := vs.size(); var r := 340.0
 		vs.append(Vector3(b.pos.x, 0, -b.pos.y)); cs.append(c)
 		for i in 12:
 			var a := TAU * i / 12.0
