@@ -105,7 +105,7 @@ func run() -> void:
 	print("pad click: ", ("stop %d m from the cursor" % roundi(w.stops.back().pos.distance_to(target_p))) if w.stops.size() > k0 else "no stop made")
 	await shot("06d-pad")
 	main.pad.active = false; G.set_setting("ui_scale", 1.0); await frames(10)
-	main.hud.stop_kind = "road"; main.hud.set_tool("stop"); map.look_at_point(w.point_at(r0, r0.len * 0.3), 3000); map.yaw = 0.5
+	main.hud.stop_kind = "road"; main.hud.tool = ""; main.hud.set_tool("stop"); map.look_at_point(w.point_at(r0, r0.len * 0.3), 9000); map.yaw = 0.5
 	main.overlay.hover = w.point_at(r0, r0.len * 0.3) + Vector2(400, 200)
 	await settle(map); await shot("06b-zones")
 	main.hud.set_tool(""); main.hud.mode = "people"; main.hud._fill_tools(); main.hud.set_tool("wants")
