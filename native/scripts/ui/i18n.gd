@@ -2,6 +2,18 @@ class_name T
 ## Words in Turkish first, English second. T.t("key", {"name": ...}) fills {name}.
 
 const TR := {
+	"tool_events": "Etkinlik", "eventsSub": "Kalabalık, 900 m içindeki duraklarını kullanır; iki saat önceden gelmeye başlar.",
+	"noEvents": "Yakında etkinlik yok. Etkinlikler birkaç saat önceden duyurulur.", "evk_match": "Maç", "evk_fair": "Fuar", "evk_concert": "Konser", "evk_storm": "Fırtına",
+	"evNow": "Şimdi", "evAt": "{d}. gün, {h}", "evCrowd": "yaklaşık {n} kişi", "evStop": "Kalabalık {s} durağını kullanabilir.",
+	"evNoStop": "900 m içinde durağın yok: yakına bir durak kurup bir hatta ekle, kalabalık gelsin.", "evCame": "Şimdiye kadar {n} kişi hatlarınla geldi.",
+	"evStorm": "{h}'dan itibaren {n} saat vapurlar limandan çıkamaz. Kıyı boyunca otobüs ya da metro yolcuları taşıyabilir.",
+	"pFrom": "Hammaddesini alabileceği yerler", "pTo": "Ürettiğini satabileceği yerler", "pNone": "Yakınlarda yok.",
+	"nextDep": "Sıradaki araçlar", "depNow": "şimdi", "depMin": "{n} dk", "depNone": "sefer yok", "goingTo": "Bekleyenler nereye gidiyor",
+	"nobody": "Bekleyen yok.", "xfer": "Aktarma", "walkMin": "{n} dk yürüme", "noXfer": "Yürüme mesafesinde başka durak yok.",
+	"ratingWhy": "Son araç {m} dk önce uğradı.", "ratingNever": "Henüz araç uğramadı.",
+	"ratingLow": "Puanı düşük duraklar daha az kullanılır, yükün bir kısmı kaybolur. Araçları daha sık gönder.",
+	"joinLine": "Bir hatta ekle", "joinRow": "{name} hattına ekle · {km} km", "tJoined": "{stop}, {name} hattına eklendi",
+	"headway": "Her {m} dakikada bir araç, tur {loop} dk.", "headway1": "Tek araç, tur {loop} dk.", "holding": "Araçlar aralarını korumak için duraklarda bekler.",
 	"when": "{d}. gün, {h}", "rush": "yoğun saat",
 	"mode_build": "İnşa", "mode_people": "Şehir",
 	"tool_stop": "Durak", "tool_line": "Hat", "tool_list": "Hatlar", "tool_wants": "İstekler", "tool_districts": "Semtler", "tool_inds": "Sanayi", "tool_subs": "Teşvikler",
@@ -80,6 +92,18 @@ const TR := {
 }
 
 const EN := {
+	"tool_events": "Events", "eventsSub": "The crowd uses your stops within 900 m and starts arriving two hours before.",
+	"noEvents": "No events coming up. They're announced a few hours ahead.", "evk_match": "Match", "evk_fair": "Fair", "evk_concert": "Concert", "evk_storm": "Storm",
+	"evNow": "Now", "evAt": "Day {d}, {h}", "evCrowd": "about {n} people", "evStop": "The crowd can use {s}.",
+	"evNoStop": "You have no stop within 900 m: build one nearby and put it on a line, and the crowd will come.", "evCame": "{n} people have come on your lines so far.",
+	"evStorm": "From {h}, ferries can't leave port for {n} hours. Buses or the metro along the shore can carry their passengers.",
+	"pFrom": "Can get its raw materials from", "pTo": "Can sell what it makes to", "pNone": "None nearby.",
+	"nextDep": "Next departures", "depNow": "now", "depMin": "{n} min", "depNone": "no service", "goingTo": "Where the waiting people are going",
+	"nobody": "Nobody waiting.", "xfer": "Transfers", "walkMin": "{n} min walk", "noXfer": "No other stop within walking distance.",
+	"ratingWhy": "Last vehicle called {m} min ago.", "ratingNever": "No vehicle has called yet.",
+	"ratingLow": "People use badly rated stops less, and part of the cargo is lost. Send vehicles more often.",
+	"joinLine": "Add to a line", "joinRow": "Add to line {name} · {km} km", "tJoined": "{stop} added to line {name}",
+	"headway": "A vehicle every {m} min, round trip {loop} min.", "headway1": "One vehicle, round trip {loop} min.", "holding": "Vehicles wait at stops to keep their spacing.",
 	"when": "Day {d}, {h}", "rush": "rush hour",
 	"mode_build": "Build", "mode_people": "City",
 	"tool_stop": "Stop", "tool_line": "Line", "tool_list": "Lines", "tool_wants": "Wishes", "tool_districts": "Districts", "tool_inds": "Industry", "tool_subs": "Subsidies",

@@ -116,3 +116,18 @@ mesh; stops use use_colors (multiplied into COLOR).
 - Interface: floating dock (mode pill + tools, icon centred over label via containers, amber bar under the chosen
   tool), pill chips, rounder panels, messages with an accent edge; wide screens: panel column on the left, dock and
   chips centred to its right. No focus rings anywhere (they lingered as amber frames after taps).
+
+## Round 8 (controller again, touch scrolling, panels, icons)
+- Right stick root cause (Godot source): Android passes joypads to Godot by NAME only (no GUID); unknown names get
+  the fallback "Default Android Gamepad" mapping, which treats raw axes 2-5 as rightx/righty/lefttrigger/righttrigger
+  while Android numbers axes in sorted Android-axis-id order; trigger outputs are squashed to 0..1, so a stick axis
+  landing there never goes negative. Now: Input.remove_joy_mapping("Default Android Gamepad") on Android, and
+  Pad._identify asks Android (InputDevice.getMotionRanges via JavaClassWrapper) for the sorted axis ids -> right stick
+  = Z/RZ (else RX/RY), triggers = LTRIGGER/RTRIGGER (else BRAKE/GAS, else the other pair). Fallback: learn axes that
+  go both ways. [pad] lines in the log (name, known, Android axes, first axis samples). Holding A never drags.
+- Touch: buttons inside scroll areas use MOUSE_FILTER_PASS (UI.let_scroll) so a drag scrolls (Godot cancels the press
+  via NOTIFICATION_SCROLL_BEGIN); chips scroll sideways; no hover highlight on phones (UI.hover_or).
+- Zoomed-out rail: tiny top-down cars (true length, min px) instead of snakes; stop badges get distinct heights.
+- Stop panel: rating reason, next vehicle per line (_next_at), where waiting people go, transfers, add to a nearby
+  line (_join_line). Line detail: headway / round trip / holding. People mode: Events tool + map markers;
+  industry panel: suppliers/buyers (partners()) with arrows on the map. New icons (vehicles, stops, events, groups).

@@ -31,6 +31,13 @@ func _zone(p: Vector2, r: float, c: Color, fill: float, strong: bool) -> void:
 	draw_polyline(pts, Color(c, 0.75 if strong else 0.35), 2.0 if strong else 1.2, true)
 
 
+## A round marker with an icon: a dark rim, a coloured face.
+func _badge(sp: Vector2, r: float, c: Color, icon: Texture2D) -> void:
+	draw_circle(sp, r + 2, Color(UI.BOARD, 0.92)); draw_circle(sp, r, c)
+	var sz := icon.get_size()
+	draw_texture(icon, sp - sz / 2)
+
+
 func ring(p: Vector2, c: Color) -> void:
 	_rings.append([p, c, Time.get_ticks_msec()])
 
@@ -129,9 +136,8 @@ func _draw() -> void:
 			if sp.x < -20 or sp.y < -20 or sp.x > vs.x + 20 or sp.y > vs.y + 20: continue
 			var c: Color = cat_col[Defs.INDUSTRY[i.type]["cat"]]
 			if w.starved(i): c = UI.WARN
-			var r := Rect2(sp - Vector2(9, 9), Vector2(18, 18))
-			draw_rect(r.grow(2), Color(UI.BOARD, 0.9)); draw_rect(r, c)
-			draw_texture_rect(Icon.tex("inds", 14, UI.AMBER_INK), Rect2(sp - Vector2(7, 7), Vector2(14, 14)), false)
+			var cat: String = Defs.INDUSTRY[i.type]["cat"]
+			_badge(sp, 11.0, c, Icon.tex("cat_" + cat, 14, UI.AMBER_INK))
 			if map.size < 9000:
 				var name := T.t("ind_" + i.type)
 				var tr := Rect2(sp + Vector2(12, -9), _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12) + Vector2(8, 4))
@@ -141,6 +147,31 @@ func _draw() -> void:
 		var ap := map.ground_to_screen(w.airport_pos())
 		if Rect2(Vector2.ZERO, vs).grow(20).has_point(ap):
 			draw_circle(ap, 13, Color(UI.BOARD, 0.9)); draw_texture_rect(Icon.tex("AIR", 18, UI.AMBER), Rect2(ap - Vector2(9, 9), Vector2(18, 18)), false)
+	# a chosen industry's trading partners: what comes in (green) and where its goods can go (amber)
+	if w and hud and hud.sel.get("t") == "ind":
+		var me: World.Industry = w.industries[hud.sel["id"]]
+		var a := map.ground_to_screen(me.pos)
+		for p in hud.partners(me):
+			var b := map.ground_to_screen(p[0].pos)
+			var col := Color("#7fd49b") if p[2] == "in" else UI.AMBER
+			var from := b if p[2] == "in" else a; var to := a if p[2] == "in" else b
+			draw_line(from, to, Color(0, 0, 0, 0.6), 5.0, true); draw_line(from, to, col, 2.5, true)
+			var d := (to - from).normalized(); var tip := to - d * 14
+			draw_colored_polygon(PackedVector2Array([tip + d * 8, tip - d * 4 + d.orthogonal() * 6, tip - d * 4 - d.orthogonal() * 6]), col)
+		draw_arc(a, 16, 0, TAU, 32, UI.AMBER, 2.5, true)
+	# city events: where the crowd will be, and the 900 m it walks
+	if w and hud:
+		for ev in w.city_ev:
+			if ev["end"] <= w.t or ev["kind"] == "storm": continue
+			var now: bool = w.t >= ev["start"]
+			if now or hud.tool == "events": _zone(ev["p"], 900.0, UI.AMBER, 0.06 if now else 0.03, now)
+			var sp := map.ground_to_screen(ev["p"])
+			if not Rect2(Vector2.ZERO, vs).grow(30).has_point(sp): continue
+			_badge(sp, 14.0, UI.AMBER, Icon.tex("ev_" + ev["kind"], 18, UI.AMBER_INK))
+			if map.size < 30000:
+				var txt: String = ev["name"]
+				draw_string_outline(_bold, sp + Vector2(18, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.85))
+				draw_string(_bold, sp + Vector2(18, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.AMBER)
 	# rings
 	var keep: Array = []
 	for g in _rings:

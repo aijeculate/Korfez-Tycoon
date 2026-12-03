@@ -128,8 +128,11 @@ func _build_stops() -> void:
 		var c: Color = STOP_COL.get(s.kind, Color.WHITE)
 		if s.routes.is_empty(): c = c.darkened(0.45)
 		var rim := Color("#0e1013") if s.kind == "road" else Color.WHITE
-		MapChunk.disc(s.pos, 0.0, rim, px + 4.0, vs, cs, cu, ix)
-		MapChunk.disc(s.pos, 0.3, c, px, vs, cs, cu, ix)
+		# overlapping badges each get their own height (stations above stops, then by number), so where two overlap
+		# one is always cleanly on top instead of the two flickering through each other
+		var y := (3.0 if px > 9.5 else 0.0) + (s.id % 50) * 0.05
+		MapChunk.disc(s.pos, y, rim, px + 4.0, vs, cs, cu, ix)
+		MapChunk.disc(s.pos, y + 0.025, c, px, vs, cs, cu, ix)
 	_stops.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
 
 

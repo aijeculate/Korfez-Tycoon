@@ -55,7 +55,7 @@ static func build() -> Theme:
 	# buttons: quiet by default, the board's press colour when touched, amber outline when focused (controller, keys)
 	var plain := box(Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0, 12)
 	var hover := box(PRESS, 8, Color(0, 0, 0, 0), 0, 12)
-	t.set_stylebox("normal", "Button", plain); t.set_stylebox("hover", "Button", hover); t.set_stylebox("pressed", "Button", box(PRESS.lightened(0.04), 8, Color(0, 0, 0, 0), 0, 12))
+	t.set_stylebox("normal", "Button", plain); t.set_stylebox("hover", "Button", hover_or(plain, hover)); t.set_stylebox("pressed", "Button", box(PRESS.lightened(0.04), 8, Color(0, 0, 0, 0), 0, 12))
 	# touch and the controller cursor never need a focus ring: it only lingered as a stray amber frame after a tap
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new()); t.set_stylebox("disabled", "Button", plain)
 	t.set_color("font_color", "Button", INK); t.set_color("font_hover_color", "Button", INK); t.set_color("font_pressed_color", "Button", AMBER)
@@ -64,12 +64,12 @@ static func build() -> Theme:
 	t.set_constant("h_separation", "Button", 8)
 	# a filled amber button for the main action
 	t.set_type_variation("Primary", "Button")
-	t.set_stylebox("normal", "Primary", box(AMBER, 8, AMBER, 0, 14)); t.set_stylebox("hover", "Primary", box(AMBER.lightened(0.08), 8, AMBER, 0, 14))
+	t.set_stylebox("normal", "Primary", box(AMBER, 8, AMBER, 0, 14)); t.set_stylebox("hover", "Primary", hover_or(box(AMBER, 8, AMBER, 0, 14), box(AMBER.lightened(0.08), 8, AMBER, 0, 14)))
 	t.set_stylebox("pressed", "Primary", box(AMBER.darkened(0.1), 8, AMBER, 0, 14)); t.set_stylebox("disabled", "Primary", box(Color(AMBER, 0.35), 8, AMBER, 0, 14))
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: t.set_color(k, "Primary", AMBER_INK)
 	# an outlined button for secondary actions
 	t.set_type_variation("Plain", "Button")
-	t.set_stylebox("normal", "Plain", box(Color(0, 0, 0, 0), 8, RULE, 1, 12)); t.set_stylebox("hover", "Plain", box(PRESS, 8, RULE, 1, 12))
+	t.set_stylebox("normal", "Plain", box(Color(0, 0, 0, 0), 8, RULE, 1, 12)); t.set_stylebox("hover", "Plain", hover_or(box(Color(0, 0, 0, 0), 8, RULE, 1, 12), box(PRESS, 8, RULE, 1, 12)))
 	t.set_stylebox("pressed", "Plain", box(PRESS.lightened(0.04), 8, RULE, 1, 12))
 	t.set_type_variation("Danger", "Plain"); t.set_color("font_color", "Danger", BAD); t.set_color("font_hover_color", "Danger", BAD)
 	# panels
@@ -105,6 +105,17 @@ static func money(v: float) -> String:
 
 static func num(v: float) -> String:
 	var s := money(v); return s.replace("₺", "")
+
+
+## Buttons in a scrolling list hand the touch on to the list as well: a finger that moves scrolls it (and the button
+## lets go of its press), instead of being kept by whichever button it landed on.
+static func let_scroll(root: Node) -> void:
+	for c in root.find_children("*", "BaseButton", true, false): (c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+## On a touch screen "hover" only means a finger passing by: buttons don't light up for it there.
+static func hover_or(normal: StyleBox, hover: StyleBox) -> StyleBox:
+	return normal if OS.has_feature("mobile") else hover
 
 
 static func label(text: String, variation := "", size := 0) -> Label:

@@ -2,7 +2,7 @@ class_name Vehicles
 extends Node3D
 ## Every bus, tram, metro, train, ferry and lorry moving along its line. Up close (the tilted, isometric view) each is
 ## a small 3D model in its line's colours. Zoomed out the models would be specks or giants, so instead buses, lorries
-## and boats are dots and trams, metros and trains short snakes sliding along the line.
+## and boats are dots and trams, metros and trains tiny top-down trains.
 
 const LIVERY := 1.0
 var map: MapView
@@ -153,8 +153,13 @@ static func model_scale(mpp: float, len: float) -> float:
 	return clampf(14.0 * mpp / len, 1.0, 4.0)
 
 
-# ---------------------------------------------------------------- zoomed out: dots and snakes
-const SNAKE := {"TRAM": 20.0, "METRO": 32.0, "TRAIN": 34.0}   # snake length, screen pixels
+# ---------------------------------------------------------------- zoomed out: dots and little trains
+## Zoomed out: buses, lorries and boats are dots; trams, metros and trains are tiny top-down trains, each car its real
+## shape and length but never shorter than a few pixels, so where the 3D models take over a metro is as long as before.
+const CARS := {   # mode -> [length m, width m, min length px] per car, front first
+	"TRAM": [[10.6, 2.4, 3.0], [10.6, 2.4, 3.0], [10.6, 2.4, 3.0]],
+	"METRO": [[19.4, 2.8, 3.6], [19.4, 2.8, 3.6], [19.4, 2.8, 3.6], [19.4, 2.8, 3.6]],
+}
 const DARK := Color(0.055, 0.06, 0.07)
 
 
@@ -165,12 +170,20 @@ func _markers(mpp: float) -> void:
 		var col := Defs.color(r.mode)
 		for v: World.Vehicle in r.vehicles:
 			if v.parked: continue
-			if SNAKE.has(r.mode):
-				var pts := _sub(r, v.pos - v.dir * SNAKE[r.mode] * mpp, v.pos)
-				if pts.size() < 2: continue
-				MapChunk.ribbon(pts, 0.0, DARK, 9.0, 0.0, vs, cs, cu, ix)
-				MapChunk.ribbon(pts, 0.3, col.lightened(0.5), 5.0, 0.0, vs, cs, cu, ix)
-				MapChunk.disc(w.point_at(r, clampf(v.pos, 0, r.len)), 0.6, Color.WHITE, 6.0, vs, cs, cu, ix, 10)
+			if r.mode in ["TRAM", "METRO", "TRAIN"]:
+				var cars: Array = CARS.get(r.mode, []) if r.mode != "TRAIN" else _train_cars(r, v)
+				var back := 0.0
+				for c in cars:
+					var L: float = maxf(c[0], c[2] * mpp); var W: float = maxf(c[1], 4.5 * mpp)
+					var at := v.pos - v.dir * (back + L / 2)
+					if r.ring: at = fposmod(at, r.len)
+					at = clampf(at, 0, r.len)
+					var p := w.point_at(r, at); var d := w.seg_dir(r, at) * v.dir
+					var body: Color = c[3] if c.size() > 3 else col.lightened(0.2)
+					_quad(p, d, L + 2 * mpp, W + 2 * mpp, 0.0, DARK, vs, cs, cu, ix)
+					_quad(p, d, L, W, 0.3, body, vs, cs, cu, ix)
+					_quad(p, d, L - 1.5 * mpp, W * 0.42, 0.6, body.lightened(0.55), vs, cs, cu, ix)   # the roof
+					back += L + 1.2 * mpp
 			else:
 				var boat := r.mode in ["FERRY", "SHIP"]
 				var p := w.point_at(r, clampf(v.pos, 0, r.len))
@@ -179,25 +192,24 @@ func _markers(mpp: float) -> void:
 	_far.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
 
 
-## The part of a line between two distances along it; on a ring it carries on round the end.
-func _sub(r: World.Route, a: float, b: float) -> PackedVector2Array:
-	if a > b:
-		var t := a
-		a = b; b = t
-	if r.ring and r.len > 0:
-		if a < 0:
-			var o := _sub(r, a + r.len, r.len); o.append_array(_sub(r, 0.0, b)); return o
-		if b > r.len:
-			var o := _sub(r, a, r.len); o.append_array(_sub(r, 0.0, b - r.len)); return o
-	a = clampf(a, 0, r.len); b = clampf(b, 0, r.len)
-	var out := PackedVector2Array()
-	if b - a < 0.5: return out
-	out.append(w.point_at(r, a))
-	var i := r.cum.bsearch(a, false)
-	while i < r.cum.size() and r.cum[i] < b:
-		out.append(r.coords[i]); i += 1
-	out.append(w.point_at(r, b))
+## A train's cars as for the 3D model: locomotive in the line's colour, three coaches, goods wagons when it has cargo.
+func _train_cars(r: World.Route, v: World.Vehicle) -> Array:
+	var col := Defs.color(r.mode)
+	var out: Array = [[19.0, 2.9, 3.6, col.lightened(0.1)]]
+	for i in 3: out.append([25.0, 2.9, 3.6, Color(0.84, 0.86, 0.88)])
+	var wag := clampi(ceili(v.cn / 40.0), 0, 4)
+	if wag == 0 and r.m.get("cargo", false): wag = 1
+	for i in wag: out.append([15.0, 2.8, 3.0, Color("#8a6644")])
 	return out
+
+
+## A rectangle centred on `p`, `L` long along `d` and `W` wide, in metres (the ribbon shader leaves it as it is).
+func _quad(p: Vector2, d: Vector2, L: float, W: float, y: float, c: Color, vs: PackedVector3Array, cs: PackedColorArray, cu: PackedFloat32Array, ix: PackedInt32Array) -> void:
+	var n := Vector2(-d.y, d.x) * W / 2; var f := d * L / 2
+	var k := vs.size()
+	for q in [p - f - n, p + f - n, p + f + n, p - f + n]:
+		vs.append(Vector3(q.x, y, -q.y)); cs.append(c); cu.append(0.0); cu.append(0.0); cu.append(0.0); cu.append(0.0)
+	ix.append_array(PackedInt32Array([k, k + 1, k + 2, k, k + 2, k + 3]))
 
 
 ## One vehicle (or car) at distance `pos` along the line, facing the way it moves, kept right on roads.

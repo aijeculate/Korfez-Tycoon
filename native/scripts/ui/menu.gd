@@ -145,6 +145,7 @@ func _show_page_now(p: String) -> void:
 		"cities": _cities()
 		"settings": _settings()
 		"about": _about()
+	UI.let_scroll(page_box)
 	# rows come in one after another
 	var i := 0
 	for c in page_box.get_children():
@@ -161,7 +162,7 @@ func _row(icon: String, text: String, sub := "", cb := Callable(), accent := fal
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var n := UI.box(Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0); var h := UI.box(UI.PRESS, 8, Color(0, 0, 0, 0), 0)
 	h.border_color = UI.AMBER; h.border_width_left = 3
-	b.add_theme_stylebox_override("normal", n); b.add_theme_stylebox_override("hover", h); b.add_theme_stylebox_override("pressed", h); b.add_theme_stylebox_override("focus", h)
+	b.add_theme_stylebox_override("normal", n); b.add_theme_stylebox_override("hover", UI.hover_or(n, h)); b.add_theme_stylebox_override("pressed", h); b.add_theme_stylebox_override("focus", h)
 	var r := HBoxContainer.new(); r.set_anchors_preset(Control.PRESET_FULL_RECT); r.offset_left = 12; r.offset_right = -10; r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_theme_constant_override("separation", 14)
 	var ic := TextureRect.new(); ic.texture = Icon.tex(icon, 24, UI.AMBER); ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED; ic.custom_minimum_size.x = 26
@@ -226,7 +227,7 @@ func _new() -> void:
 		var c: Dictionary = Defs.CITIES[id]; var ok := Game.city_available(id)
 		var card := Button.new(); card.custom_minimum_size.y = 110; card.focus_mode = Control.FOCUS_ALL; card.disabled = not ok
 		var n := UI.box(UI.PAPER, 12, UI.RULE, 1); var h := UI.box(UI.PRESS, 12, UI.AMBER, 2)
-		card.add_theme_stylebox_override("normal", n); card.add_theme_stylebox_override("hover", h); card.add_theme_stylebox_override("focus", h)
+		card.add_theme_stylebox_override("normal", n); card.add_theme_stylebox_override("hover", UI.hover_or(n, h)); card.add_theme_stylebox_override("focus", h)
 		card.add_theme_stylebox_override("pressed", h); card.add_theme_stylebox_override("disabled", n)
 		var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 18; v.offset_top = 14; v.offset_right = -14
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_theme_constant_override("separation", 0)

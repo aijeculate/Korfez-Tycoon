@@ -22,47 +22,106 @@ func _ready() -> void:
 		if not String(a).begins_with("ui_"): continue
 		for ev in InputMap.action_get_events(a):
 			if ev is InputEventJoypadMotion or ev is InputEventJoypadButton: InputMap.action_erase_event(a, ev)
+	_drop_generic_layout()
 
 
 # ---------------------------------------------------------------- which axis is which
-## Godot knows the standard layout only for controllers in its database. For any other one Android hands the axes
-## over in its own order, which on many pads puts the right stick's up/down where a trigger should be (the map then
-## only wiggled). So it is worked out from use: stick axes go negative, triggers never do.
-var _seen := {}   # raw axis -> lowest value seen
+## On Android Godot knows a controller only by name. For names it doesn't recognise it falls back to a generic layout
+## that takes axes 2-5 as right stick x/y and the triggers, but Android numbers a controller's axes in its own sorted
+## order (left stick, then Z, RX, RY, RZ, triggers...), so on many pads the right stick's up/down sat on a "trigger"
+## and was squashed to 0..1: the map only shook. So on Android the generic layout is dropped (axes arrive as Android
+## numbers them) and Android itself is asked which axis is which, by its standard names. If that fails, the roles
+## are learnt from use: stick axes go both ways from the middle.
+const A_RX := 12; const A_RY := 13; const A_Z := 11; const A_RZ := 14
+const A_LTRIGGER := 17; const A_RTRIGGER := 18; const A_GAS := 22; const A_BRAKE := 23
+var _roles := {}   # "rx", "ry", "lt", "rt" -> axis number as the game receives it
+var _lo := {}; var _hi := {}   # per axis: lowest and highest value seen
+var _logged := 0
 
 
-func _stick_axes() -> Array:
+func _drop_generic_layout() -> void:
+	if OS.get_name() == "Android": Input.remove_joy_mapping("Default Android Gamepad")
+	Input.joy_connection_changed.connect(func(d, on):
+		if on: _identify.call_deferred(d))
+	for d in Input.get_connected_joypads(): _identify.call_deferred(d)
+
+
+func _identify(d: int) -> void:
+	_roles = {}; _lo = {}; _hi = {}
+	print("[pad] %s, known layout: %s" % [Input.get_joy_name(d), Input.is_joy_known(d)])
+	if Input.is_joy_known(d) or OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"): return
+	var IDev = JavaClassWrapper.wrap("android.view.InputDevice")
+	if IDev == null: return
+	var ids = IDev.getDeviceIds()
+	if ids == null: return
+	for id in ids:
+		var dev = IDev.getDevice(id)
+		if dev == null or str(dev.getName()) != Input.get_joy_name(d): continue
+		var axes: Array = []
+		var ranges = dev.getMotionRanges()
+		for i in ranges.size():
+			var r = ranges.get(i)
+			if not (r.isFromSource(0x01000010) or r.isFromSource(0x00000401)): continue   # joystick or gamepad
+			var ax: int = r.getAxis()
+			if ax == 15 or ax == 16 or axes.has(ax): continue   # the d-pad comes separately
+			axes.append(ax)
+		axes.sort()
+		var at := func(a: int) -> int: return axes.find(a)
+		# Android's convention: right stick on Z and RZ; otherwise RX and RY (and then Z/RZ are often the triggers)
+		var z_stick: bool = axes.has(A_Z) and axes.has(A_RZ)
+		_roles["rx"] = at.call(A_Z) if z_stick else at.call(A_RX)
+		_roles["ry"] = at.call(A_RZ) if z_stick else at.call(A_RY)
+		var lt: int = at.call(A_LTRIGGER); var rt: int = at.call(A_RTRIGGER)
+		if lt < 0: lt = at.call(A_BRAKE)
+		if rt < 0: rt = at.call(A_GAS)
+		if lt < 0 and z_stick: lt = at.call(A_RX)
+		if rt < 0 and z_stick: rt = at.call(A_RY)
+		if lt < 0 and not z_stick: lt = at.call(A_Z)
+		if rt < 0 and not z_stick: rt = at.call(A_RZ)
+		_roles["lt"] = lt; _roles["rt"] = rt
+		print("[pad] Android axes %s -> right stick %d/%d, triggers %d/%d" % [axes, _roles["rx"], _roles["ry"], lt, rt])
+		return
+
+
+func _axis(d: int, a: int) -> float:
+	return Input.get_joy_axis(d, a) if a >= 0 else 0.0
+
+
+func _learnt_sticks() -> Array:
 	var out: Array = []
-	for a in range(2, 10):
-		if _seen.get(a, 0.0) < -0.35: out.append(a)
+	for a in range(2, 12):
+		if _lo.get(a, 0.0) < -0.4 and _hi.get(a, 0.0) > 0.4: out.append(a)
 	return out
 
 
 func right_stick() -> Vector2:
 	if Input.is_joy_known(_dev): return Vector2(Input.get_joy_axis(_dev, JOY_AXIS_RIGHT_X), Input.get_joy_axis(_dev, JOY_AXIS_RIGHT_Y))
-	var st := _stick_axes()
-	var ax: int = st[0] if st.size() > 0 else JOY_AXIS_RIGHT_X
-	var ay: int = st[1] if st.size() > 1 else JOY_AXIS_RIGHT_Y
-	if st.size() == 1 and ax == JOY_AXIS_RIGHT_Y: ax = JOY_AXIS_RIGHT_X   # only the up/down axis learnt so far
-	return Vector2(Input.get_joy_axis(_dev, ax), Input.get_joy_axis(_dev, ay))
+	if _roles.get("rx", -1) >= 0 and _roles.get("ry", -1) >= 0: return Vector2(_axis(_dev, _roles["rx"]), _axis(_dev, _roles["ry"]))
+	var st := _learnt_sticks()
+	if st.size() >= 2: return Vector2(_axis(_dev, st[0]), _axis(_dev, st[1]))
+	return Vector2.ZERO   # not worked out yet: better still than a map that drifts
 
 
 ## Left and right trigger, 0..1.
 func triggers() -> Vector2:
 	if Input.is_joy_known(_dev): return Vector2(Input.get_joy_axis(_dev, JOY_AXIS_TRIGGER_LEFT), Input.get_joy_axis(_dev, JOY_AXIS_TRIGGER_RIGHT))
-	var st := _stick_axes(); var tr: Array = []
-	for a in range(2, 10):
-		if not st.has(a) and _seen.has(a): tr.append(a)
-	if st.size() < 2: return Vector2.ZERO   # until both stick axes are known, a stick pushed one way looks like a trigger
-	var l: float = Input.get_joy_axis(_dev, tr[0]) if tr.size() > 0 else 0.0
-	var r: float = Input.get_joy_axis(_dev, tr[1]) if tr.size() > 1 else 0.0
-	return Vector2(maxf(0, l), maxf(0, r))
+	if _roles.has("lt"): return Vector2(_trig(_roles["lt"]), _trig(_roles["rt"]))
+	return Vector2.ZERO
+
+
+func _trig(a: int) -> float:   # some pads run a trigger from -1 (out) to 1 (in), others from 0 to 1
+	if a < 0: return 0.0
+	var v := _axis(_dev, a)
+	return clampf((v + 1) / 2, 0, 1) if _lo.get(a, 0.0) < -0.5 else clampf(v, 0, 1)
 
 
 func _input(e: InputEvent) -> void:
-	if e is InputEventJoypadMotion and e.axis >= 2: _seen[e.axis] = minf(_seen.get(e.axis, 0.0), e.axis_value)
+	if e is InputEventJoypadMotion and e.axis >= 2:
+		_lo[e.axis] = minf(_lo.get(e.axis, 0.0), e.axis_value); _hi[e.axis] = maxf(_hi.get(e.axis, 0.0), e.axis_value)
+		if _logged < 40 and absf(e.axis_value) > 0.6:   # a few samples in the log, for controllers that still misbehave
+			_logged += 1; print("[pad] axis %d = %.2f" % [e.axis, e.axis_value])
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.3):
-		if e.device != _dev: _seen = {}
+		if e.device != _dev: _identify(e.device)
 		_dev = e.device
 		if not active: active = true; pos = get_viewport_rect().size / 2; queue_redraw()
 	elif e is InputEventScreenTouch or (e is InputEventMouseMotion and not e.has_meta("pad")):
@@ -135,7 +194,7 @@ func _process(delta: float) -> void:
 		var vs := get_viewport_rect().size; pos = pos.clamp(Vector2.ZERO, vs)
 		var mv := InputEventMouseMotion.new(); mv.position = pos; mv.global_position = pos; mv.set_meta("pad", true)
 		mv.relative = pos - before
-		mv.button_mask = MOUSE_BUTTON_MASK_LEFT if Input.is_joy_button_pressed(dev, JOY_BUTTON_A) else 0
+		mv.button_mask = 0   # A only clicks: holding it while moving must not drag the map
 		get_viewport().push_input(mv, true)
 		# at the edge of the screen the map scrolls
 		if Game.settings.get("edge_pan", true) and not main.menu.visible:

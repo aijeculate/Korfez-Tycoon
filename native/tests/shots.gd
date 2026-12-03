@@ -111,7 +111,23 @@ func run() -> void:
 	main.hud.set_tool(""); main.hud.mode = "people"; main.hud._fill_tools(); main.hud.set_tool("wants")
 	map.look_at_point(w.point_at(r0, r0.len * 0.5), 14000); map.yaw = 0
 	await settle(map); await shot("06c-people")
+	# a city event, and an industry with its trading partners
+	w.ev_next = 0.0; w._event_plan()
+	main.hud.set_tool("events"); await settle(map); await shot("06e-events")
+	main.hud.set_tool("")
+	var ind: World.Industry = null
+	for i2: World.Industry in w.industries:
+		if i2.active and not Defs.INDUSTRY[i2.type].get("in", []).is_empty(): ind = i2; break
+	if ind:
+		main.hud.sel = {"t": "ind", "id": ind.id}; map.look_at_point(ind.pos, 16000); main.hud.render_sheet(true)
+		await settle(map); await shot("06f-industry")
+	main.hud.sel = {}
 	main.hud.mode = "build"; main.hud._fill_tools(); main.hud.set_tool("")
+	# a stop's details: next vehicles, transfers, lines to join
+	var st: World.Stop = w.stops[r0.sid[1]]
+	main.hud.select_stop(st.id); map.look_at_point(st.pos, 2500); await settle(map); await frames(10)
+	await shot("06g-stop")
+	main.hud.sel = {}; main.hud.render_sheet(true)
 	root.size = Vector2i(540, 1170); await frames(20)
 	main.hud.set_tool("list"); await settle(map)
 	await shot("07-phone")

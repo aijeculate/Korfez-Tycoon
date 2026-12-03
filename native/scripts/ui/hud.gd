@@ -50,7 +50,7 @@ var _live: Array = []
 var compass: Button
 var _needle: Control          # little updaters for numbers on the panel, run twice a second
 
-const TOOLS := {"build": ["stop", "line", "list"], "people": ["wants", "districts", "inds", "subs"]}
+const TOOLS := {"build": ["stop", "line", "list"], "people": ["wants", "events", "districts", "inds", "subs"]}
 const STOP_KINDS := ["road", "metro", "rail", "pier", "truck", "airport"]
 const LINE_MODES := ["BUS", "TRAM", "METRO", "TRAIN", "FERRY", "SHIP", "TRUCK"]
 
@@ -162,9 +162,9 @@ func _stack(b: Button, icon: String, col: Color) -> void:
 
 
 func _tool_button(icon: String, text: String) -> Button:
-	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size = Vector2(58, 56)
+	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size = Vector2(52, 56)
 	var n := UI.box(Color(0, 0, 0, 0), 12, Color(0, 0, 0, 0), 0); var h := UI.box(UI.PRESS, 12, Color(0, 0, 0, 0), 0)
-	b.add_theme_stylebox_override("normal", n); b.add_theme_stylebox_override("hover", h); b.add_theme_stylebox_override("pressed", h)
+	b.add_theme_stylebox_override("normal", n); b.add_theme_stylebox_override("hover", UI.hover_or(n, h)); b.add_theme_stylebox_override("pressed", h)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_stack(b, icon, UI.INK)
 	(b.get_meta("lb") as Label).text = text
@@ -328,6 +328,7 @@ func _make_chip(kind: String, k: String) -> void:
 	b.add_theme_stylebox_override("normal", UI.box(Color(0, 0, 0, 0), 14, Color(0, 0, 0, 0), 0, 12)); b.add_theme_stylebox_override("hover", UI.box(UI.PRESS, 14, Color(0, 0, 0, 0), 0, 12))
 	b.add_theme_stylebox_override("pressed", UI.box(UI.PRESS, 14, Color(0, 0, 0, 0), 0, 12))
 	b.pressed.connect(_chip.bind(kind, k)); chip_row.add_child(b); _chip_btns[kind + ":" + k] = b
+	b.mouse_filter = Control.MOUSE_FILTER_PASS   # a sideways drag scrolls the chips
 
 
 func _chip(kind: String, k: String) -> void:
@@ -352,7 +353,7 @@ func _fill_chips() -> void:
 		b.text = T.t(("kind_" if kind == "stop" else "mode_") + k)
 		b.icon = Icon.tex(k, 20, UI.AMBER_INK if on else col)
 		var bg := UI.AMBER if on else Color(0, 0, 0, 0)
-		b.add_theme_stylebox_override("normal", UI.box(bg, 14, bg, 0, 12)); b.add_theme_stylebox_override("hover", UI.box(UI.AMBER if on else UI.PRESS, 14, bg, 0, 12))
+		b.add_theme_stylebox_override("normal", UI.box(bg, 14, bg, 0, 12)); b.add_theme_stylebox_override("hover", UI.hover_or(UI.box(bg, 14, bg, 0, 12), UI.box(UI.AMBER if on else UI.PRESS, 14, bg, 0, 12)))
 		b.add_theme_color_override("font_color", UI.AMBER_INK if on else UI.INK); b.add_theme_color_override("font_hover_color", UI.AMBER_INK if on else UI.INK)
 
 
@@ -523,8 +524,10 @@ func _render_now() -> void:
 	elif tool == "road": _sheet_road()
 	elif tool == "find": _sheet_find()
 	elif tool == "inds": _sheet_inds()
+	elif tool == "events": _sheet_events()
 	elif tool == "subs": _sheet_subs()
 	else: has = false
+	UI.let_scroll(sheet_box)
 	_show_sheet(has, fresh)
 	_restore_scroll.call_deferred(keep)
 
@@ -622,7 +625,7 @@ func _sheet_list() -> void:
 	for r: World.Route in w.routes.values():
 		var row := Button.new(); row.custom_minimum_size.y = 54; row.focus_mode = Control.FOCUS_NONE
 		row.add_theme_stylebox_override("normal", UI.box(UI.PRESS if open_route == r.id else Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0))
-		row.add_theme_stylebox_override("hover", UI.box(UI.PRESS, 8, Color(0, 0, 0, 0), 0))
+		row.add_theme_stylebox_override("hover", UI.hover_or(UI.box(UI.PRESS if open_route == r.id else Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0), UI.box(UI.PRESS, 8, Color(0, 0, 0, 0), 0)))
 		var h := HBoxContainer.new(); h.set_anchors_preset(Control.PRESET_FULL_RECT); h.offset_left = 6; h.offset_right = -6
 		h.add_theme_constant_override("separation", 10); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pl := plate(r); pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(pl)
@@ -657,6 +660,11 @@ func _route_detail(r: World.Route) -> void:
 	var box := VBoxContainer.new(); box.add_theme_constant_override("separation", 6)
 	var info := UI.label(T.t("lineInfo", {"mode": T.t("mode_" + r.mode), "n": r.sid.size() - (1 if r.ring else 0), "km": "%.1f" % (r.len / 1000.0), "c": UI.money(r.m["veh"])}), "Quiet")
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; info.custom_minimum_size.x = 120; box.add_child(info)
+	var nveh := r.vehicles.size()
+	var loop := roundi((r.len if r.ring else 2 * r.len) / float(r.m["speed"]) + Defs.CFG["dwell"] * r.sid.size() * (1 if r.ring else 2))
+	var tt := T.t("headway1", {"loop": loop}) if nveh <= 1 else T.t("headway", {"m": roundi(float(loop) / nveh), "loop": loop})
+	if w.opt.get("timetable", true) and nveh > 1: tt += " " + T.t("holding")
+	var ttl := UI.label(tt, "Quiet"); ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; ttl.custom_minimum_size.x = 120; box.add_child(ttl)
 	var p := w.line_profit(r); var d := w.line_days(r)
 	var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 18)
 	for cell in [[T.t("last24"), p["net"]], [T.t("perVeh"), p["net"] / maxf(1, r.vehicles.size())], [T.t("week"), d["week"]]]:
@@ -732,11 +740,62 @@ func _sheet_stop(s: World.Stop) -> void:
 		for c in s.cargo:
 			if s.cargo[c] >= 1: have.append("%s %d" % [T.t("cargo_" + c), roundi(s.cargo[c])])
 		_text(T.t("accepts", {"x": ", ".join(acc) if acc.size() else "–"}) + "\n" + T.t("stock", {"x": ", ".join(have) if have.size() else "–"}))
+	# why the rating is what it is
+	if s.kind != "airport":
+		var why := T.t("ratingNever") if s.last_visit < -1e8 else T.t("ratingWhy", {"m": roundi(maxf(0, w.t - s.last_visit))})
+		if s.rating < 0.45 and not s.routes.is_empty(): why += " " + T.t("ratingLow")
+		_text(why)
+	# the lines here, each with when its next vehicle comes
 	if not s.routes.is_empty():
+		_head(T.t("nextDep"))
 		for id in s.routes:
 			var r: World.Route = w.routes[id]
-			var b := UI.button("  " + ends(r), "Plain"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.icon = Icon.tex(r.mode, 18, Defs.color(r.mode).lightened(0.3)); b.pressed.connect(show_route.bind(r.id)); _add(b)
+			var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10)
+			var b := Button.new(); b.flat = true; b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y = 40
+			var h := HBoxContainer.new(); h.set_anchors_preset(Control.PRESET_FULL_RECT); h.add_theme_constant_override("separation", 10); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var pl := plate(r); pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(pl)
+			var nm := UI.label(ends(r), "", 14); nm.clip_text = true; nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; h.add_child(nm)
+			var dep := UI.label("", "Dots", 16); dep.custom_minimum_size.x = 64; dep.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; dep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(dep); b.add_child(h); b.pressed.connect(show_route.bind(r.id)); row.add_child(b); _add(row)
+			var upd_dep := func():
+				var m := _next_at(r, s)
+				dep.text = T.t("depNone") if m < 0 else (T.t("depNow") if m < 0.5 else T.t("depMin", {"n": roundi(m)}))
+			upd_dep.call(); _live.append(upd_dep)
+	# where the people waiting here want to go
+	if s.kind != "truck":
+		var dest_l := _text("")
+		var upd_go := func():
+			var n := {}
+			for g in s.wait: n[g[0]] = n.get(g[0], 0) + 1
+			var top: Array = n.keys(); top.sort_custom(func(a, b): return n[a] > n[b])
+			var parts: Array = []
+			for d in top.slice(0, 4): parts.append("%s %d" % [w.stops[d].name, n[d]])
+			dest_l.text = (T.t("goingTo") + ": " + ", ".join(parts)) if parts.size() else T.t("nobody")
+		upd_go.call(); _live.append(upd_go)
+	# stops within walking distance: people change here
+	if s.kind != "truck":
+		_head(T.t("xfer"))
+		if s.walk.is_empty(): _text(T.t("noXfer"))
+		for wk in s.walk:
+			var o: World.Stop = w.stops[wk[0]]
+			var b := UI.button("%s  ·  %s  ·  %s" % [o.name, T.t("kind_" + o.kind), T.t("walkMin", {"n": roundi(wk[1])})], "Plain")
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.icon = Icon.tex(o.kind, 18, NetLayer.STOP_COL.get(o.kind, UI.INK))
+			b.pressed.connect(func(): select_stop(o.id); main.fly(o.pos, map.size)); _add(b)
+	# lines of the right kind nearby that don't call here yet
+	var join: Array = []
+	for r: World.Route in w.routes.values():
+		if Defs.MODES[r.mode]["stop"] != s.kind or s.routes.has(r.id): continue
+		var d := INF
+		for p in r.coords: d = minf(d, p.distance_to(s.pos))
+		if d < 6000: join.append([d, r])
+	join.sort_custom(func(a, b): return a[0] < b[0])
+	if join.size():
+		_head(T.t("joinLine"))
+		for j in join.slice(0, 3):
+			var r: World.Route = j[1]
+			var b := UI.button(T.t("joinRow", {"name": r.name, "km": "%.1f" % (j[0] / 1000.0)}), "Plain", "plus"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.pressed.connect(_join_line.bind(r, s)); _add(b)
 	var acts: Array = []
 	var mode_for := ""
 	for m in Defs.MODE_ORDER:
@@ -751,6 +810,38 @@ func _sheet_stop(s: World.Stop) -> void:
 	acts.append(rm); _acts(acts)
 
 
+func _head(t: String) -> void:
+	var l := UI.label(t, "Head"); l.add_theme_constant_override("line_spacing", 0); _add(l)
+
+
+## Minutes until the next vehicle of a line reaches a stop (-1: none running), going the way each one is going and
+## counting a short stop at each station on the way.
+func _next_at(r: World.Route, s: World.Stop) -> float:
+	var at := -1.0
+	for i in r.sid.size():
+		if r.sid[i] == s.id: at = r.ss[i]; break
+	if at < 0 or not w.in_service(r): return -1.0
+	var best := INF; var spd: float = r.m["speed"]
+	var per := r.len / maxf(1, r.sid.size())
+	for v: World.Vehicle in r.vehicles:
+		if v.parked: continue
+		var d: float
+		if r.ring: d = fposmod((at - v.pos) * v.dir, r.len)
+		elif v.dir > 0: d = at - v.pos if at >= v.pos - 1 else (r.len - v.pos) + (r.len - at)
+		else: d = v.pos - at if at <= v.pos + 1 else v.pos + at
+		best = minf(best, maxf(0, d) / spd + Defs.CFG["dwell"] * d / maxf(1, per))
+	return best if best < INF else -1.0
+
+
+## Puts a stop into an existing line where it adds the least detour.
+func _join_line(r: World.Route, s: World.Stop) -> void:
+	var items := r.shape.duplicate(); items.insert(_insert_at(items, s.id), s.id)
+	var res := w.reshape_route(r.id, items)
+	if res.has("err"): _err(res); return
+	Sfx.play("line"); haptic(15); toast(T.t("tJoined", {"stop": s.name, "name": r.name}))
+	main.grow_line(r); render_sheet(true)
+
+
 func _sheet_ind(i: World.Industry) -> void:
 	var sp: Dictionary = Defs.INDUSTRY[i.type]
 	_title(T.t("ind_" + i.type), i.town)
@@ -761,6 +852,7 @@ func _sheet_ind(i: World.Industry) -> void:
 	_text(T.t("indStaff", {"p": roundi(minf(1.2, i.staff) * 100), "j": roundi(i.jobs)}))
 	if w.starved(i): _text(T.t("indStarved"), "Bold")
 	_text(T.t("indServed") if i.stop >= 0 else T.t("indUnserved"))
+	_partner_rows(i)
 	var b := UI.button(T.t("kind_truck"), "Plain", "truck"); b.pressed.connect(func(): sel = {}; stop_kind = "truck"; set_tool("stop"))
 	var c := UI.button(T.t("kind_rail"), "Plain", "rail"); c.pressed.connect(func(): sel = {}; stop_kind = "rail"; set_tool("stop"))
 	if i.stop < 0: _acts([b, c])
@@ -908,6 +1000,7 @@ func _find_results() -> void:
 			if r[3] >= 0: select_stop(r[3]))
 		_find_box.add_child(b)
 	if res.is_empty(): _find_box.add_child(UI.label(T.t("noFind"), "Quiet"))
+	UI.let_scroll(_find_box)
 
 
 func _sheet_inds() -> void:
@@ -921,6 +1014,73 @@ func _sheet_inds() -> void:
 		if w.starved(i): b.add_theme_color_override("font_color", UI.WARN)
 		b.pressed.connect(func(): main.fly(i.pos, 4000))
 		_add(b)
+
+
+# ---------------------------------------------------------------- city events
+func _when(tt: float) -> String:
+	var m := int(fmod(tt, 1440))
+	return T.t("evAt", {"d": int(tt / 1440) + 1, "h": "%02d:%02d" % [m / 60, m % 60]})
+
+
+func _sheet_events() -> void:
+	_title(T.t("tool_events"), T.t("eventsSub"))
+	var evs: Array = w.city_ev.filter(func(e): return e["end"] > w.t)
+	evs.sort_custom(func(a, b): return a["start"] < b["start"])
+	if evs.is_empty(): _text(T.t("noEvents")); return
+	for ev in evs:
+		var box := VBoxContainer.new(); box.add_theme_constant_override("separation", 2)
+		var b := UI.button("", "Plain", "ev_" + ev["kind"]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 48
+		var now: bool = w.t >= ev["start"]
+		b.text = "%s · %s\n%s" % [T.t("evk_" + ev["kind"]), ev["name"], T.t("evNow") if now else _when(ev["start"])]
+		if ev["kind"] != "storm": b.text += "  ·  " + T.t("evCrowd", {"n": UI.num(ev["crowd"])})
+		b.add_theme_font_size_override("font_size", 13)
+		if now: b.add_theme_color_override("font_color", UI.AMBER)
+		b.pressed.connect(func(): main.fly(ev["p"], 5000 if ev["kind"] != "storm" else 30000))
+		box.add_child(b)
+		var note := ""
+		if ev["kind"] == "storm": note = T.t("evStorm", {"h": "%02d:00" % (int(fmod(ev["start"], 1440)) / 60), "n": roundi((ev["end"] - ev["start"]) / 60)})
+		else:
+			var st := w.ev_stop(ev)
+			note = T.t("evStop", {"s": w.stops[st].name}) if st >= 0 else T.t("evNoStop")
+			if now: note += " " + T.t("evCame", {"n": UI.num(ev["came"])})
+		var l := UI.label(note, "Quiet", 12); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 120; box.add_child(l)
+		_add(box)
+
+
+# ---------------------------------------------------------------- industry chains
+## Who a chosen industry trades with: for each thing it needs, the nearest few that make it; for each thing it makes,
+## the nearest few that take it. [industry, cargo, "in" or "out", metres]. Also drawn on the map as lines.
+func partners(i: World.Industry) -> Array:
+	var sp: Dictionary = Defs.INDUSTRY[i.type]; var out: Array = []
+	for way in ["in", "out"]:
+		for c in sp.get(way, []):
+			var cands: Array = []
+			for o: World.Industry in w.industries:
+				if not o.active or o == i: continue
+				var other: Array = Defs.INDUSTRY[o.type].get("out" if way == "in" else "in", [])
+				if c in other: cands.append([o, c, way, o.pos.distance_to(i.pos)])
+			cands.sort_custom(func(a, b): return a[3] < b[3])
+			out.append_array(cands.slice(0, 3))
+	return out
+
+
+func _partner_rows(i: World.Industry) -> void:
+	var ps := partners(i)
+	for way in ["in", "out"]:
+		var sp: Dictionary = Defs.INDUSTRY[i.type]
+		if sp.get(way, []).is_empty(): continue
+		_head(T.t("pFrom") if way == "in" else T.t("pTo"))
+		var any := false
+		for p in ps:
+			if p[2] != way: continue
+			any = true
+			var o: World.Industry = p[0]
+			var b := UI.button("%s · %s  ·  %s  ·  %.1f km" % [T.t("ind_" + o.type), o.town, T.t("cargo_" + p[1]), p[3] / 1000.0], "Plain")
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13)
+			b.icon = Icon.tex("cat_" + Defs.INDUSTRY[o.type]["cat"], 18, UI.INK2)
+			b.pressed.connect(func(): sel = {"t": "ind", "id": o.id}; main.fly(o.pos, map.size); render_sheet(true))
+			_add(b)
+		if not any: _text(T.t("pNone"))
 
 
 func _sheet_subs() -> void:
