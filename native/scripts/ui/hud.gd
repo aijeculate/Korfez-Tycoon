@@ -90,9 +90,10 @@ func _build_top() -> void:
 	readout = Button.new(); readout.flat = true; readout.focus_mode = Control.FOCUS_NONE; readout.custom_minimum_size.y = 56
 	readout.pressed.connect(func(): set_tool("money"))
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 0); rv.alignment = BoxContainer.ALIGNMENT_CENTER
-	rv.set_anchors_preset(Control.PRESET_FULL_RECT); rv.offset_left = 14; rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rv.set_anchors_preset(Control.PRESET_FULL_RECT); rv.offset_left = 12; rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cash = UI.label("₺0", "Dots", 25); cash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	when = UI.label("", "Quiet", 12); when.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	when.clip_text = true; when.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	rv.add_child(cash); rv.add_child(when); readout.add_child(rv); row.add_child(readout)
 	# the city: tapping it lists the cities to switch between
 	city_btn = _top_btn("", "city"); city_btn.add_theme_font_override("font", UI.sans_bold); city_btn.add_theme_font_size_override("font_size", 14)
@@ -114,17 +115,25 @@ var _top_fs := 25
 var _top_w := 400.0   # the width layout() gives the top bar (its own size grows with whatever is inside it)
 func _fit_top() -> void:
 	var row0 := top.get_child(0)
-	var btns: Array = [pause_btn, speed_btn, city_btn, row0.get_child(4), row0.get_child(5)]
+	var fixed: Array = [pause_btn, speed_btn, row0.get_child(4), row0.get_child(5)]
 	var narrow := _top_w < 560
-	var bw := 46.0 if narrow else 52.0
-	for b: Button in btns:
-		if b != city_btn and b.custom_minimum_size.x != bw: b.custom_minimum_size.x = bw
-	var room := _top_w - bw * 4 - (bw if narrow else 120.0) - 30
+	var pad := 7.0 if narrow else 10.0
+	for bb: Button in fixed + [city_btn]:
+		var sb := bb.get_theme_stylebox("normal") as StyleBoxFlat
+		if sb and sb.content_margin_left != pad:
+			for k in ["normal", "hover", "pressed"]:
+				var x := bb.get_theme_stylebox(k) as StyleBoxFlat
+				if x: x.content_margin_left = pad; x.content_margin_right = pad
+			bb.custom_minimum_size.x = 38.0 if narrow else 52.0
+	var used := 0.0
+	for bb: Button in fixed: used += bb.get_combined_minimum_size().x
+	used += city_btn.get_combined_minimum_size().x if narrow else 130.0
+	var room := _top_w - used - 26
 	var f := cash.get_theme_font("font")
 	var tw := f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
-	var fs := clampi(floori(25.0 * room / maxf(1, tw)), 15, 25)
+	var fs := clampi(floori(25.0 * room / maxf(1, tw)), 13, 25)
 	if fs != _top_fs: _top_fs = fs; cash.add_theme_font_size_override("font_size", fs)
-	var rw := maxf(f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, when.get_minimum_size().x) + 24
+	var rw := maxf(f.get_string_size(cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 96) + 22
 	if absf(readout.custom_minimum_size.x - rw) > 1: readout.custom_minimum_size.x = rw
 	if top.size.x > _top_w + 1: top.size.x = _top_w   # shrink back once the contents fit again
 
