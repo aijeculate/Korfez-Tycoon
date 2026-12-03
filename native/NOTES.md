@@ -73,3 +73,18 @@ mesh; stops use use_colors (multiplied into COLOR).
 - shots on llvmpipe: a frame can take >275 ms, so press/release across frames looks like a long press
 - orientation setting (auto/landscape/portrait) via DisplayServer.screen_set_orientation
 - [tap]/[line] prints go into the log for crash reports; Menu shows a crash note with "export crash log"
+
+## Round 6 (crash on the phone right after picking the line tool; no error in the log)
+- Godot 4.5.1 source read (viewport.cpp): freeing a pressed button inside its own `pressed` is cleaned up at once
+  (_gui_remove_control); the known 4.5.1 hover crash (Viewport::_drop_mouse_over on a freed control) needs a control
+  freed inside a mouse_entered/exited notification, which the game never does. The earlier "can_process:
+  !is_inside_tree()" errors were the ScreenTouch release reaching a removed panel button: harmless (ObjectID).
+- So the cause can't be read from the Godot log: CrashReport (scripts/core/crash_report.gd) asks Android
+  (ActivityManager.getHistoricalProcessExitReasons via AndroidRuntime + JavaClassWrapper) after a crashed session:
+  reason (native crash / low memory / ANR), memory, and for native crashes the tombstone parsed into ndk-stack text.
+  It goes into the log and into "export crash log". Guarded by a lock file so it can never crash-loop.
+- native-symbolize workflow: put the exported crash text in native/crashes/<name>.txt and push -> ndk-stack with
+  Godot's official 4.5.1 Android debug symbols.
+- toolbar and chips are made once and only shown/hidden/restyled (nothing freed under a finger); toast fades are
+  bound to the toast; [ui] tool/chip/panel and [mem] lines every 30 s in the log.
+- native-check is manual now (the build runs the sim tests and the parse check on every push).

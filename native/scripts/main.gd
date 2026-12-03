@@ -42,7 +42,11 @@ func _ready() -> void:
 		map.open(first); var s: Array = Defs.CITIES[first]["start"]
 		map.look_at_point(map_geo(first).xy(s[0], s[1]), 2400); map.yaw = 0.5
 	menu.open_main()
-	if Game.crashed_last: menu.crash_note()
+	if Game.crashed_last:
+		menu.crash_note()
+		# ask Android how the last session ended, once the game is up and drawing
+		get_tree().create_timer(1.5).timeout.connect(func(): CrashReport.collect())
+	else: DirAccess.remove_absolute(CrashReport.OUT)
 
 
 func _tap(p: Vector2, sp: Vector2) -> void:
@@ -94,7 +98,16 @@ func _on_city(id: String) -> void:
 		map.fly_to(w.geo.xy(s[0], s[1]), 7000, 1.2)
 
 
+var _mem_t := 0.0
+
+
 func _process(delta: float) -> void:
+	_mem_t += delta
+	if _mem_t > 30:   # a line in the log now and then: if the phone ever closes the game for memory, it shows
+		_mem_t = 0
+		print("[mem] %d MB, video %d MB, %d objects, %d nodes, %d fps" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576,
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576, Performance.get_monitor(Performance.OBJECT_COUNT),
+			Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Engine.get_frames_per_second()])
 	if menu.visible and menu.page_is_main():
 		_drift += delta
 		map.target += Vector2(cos(_drift * 0.05), sin(_drift * 0.04)) * 18 * delta

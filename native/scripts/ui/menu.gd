@@ -82,7 +82,13 @@ func _layout() -> void:
 
 
 ## The game closed unexpectedly last time: say so on the menu, with a way to send the log.
+## Added after the page has been built (pages are built a frame later), or the rebuild would sweep it away.
 func crash_note() -> void:
+	_crash_note.call_deferred()
+
+
+func _crash_note() -> void:
+	if page != "main": return
 	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 8, UI.WARN, 1, 12))
 	var v := VBoxContainer.new(); p.add_child(v)
 	var l := UI.label(T.t("crashed"), "", 14); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 200; v.add_child(l)
@@ -292,7 +298,7 @@ func _choice(label_key: String, key: String, options: Array) -> void:
 		b.pressed.connect(func():
 			Game.set_setting(key, o[0]); Sfx.play("tick")
 			stack.pop_back(); show_page("settings")
-			if key == "lang": main.hud._fill_tools())
+			if key == "lang": main.hud._fill_tools(); main.hud._fill_chips())
 		h.add_child(b)
 	page_box.add_child(h)
 

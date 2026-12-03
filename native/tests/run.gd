@@ -11,11 +11,45 @@ func ok(c: bool, what: String) -> void:
 
 
 func _init() -> void:
+	tombstone()
 	for id in ["izmir", "istanbul"]:
 		if FileAccess.file_exists("res://cities/%s/world.json" % id): city(id)
 		else: print("SKIP %s: no data" % id)
 	print("RESULT: " + ("PASS" if fails == 0 else "FAIL %d" % fails))
 	quit(1 if fails else 0)
+
+
+# ---------------------------------------------------------------- reading Android's crash record
+func _vi(v: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	while true:
+		var c := v & 0x7f; v >>= 7
+		if v: b.append(c | 0x80)
+		else: b.append(c); break
+	return b
+
+
+func _pf(field: int, v) -> PackedByteArray:   # one protobuf field: an int or bytes
+	var b := PackedByteArray()
+	if v is int: b.append_array(_vi(field << 3)); b.append_array(_vi(v))
+	else:
+		var d: PackedByteArray = v.to_utf8_buffer() if v is String else v
+		b.append_array(_vi((field << 3) | 2)); b.append_array(_vi(d.size())); b.append_array(d)
+	return b
+
+
+func tombstone() -> void:
+	var fr := _pf(1, 0x1a2b3c) + _pf(2, 0x7f001a2b3c) + _pf(6, "/data/app/x/lib/arm64/libgodot_android.so") + _pf(8, "abc123")
+	var fr2 := _pf(1, 0x44) + _pf(4, "abort") + _pf(5, 12) + _pf(6, "/apex/libc.so")
+	var th := _pf(1, 900) + _pf(2, "VkThread") + _pf(4, fr) + _pf(4, fr2)
+	var sig := _pf(1, 11) + _pf(2, "SIGSEGV") + _pf(3, 1) + _pf(4, "SEGV_MAPERR") + _pf(8, 1) + _pf(9, 0x10)
+	var t := _pf(2, "samsung/x") + _pf(5, 800) + _pf(6, 900) + _pf(9, "com.korfez") + _pf(10, sig) + _pf(16, _pf(1, 900) + _pf(2, th))
+	var s := CrashReport.tombstone(t)
+	print(s)
+	ok(s.contains("signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x10"), "crash record: signal")
+	ok(s.contains("#00 pc 00000000001a2b3c  /data/app/x/lib/arm64/libgodot_android.so (BuildId: abc123)"), "crash record: game frame")
+	ok(s.contains("#01 pc 0000000000000044  /apex/libc.so (abort+12)"), "crash record: named frame")
+	ok(s.contains("crashing thread \"VkThread\""), "crash record: thread")
 
 
 func load_world(id: String, co: Company) -> World:

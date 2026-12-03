@@ -120,23 +120,42 @@ func _build_tools() -> void:
 	var sc := ScrollContainer.new(); sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	chips.add_child(sc)
 	chip_row = HBoxContainer.new(); chip_row.add_theme_constant_override("separation", 2); sc.add_child(chip_row)
-	_fill_tools()
+	_make_tools(); _fill_tools()
 
 
-func _fill_tools() -> void:
-	for c in tool_row.get_children(): c.queue_free()
-	tool_btns = {}
-	mode_btn = _tool_button("build" if mode == "build" else "people", T.t("mode_" + mode))
+## The toolbar and the chips are made once and only shown, hidden and restyled afterwards: nothing in them is ever
+## freed while a finger is on it.
+var _chip_btns := {}   # "stop:road", "line:BUS", ... -> Button
+
+
+func _make_tools() -> void:
+	mode_btn = _tool_button("build", "")
 	var ms := UI.box(UI.AMBER, 0, UI.AMBER, 0); mode_btn.add_theme_stylebox_override("normal", ms); mode_btn.add_theme_stylebox_override("hover", ms)
 	mode_btn.add_theme_stylebox_override("pressed", UI.box(UI.AMBER.darkened(0.1), 0, UI.AMBER, 0))
 	mode_btn.add_theme_color_override("font_color", UI.AMBER_INK); mode_btn.add_theme_color_override("font_hover_color", UI.AMBER_INK)
 	mode_btn.add_theme_color_override("font_pressed_color", UI.AMBER_INK); mode_btn.add_theme_color_override("font_focus_color", UI.AMBER_INK)
-	mode_btn.icon = Icon.tex("build" if mode == "build" else "people", 22, UI.AMBER_INK)
 	mode_btn.size_flags_stretch_ratio = 0.8
-	mode_btn.pressed.connect(func(): mode = "people" if mode == "build" else "build"; set_tool(""); _fill_tools())
+	mode_btn.pressed.connect(flip_mode)
 	tool_row.add_child(mode_btn)
-	for k in TOOLS[mode]:
-		var b := _tool_button(_ticon(k), T.t("tool_" + k)); b.pressed.connect(set_tool.bind(k)); tool_row.add_child(b); tool_btns[k] = b
+	for m in TOOLS:
+		for k in TOOLS[m]:
+			var b := _tool_button(_ticon(k), ""); b.pressed.connect(set_tool.bind(k)); tool_row.add_child(b); tool_btns[k] = b
+	for k in STOP_KINDS: _make_chip("stop", k)
+	for k in LINE_MODES: _make_chip("line", k)
+
+
+func flip_mode() -> void:
+	mode = "people" if mode == "build" else "build"
+	print("[ui] mode ", mode)
+	set_tool(""); _fill_tools()
+
+
+## Shows the tools of the current mode and refreshes their names (the language may have changed).
+func _fill_tools() -> void:
+	mode_btn.text = T.t("mode_" + mode); mode_btn.icon = Icon.tex(mode, 22, UI.AMBER_INK)
+	for m in TOOLS:
+		for k in TOOLS[m]:
+			var b: Button = tool_btns[k]; b.visible = m == mode; b.text = T.t("tool_" + k)
 	_mark_tools()
 
 
@@ -273,6 +292,7 @@ func _cycle_speed() -> void:
 # ---------------------------------------------------------------- tools
 func set_tool(k: String) -> void:
 	if tool == k and k != "": k = ""
+	print("[ui] tool ", k if k != "" else "none")
 	if tool == "line" and k != "line": _reset_draft()
 	tool = k; sel = {}; net.highlight_stop = -1; road_a = null; road_b = null
 	if main: main.overlay.hover = Vector2.INF
@@ -282,27 +302,38 @@ func set_tool(k: String) -> void:
 	Sfx.play("tick")
 
 
+func _make_chip(kind: String, k: String) -> void:
+	var b := UI.button(""); b.add_theme_font_size_override("font_size", 13); b.custom_minimum_size = Vector2(0, 44); b.visible = false
+	b.pressed.connect(_chip.bind(kind, k)); chip_row.add_child(b); _chip_btns[kind + ":" + k] = b
+
+
+func _chip(kind: String, k: String) -> void:
+	print("[ui] chip ", kind, " ", k)
+	if kind == "stop": stop_kind = k
+	else:
+		if line_mode != k: _reset_draft()
+		line_mode = k
+	_fill_chips(); render_sheet(true); Sfx.play("tick")
+
+
+## Shows the chips that belong to the current tool and marks the chosen one.
 func _fill_chips() -> void:
-	for c in chip_row.get_children(): c.queue_free()
 	chips.visible = tool in ["stop", "line"]
-	if not chips.visible: return
-	var keys: Array = STOP_KINDS if tool == "stop" else LINE_MODES
-	for k in keys:
-		var on: bool = (k == stop_kind) if tool == "stop" else (k == line_mode)
-		var col: Color = NetLayer.STOP_COL.get(k, UI.INK) if tool == "stop" else Defs.color(k).lightened(0.25)
-		var b := UI.button(T.t(("kind_" if tool == "stop" else "mode_") + k))
-		b.icon = Icon.tex(k, 20, UI.AMBER_INK if on else col); b.add_theme_font_size_override("font_size", 13)
-		b.custom_minimum_size = Vector2(0, 44)
+	for key: String in _chip_btns:
+		var b: Button = _chip_btns[key]
+		var kind := key.get_slice(":", 0); var k := key.get_slice(":", 1)
+		b.visible = chips.visible and kind == tool
+		if not b.visible: continue
+		var on: bool = (k == stop_kind) if kind == "stop" else (k == line_mode)
+		var col: Color = NetLayer.STOP_COL.get(k, UI.INK) if kind == "stop" else Defs.color(k).lightened(0.25)
+		b.text = T.t(("kind_" if kind == "stop" else "mode_") + k)
+		b.icon = Icon.tex(k, 20, UI.AMBER_INK if on else col)
 		if on:
 			b.add_theme_stylebox_override("normal", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10)); b.add_theme_stylebox_override("hover", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10))
 			b.add_theme_color_override("font_color", UI.AMBER_INK); b.add_theme_color_override("font_hover_color", UI.AMBER_INK)
-		b.pressed.connect(func():
-			if tool == "stop": stop_kind = k
-			else:
-				if line_mode != k: _reset_draft()
-				line_mode = k
-			_fill_chips(); render_sheet(true); Sfx.play("tick"))
-		chip_row.add_child(b)
+		else:
+			b.remove_theme_stylebox_override("normal"); b.remove_theme_stylebox_override("hover")
+			b.remove_theme_color_override("font_color"); b.remove_theme_color_override("font_hover_color")
 
 
 # ---------------------------------------------------------------- taps on the map
@@ -454,6 +485,7 @@ func _render_now() -> void:
 	_render_queued = false; var fresh := _render_fresh; _render_fresh = false
 	if w == null: return
 	var key := "%s|%s|%s|%d|%d|%d" % [tool, mode, str(sel), open_route, draft.size(), editing]
+	if key != _sheet_key: print("[ui] panel ", key)
 	if fresh or key != _sheet_key: _sheet_key = key
 	var keep := sheet_scroll.scroll_vertical
 	_live = []
@@ -904,7 +936,7 @@ func toast(text: String, bad := false) -> void:
 	var l := UI.label(text, "", 14); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 200
 	p.add_child(l); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.add_child(p)
 	if toast_box.get_child_count() > 3: toast_box.get_child(0).queue_free()
-	p.modulate.a = 0; var tw := create_tween(); tw.tween_property(p, "modulate:a", 1.0, 0.18)
+	p.modulate.a = 0; var tw := p.create_tween(); tw.tween_property(p, "modulate:a", 1.0, 0.18)   # the fade lives and dies with its message
 	tw.tween_interval(3.2 if not bad else 4.2); tw.tween_property(p, "modulate:a", 0.0, 0.3); tw.tween_callback(p.queue_free)
 
 

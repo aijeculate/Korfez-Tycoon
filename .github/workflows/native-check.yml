@@ -1,9 +1,8 @@
 # Checks the native game on GitHub's computers: imports the Godot project, runs the simulation tests headless and
 # takes screenshots with software rendering. Logs and pictures go to the native-out branch (check/).
 name: Native game check
+# By hand only (Actions tab or `gh workflow run`): every push already gets the build's tests and parse check.
 on:
-  push:
-    paths: ["native/**", ".github/workflows/native-check.yml"]
   workflow_dispatch:
 permissions:
   contents: write

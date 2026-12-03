@@ -44,7 +44,7 @@ func _input(e: InputEvent) -> void:
 			JOY_BUTTON_RIGHT_SHOULDER: _cycle_tool(1)
 			JOY_BUTTON_BACK:
 				if Game.started:
-					main.hud.mode = "people" if main.hud.mode == "build" else "build"; main.hud.set_tool(""); main.hud._fill_tools()
+					main.hud.flip_mode()
 	elif b == JOY_BUTTON_A: _click(false)
 
 

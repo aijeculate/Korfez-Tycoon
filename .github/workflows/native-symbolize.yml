@@ -1,0 +1,38 @@
+name: native-symbolize
+# Turns a crash record from the game's exported log (native/crashes/*.txt) into function names and source lines,
+# using the debug symbols Godot publishes for its official Android export templates.
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["native/crashes/**"]
+
+jobs:
+  symbolize:
+    runs-on: ubuntu-latest
+    env:
+      GV: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot's Android debug symbols
+        run: |
+          curl -fsSL -o sym.zip https://github.com/godotengine/godot/releases/download/$GV-stable/Godot_native_debug_symbols.$GV.stable.template_release.android.zip
+          mkdir sym && unzip -q sym.zip -d sym && find sym -name "*.so*" | head
+      - name: Symbolize
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          LIB=$(find sym -path "*arm64*" -name "libgodot_android.so*" | head -1)
+          echo "symbols: $LIB"
+          mkdir -p out
+          for f in native/crashes/*.txt; do
+            echo "==================== $f"
+            "$NDK/ndk-stack" -sym "$(dirname "$LIB")" -i "$f" | tee "out/$(basename "$f")"
+            # and frame by frame, in case ndk-stack skips any
+            grep -oE "#[0-9]+ pc [0-9a-f]+ +[^ ]*libgodot_android.so" "$f" | while read -r n _ pc _; do
+              echo "$n $("$NDK"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-addr2line -f -C -i -e "$LIB" 0x$pc | paste -sd ' ')"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbolized
+          path: out
