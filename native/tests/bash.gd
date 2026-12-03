@@ -26,7 +26,7 @@ func step(what: String) -> void:
 ## A finger on a button, as a phone delivers it: a touch, which Godot also turns into a mouse click.
 func touch(c) -> void:
 	if c == null or not is_instance_valid(c) or not c.is_visible_in_tree(): print("  (nothing to touch)"); return
-	var p := c.get_global_rect().get_center()
+	var p: Vector2 = c.get_global_rect().get_center()
 	for down in [true, false]:
 		var t := InputEventScreenTouch.new(); t.index = 0; t.position = p; t.pressed = down
 		Input.parse_input_event(t); await frames(1)
