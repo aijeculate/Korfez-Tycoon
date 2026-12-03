@@ -55,9 +55,9 @@ static func build() -> Theme:
 	# buttons: quiet by default, the board's press colour when touched, amber outline when focused (controller, keys)
 	var plain := box(Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0, 12)
 	var hover := box(PRESS, 8, Color(0, 0, 0, 0), 0, 12)
-	var focus := box(Color(0, 0, 0, 0), 8, AMBER, 2, 12); focus.draw_center = false
 	t.set_stylebox("normal", "Button", plain); t.set_stylebox("hover", "Button", hover); t.set_stylebox("pressed", "Button", box(PRESS.lightened(0.04), 8, Color(0, 0, 0, 0), 0, 12))
-	t.set_stylebox("focus", "Button", focus); t.set_stylebox("disabled", "Button", plain)
+	# touch and the controller cursor never need a focus ring: it only lingered as a stray amber frame after a tap
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new()); t.set_stylebox("disabled", "Button", plain)
 	t.set_color("font_color", "Button", INK); t.set_color("font_hover_color", "Button", INK); t.set_color("font_pressed_color", "Button", AMBER)
 	t.set_color("font_focus_color", "Button", INK); t.set_color("font_disabled_color", "Button", Color(INK, 0.35))
 	t.set_font("font", "Button", sans_bold); t.set_font_size("font_size", "Button", 15)
@@ -73,8 +73,8 @@ static func build() -> Theme:
 	t.set_stylebox("pressed", "Plain", box(PRESS.lightened(0.04), 8, RULE, 1, 12))
 	t.set_type_variation("Danger", "Plain"); t.set_color("font_color", "Danger", BAD); t.set_color("font_hover_color", "Danger", BAD)
 	# panels
-	t.set_stylebox("panel", "PanelContainer", box(BOARD, 8, RULE, 1))
-	t.set_type_variation("Paper", "PanelContainer"); t.set_stylebox("panel", "Paper", box(PAPER, 14, RULE, 1))
+	t.set_stylebox("panel", "PanelContainer", box(BOARD, 14, RULE, 1))
+	t.set_type_variation("Paper", "PanelContainer"); t.set_stylebox("panel", "Paper", box(PAPER, 18, RULE, 1))
 	t.set_type_variation("Row", "PanelContainer"); t.set_stylebox("panel", "Row", box(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0))
 	t.set_stylebox("panel", "Panel", box(BOARD, 8, RULE, 1))
 	# text styles
@@ -117,6 +117,6 @@ static func label(text: String, variation := "", size := 0) -> Label:
 static func button(text: String, variation := "", icon := "") -> Button:
 	var b := Button.new(); b.text = text
 	if variation != "": b.theme_type_variation = variation
-	b.focus_mode = Control.FOCUS_ALL; b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.focus_mode = Control.FOCUS_NONE; b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if icon != "": Icon.attach(b, icon)
 	return b

@@ -100,3 +100,19 @@ mesh; stops use use_colors (multiplied into COLOR).
   (-1, resize, n) for stops and vehicles. Now: visible_instance_count is never touched; the buffer grows in steps of
   32 and spare instances are written as a zero-size transform every frame, so the whole buffer is always valid.
 - Background music removed entirely (the user doesn't want it): music.gd, the setting, the test.
+
+## Round 7 (feedback from play: landscape, controller, look)
+- Zoom/pan clamp (MapView._clamp): the view stays inside meta["bounds"] (the mapped area); a wide screen's width is
+  what limits zoom-out, so landscape can't zoom past the map any more.
+- Controller: joypad events removed from all ui_* actions (the left stick also moved Godot's menu focus, A pressed the
+  focused button). Right stick/triggers: if Godot doesn't know the pad (no mapping), Android hands axes over sorted by
+  Android axis id, which puts e.g. a DualSense's right-stick Y on the "trigger" slot -> learnt from use instead
+  (stick axes go negative, triggers never do). Right stick scrolls a panel/menu under the cursor, else pans.
+- Hill shading removed (blocky "smoke" when zoomed out). Background music removed (round 6).
+- Stops: flat round badges, constant size on screen (MapChunk.disc + ribbon shader), rebuilt only when stops change,
+  layered above lines (the "spinning metro" the player saw was the old 3D post z-fighting with line markers).
+- Vehicles: 3D models only below MODEL_SIZE (3200 m view, the tilted view), capped at 4x life size; zoomed out
+  buses/lorries/boats are dots and trams/metros/trains short snakes along the line (built per frame, ribbon shader).
+- Interface: floating dock (mode pill + tools, icon centred over label via containers, amber bar under the chosen
+  tool), pill chips, rounder panels, messages with an accent edge; wide screens: panel column on the left, dock and
+  chips centred to its right. No focus rings anywhere (they lingered as amber frames after taps).

@@ -103,6 +103,18 @@ static func ribbon(pts: PackedVector2Array, y: float, col: Color, px: float, wm:
 			ix.append(a + 1); ix.append(a + 3); ix.append(a + 2)
 
 
+## A round marker that keeps its size on screen: drawn with the ribbon shader, which pushes each rim vertex out by
+## `px` pixels' worth of metres at the current zoom. Nothing to update when zooming.
+static func disc(c: Vector2, y: float, col: Color, px: float, vs: PackedVector3Array, cs: PackedColorArray, cu: PackedFloat32Array, ix: PackedInt32Array, seg := 14) -> void:
+	var base := vs.size()
+	vs.append(Vector3(c.x, y, -c.y)); cs.append(col); cu.append(0.0); cu.append(0.0); cu.append(px); cu.append(0.0)
+	for i in seg:
+		var a := TAU * i / seg
+		vs.append(Vector3(c.x, y, -c.y)); cs.append(col); cu.append(cos(a)); cu.append(-sin(a)); cu.append(px); cu.append(0.0)
+	for i in seg:
+		ix.append(base); ix.append(base + 1 + i); ix.append(base + 1 + (i + 1) % seg)
+
+
 const SUN := Vector3(-0.45, 0.8, 0.4)
 
 

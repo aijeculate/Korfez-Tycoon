@@ -1,7 +1,9 @@
 class_name NetLayer
 extends Node3D
-## The player's network on the map: lines in their colours, stops as little posts, the line being drawn, the
-## selected line glowing. Rebuilt only when the network changes; widths follow the zoom in the shader.
+## The player's network on the map: lines in their colours, stops as round badges, the line being drawn, the
+## selected line glowing. Rebuilt only when the network changes; widths and badge sizes follow the zoom in the shader.
+## Layers, bottom to top: lines, the selected line, stops, then vehicles (Vehicles), each pulled a little further
+## towards the camera so nothing flickers through anything else.
 
 const STOP_COL := {"road": Color("#f2f2f2"), "truck": Color("#c58a3a"), "metro": Color("#4f7bd6"), "rail": Color("#a070c8"),
 	"pier": Color("#5aa7e0"), "airport": Color("#ffb020")}
@@ -11,7 +13,8 @@ var w: World
 var _lines: MeshInstance3D
 var _sel: MeshInstance3D
 var _draft: MeshInstance3D
-var _stops: MultiMeshInstance3D
+var _stops: MeshInstance3D
+var _stop_mat: ShaderMaterial
 var _mat: ShaderMaterial
 var _sel_mat: ShaderMaterial
 var _key := ""
@@ -29,36 +32,31 @@ func _ready() -> void:
 	_lines = MeshInstance3D.new(); _lines.material_override = _mat; add_child(_lines)
 	_sel = MeshInstance3D.new(); _sel.material_override = _sel_mat; add_child(_sel)
 	_draft = MeshInstance3D.new(); _draft.material_override = _sel_mat; add_child(_draft)
-	_stops = MultiMeshInstance3D.new(); add_child(_stops)
+	_stop_mat = ShaderMaterial.new(); _stop_mat.shader = _mat.shader; _stop_mat.set_shader_parameter("lift", 4.0); _stop_mat.set_shader_parameter("depth_bias", 70.0)
+	_stop_mat.render_priority = 3
+	_stops = MeshInstance3D.new(); _stops.material_override = _stop_mat; add_child(_stops)
 	_heat = MeshInstance3D.new(); add_child(_heat)
 	var hm := StandardMaterial3D.new(); hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; hm.vertex_color_use_as_albedo = true; hm.vertex_color_is_srgb = true
 	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; hm.no_depth_test = false; hm.cull_mode = BaseMaterial3D.CULL_DISABLED; hm.render_priority = -1
 	_heat.material_override = hm; _heat.position.y = 0.55
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cyl := CylinderMesh.new(); cyl.top_radius = 1; cyl.bottom_radius = 1; cyl.height = 1; cyl.radial_segments = 16; cyl.rings = 1
-	st.append_from(cyl, 0, Transform3D()); var arr := st.commit_to_arrays()
-	var cols := PackedColorArray(); cols.resize(arr[Mesh.ARRAY_VERTEX].size()); cols.fill(Color(1, 1, 1, 1))
-	arr[Mesh.ARRAY_COLOR] = cols
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); mm.mesh = m; _stops.multimesh = mm
-	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/vehicle.gdshader"); sm.set_shader_parameter("depth_bias", 75.0); _stops.material_override = sm
 
 
 func bind(m: MapView, world: World) -> void:
-	map = m; w = world; _key = ""
+	map = m; w = world; _key = ""; _stops_key = ""
 
 
 func _process(_d: float) -> void:
 	if w == null or map == null: return
 	var mpp := map.mpp()
-	_mat.set_shader_parameter("mpp", mpp); _sel_mat.set_shader_parameter("mpp", mpp)
+	_mat.set_shader_parameter("mpp", mpp); _sel_mat.set_shader_parameter("mpp", mpp); _stop_mat.set_shader_parameter("mpp", mpp)
 	var k := "%d|%d|%d|%d" % [w.version, w.routes.size(), w.stops.size(), selected_route]
 	if k != _key: _key = k; rebuild()
+	var sk := "%s|%d" % [k, highlight_stop]
+	if sk != _stops_key: _stops_key = sk; _build_stops()
 	_heat.visible = people
 	if people:
 		var hk := "%d|%d" % [w.version, roundi(w.covered * 10000)]
 		if hk != _heat_key: _heat_key = hk; _build_heat()
-	_place_stops(mpp)
 	if selected_route >= 0:
 		var g := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 260.0)
 		_sel.transparency = 0.0
@@ -117,21 +115,22 @@ func show_draft(coords: PackedVector2Array, mode: String, ok := true) -> void:
 	_draft.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
 
 
-func _place_stops(mpp: float) -> void:
-	var live: Array = []
+var _stops_key := ""
+
+
+## Each stop: a white rim round a disc in its kind's colour, bigger for stations, greyed while no line calls there.
+func _build_stops() -> void:
+	var vs := PackedVector3Array(); var cs := PackedColorArray(); var cu := PackedFloat32Array(); var ix := PackedInt32Array()
 	for s: World.Stop in w.stops:
-		if not s.dead: live.append(s)
-	var mm := _stops.multimesh
-	Vehicles.fit(mm, live.size())
-	var rad := maxf(5.0, mpp * 7.0); var h := maxf(4.0, mpp * 4.0)
-	for i in live.size():
-		var s: World.Stop = live[i]
-		var big := 1.5 if s.id == highlight_stop else (1.25 if s.kind in ["metro", "rail", "pier", "airport"] else 1.0)
-		var tr := Transform3D(Basis().scaled(Vector3(rad * big, h, rad * big)), Vector3(s.pos.x, h / 2 + 2, -s.pos.y))
-		mm.set_instance_transform(i, tr)
+		if s.dead: continue
+		var px := 13.0 if s.kind in ["metro", "rail", "pier", "airport"] else 9.0
+		if s.id == highlight_stop: px *= 1.45
 		var c: Color = STOP_COL.get(s.kind, Color.WHITE)
 		if s.routes.is_empty(): c = c.darkened(0.45)
-		mm.set_instance_color(i, c)
+		var rim := Color("#0e1013") if s.kind == "road" else Color.WHITE
+		MapChunk.disc(s.pos, 0.0, rim, px + 4.0, vs, cs, cu, ix)
+		MapChunk.disc(s.pos, 0.3, c, px, vs, cs, cu, ix)
+	_stops.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
 
 
 ## The stop nearest a point within `px` pixels on screen, or -1.

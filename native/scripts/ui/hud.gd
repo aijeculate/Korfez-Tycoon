@@ -83,7 +83,7 @@ func bind(world: World) -> void:
 func _build_top() -> void:
 	top = PanelContainer.new(); add_child(top)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 0); top.add_child(row)
-	var readout := Button.new(); readout.flat = true; readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL; readout.custom_minimum_size.y = 56
+	var readout := Button.new(); readout.flat = true; readout.focus_mode = Control.FOCUS_NONE; readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL; readout.custom_minimum_size.y = 56
 	readout.pressed.connect(func(): set_tool("money"))
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 0); rv.alignment = BoxContainer.ALIGNMENT_CENTER
 	rv.set_anchors_preset(Control.PRESET_FULL_RECT); rv.offset_left = 14; rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -113,13 +113,13 @@ func _top_btn(text: String, icon: String) -> Button:
 
 func _build_tools() -> void:
 	tools_bar = PanelContainer.new(); add_child(tools_bar)
-	var sb := UI.box(UI.BOARD, 0, UI.RULE, 0); sb.border_width_top = 1; tools_bar.add_theme_stylebox_override("panel", sb)
-	tool_row = HBoxContainer.new(); tool_row.add_theme_constant_override("separation", 0); tools_bar.add_child(tool_row)
+	tools_bar.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 18, UI.RULE, 1, 6))
+	tool_row = HBoxContainer.new(); tool_row.add_theme_constant_override("separation", 2); tools_bar.add_child(tool_row)
 	chips = PanelContainer.new(); add_child(chips); chips.visible = false
-	var cb := UI.box(UI.BOARD, 10, UI.RULE, 1, 4); chips.add_theme_stylebox_override("panel", cb)
+	chips.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 18, UI.RULE, 1, 5))
 	var sc := ScrollContainer.new(); sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	chips.add_child(sc)
-	chip_row = HBoxContainer.new(); chip_row.add_theme_constant_override("separation", 2); sc.add_child(chip_row)
+	chip_row = HBoxContainer.new(); chip_row.add_theme_constant_override("separation", 4); sc.add_child(chip_row)
 	_make_tools(); _fill_tools()
 
 
@@ -128,20 +128,47 @@ func _build_tools() -> void:
 var _chip_btns := {}   # "stop:road", "line:BUS", ... -> Button
 
 
+## The dock: on the left the mode switch (build / people) as an outlined pill, then the tools of that mode. Each tool is
+## an icon over its name, centred; the chosen one turns amber with a short bar under it.
 func _make_tools() -> void:
-	mode_btn = _tool_button("build", "")
-	var ms := UI.box(UI.AMBER, 0, UI.AMBER, 0); mode_btn.add_theme_stylebox_override("normal", ms); mode_btn.add_theme_stylebox_override("hover", ms)
-	mode_btn.add_theme_stylebox_override("pressed", UI.box(UI.AMBER.darkened(0.1), 0, UI.AMBER, 0))
-	mode_btn.add_theme_color_override("font_color", UI.AMBER_INK); mode_btn.add_theme_color_override("font_hover_color", UI.AMBER_INK)
-	mode_btn.add_theme_color_override("font_pressed_color", UI.AMBER_INK); mode_btn.add_theme_color_override("font_focus_color", UI.AMBER_INK)
-	mode_btn.size_flags_stretch_ratio = 0.8
+	mode_btn = Button.new(); mode_btn.focus_mode = Control.FOCUS_NONE; mode_btn.custom_minimum_size = Vector2(64, 56)
+	var pill := UI.box(Color(UI.AMBER, 0.1), 14, Color(UI.AMBER, 0.55), 1); var pill_h := UI.box(Color(UI.AMBER, 0.2), 14, UI.AMBER, 1)
+	mode_btn.add_theme_stylebox_override("normal", pill); mode_btn.add_theme_stylebox_override("hover", pill)
+	mode_btn.add_theme_stylebox_override("pressed", pill_h); mode_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_stack(mode_btn, "build", UI.AMBER)
 	mode_btn.pressed.connect(flip_mode)
 	tool_row.add_child(mode_btn)
+	var gap := Control.new(); gap.custom_minimum_size.x = 4; tool_row.add_child(gap)
 	for m in TOOLS:
 		for k in TOOLS[m]:
 			var b := _tool_button(_ticon(k), ""); b.pressed.connect(set_tool.bind(k)); tool_row.add_child(b); tool_btns[k] = b
 	for k in STOP_KINDS: _make_chip("stop", k)
 	for k in LINE_MODES: _make_chip("line", k)
+
+
+## Icon centred over a label, laid out by containers (a Button's own icon placement put it off centre), plus the
+## little "chosen" bar. Kept as metadata so the button can be restyled in place.
+func _stack(b: Button, icon: String, col: Color) -> void:
+	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 3); v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := TextureRect.new(); ic.texture = Icon.tex(icon, 22, col); ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.custom_minimum_size = Vector2(0, 24); ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lb := UI.label("", "Bold", 11); lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lb.add_theme_color_override("font_color", col); lb.clip_text = true
+	var bar := Panel.new(); bar.custom_minimum_size = Vector2(18, 3); bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bar.add_theme_stylebox_override("panel", UI.box(UI.AMBER, 2, UI.AMBER, 0)); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.modulate.a = 0
+	v.add_child(ic); v.add_child(lb); v.add_child(bar); b.add_child(v)
+	b.set_meta("ic", ic); b.set_meta("lb", lb); b.set_meta("bar", bar); b.set_meta("icon", icon)
+
+
+func _tool_button(icon: String, text: String) -> Button:
+	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size = Vector2(58, 56)
+	var n := UI.box(Color(0, 0, 0, 0), 12, Color(0, 0, 0, 0), 0); var h := UI.box(UI.PRESS, 12, Color(0, 0, 0, 0), 0)
+	b.add_theme_stylebox_override("normal", n); b.add_theme_stylebox_override("hover", h); b.add_theme_stylebox_override("pressed", h)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_stack(b, icon, UI.INK)
+	(b.get_meta("lb") as Label).text = text
+	return b
 
 
 func flip_mode() -> void:
@@ -152,10 +179,11 @@ func flip_mode() -> void:
 
 ## Shows the tools of the current mode and refreshes their names (the language may have changed).
 func _fill_tools() -> void:
-	mode_btn.text = T.t("mode_" + mode); mode_btn.icon = Icon.tex(mode, 22, UI.AMBER_INK)
+	(mode_btn.get_meta("lb") as Label).text = T.t("mode_" + mode)
+	(mode_btn.get_meta("ic") as TextureRect).texture = Icon.tex(mode, 22, UI.AMBER)
 	for m in TOOLS:
 		for k in TOOLS[m]:
-			var b: Button = tool_btns[k]; b.visible = m == mode; b.text = T.t("tool_" + k)
+			var b: Button = tool_btns[k]; b.visible = m == mode; (b.get_meta("lb") as Label).text = T.t("tool_" + k)
 	_mark_tools()
 
 
@@ -163,25 +191,13 @@ func _ticon(k: String) -> String:
 	return "road_tool" if k == "road" else k
 
 
-func _tool_button(icon: String, text: String) -> Button:
-	var b := UI.button(text); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y = 60
-	b.icon = Icon.tex(icon, 22, UI.INK); b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	b.add_theme_font_size_override("font_size", 12); b.add_theme_constant_override("h_separation", 2)
-	var n := UI.box(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0); n.content_margin_top = 8; n.content_margin_bottom = 6
-	b.add_theme_stylebox_override("normal", n); var h: StyleBoxFlat = n.duplicate(); h.bg_color = UI.PRESS
-	b.add_theme_stylebox_override("hover", h); b.add_theme_stylebox_override("pressed", h)
-	return b
-
-
 func _mark_tools() -> void:
 	for k in tool_btns:
 		var on: bool = k == tool
-		var b: Button = tool_btns[k]
-		b.add_theme_color_override("font_color", UI.AMBER if on else UI.INK)
-		b.icon = Icon.tex(_ticon(k), 22, UI.AMBER if on else UI.INK)
-		var n: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate(); n.bg_color = UI.PRESS if on else Color(0, 0, 0, 0)
-		n.border_color = UI.AMBER; n.border_width_top = 3 if on else 0
-		b.add_theme_stylebox_override("normal", n)
+		var b: Button = tool_btns[k]; var col := UI.AMBER if on else UI.INK2
+		(b.get_meta("ic") as TextureRect).texture = Icon.tex(b.get_meta("icon"), 22, UI.AMBER if on else UI.INK)
+		(b.get_meta("lb") as Label).add_theme_color_override("font_color", col)
+		var bar: Panel = b.get_meta("bar"); bar.modulate.a = 1.0 if on else 0.0
 
 
 func _build_sheet() -> void:
@@ -198,38 +214,44 @@ func _build_sheet() -> void:
 
 
 # ---------------------------------------------------------------- layout: phone portrait, phone landscape, tablet, PC
+## Everything floats on the map with the same margins. Tall screens: top bar across, the dock along the bottom, panels
+## rising from the dock. Wide screens: the top bar on the left, panels as a column under it, the dock and the chips
+## centred in the space to the right of that column, messages over that space too.
+const DOCK_H := 68.0
+var _side_w := 0.0       # wide screens: the panel column's width
+var _dock_x := Vector2() # wide screens: the span the dock is centred in
+
+
 func layout() -> void:
 	var vs := get_viewport_rect().size
 	var sa := DisplayServer.get_display_safe_area(); var ws := DisplayServer.window_get_size()
 	var k := vs.x / maxf(1, ws.x)
 	_safe = Rect2(Vector2(sa.position) * k, Vector2(sa.size) * k) if sa.size.x > 0 and OS.has_feature("mobile") else Rect2(Vector2.ZERO, vs)
-	var L := maxf(8, _safe.position.x + 8); var R := maxf(8, vs.x - _safe.end.x + 8); var Tm := maxf(8, _safe.position.y + 8)
-	var B := maxf(0, vs.y - _safe.end.y)
-	_wide = vs.x >= 820 and vs.x > vs.y * 1.15
-	var land_phone := vs.y < 520
-	top.position = Vector2(L, Tm); top.size = Vector2((minf(vs.x - L - R, 760) if _wide else vs.x - L - R), 56)
-	var th := 60.0 + B
+	var L := maxf(10, _safe.position.x + 10); var R := maxf(10, vs.x - _safe.end.x + 10); var Tm := maxf(10, _safe.position.y + 8)
+	var B := maxf(10, vs.y - _safe.end.y + 8)
+	_wide = vs.x > vs.y * 1.15 and vs.x >= 640
+	var dock_w: float = tool_row.get_combined_minimum_size().x + 14
 	if _wide:
-		tools_bar.position = Vector2(vs.x - R - 520, vs.y - th - 8 - B * 0); tools_bar.size = Vector2(520, 60)
-		var sb := UI.box(UI.BOARD, 10, UI.RULE, 1); tools_bar.add_theme_stylebox_override("panel", sb)
-		tools_bar.position.y = vs.y - 60 - maxf(8, B)
+		_side_w = clampf(vs.x * 0.36, 300, 420)
+		top.position = Vector2(L, Tm); top.size = Vector2(minf(vs.x - L - R - 56, 720), 56)
+		var x0 := L + _side_w + 10; var x1 := vs.x - R
+		dock_w = minf(maxf(dock_w, 420), x1 - x0)
+		_dock_x = Vector2(x0, x1)
+		tools_bar.position = Vector2((x0 + x1 - dock_w) / 2, vs.y - B - DOCK_H); tools_bar.size = Vector2(dock_w, DOCK_H)
+		var top_end := Tm + 56 + 10
+		sheet.position = Vector2(L, top_end); sheet.custom_minimum_size = Vector2(_side_w, 0); sheet.size = Vector2(_side_w, 0)
+		_sheet_max = vs.y - top_end - B
+		chips.position = Vector2(x0, tools_bar.position.y - 60); chips.size = Vector2(x1 - x0, 52)
+		toast_box.position = Vector2(x0, top_end); toast_box.size = Vector2(minf(420, x1 - x0 - 56), 10)
 	else:
-		tools_bar.position = Vector2(0, vs.y - th); tools_bar.size = Vector2(vs.x, th)
-		var sb := UI.box(UI.BOARD, 0, UI.RULE, 0); sb.border_width_top = 1; sb.content_margin_bottom = B; tools_bar.add_theme_stylebox_override("panel", sb)
-	var top_end := top.position.y + 56 + 8
-	if _wide:
-		var sw := minf(420, vs.x * 0.36)
-		sheet.position = Vector2(L, top_end); sheet.size = Vector2(sw, 0)
-		sheet.custom_minimum_size = Vector2(sw, 0)
-		_sheet_max = vs.y - top_end - (8 if land_phone else 16)
-		chips.position = Vector2(tools_bar.position.x, tools_bar.position.y - 58)
-		chips.size = Vector2(tools_bar.size.x, 52)
-	else:
-		sheet.position.x = 0; sheet.size.x = vs.x; sheet.custom_minimum_size = Vector2(vs.x, 0)
-		_sheet_max = (vs.y - top_end - th) * (0.62 if land_phone else 0.5)
-		chips.position = Vector2(8, tools_bar.position.y - 58); chips.size = Vector2(vs.x - 16, 52)
-	toast_box.position = Vector2(L, top_end); toast_box.size = Vector2(top.size.x, 10)
-	compass.position = Vector2(vs.x - R - 46, top_end + (0.0 if not _wide or top.size.x < vs.x - L - R - 60 else 0.0))
+		top.position = Vector2(L, Tm); top.size = Vector2(vs.x - L - R, 56)
+		tools_bar.position = Vector2(L, vs.y - B - DOCK_H); tools_bar.size = Vector2(vs.x - L - R, DOCK_H)
+		var top_end := Tm + 56 + 10
+		sheet.position.x = L; sheet.custom_minimum_size = Vector2(vs.x - L - R, 0); sheet.size.x = vs.x - L - R
+		_sheet_max = (vs.y - top_end - DOCK_H - B) * 0.55
+		chips.position = Vector2(L, tools_bar.position.y - 60); chips.size = Vector2(vs.x - L - R, 52)
+		toast_box.position = Vector2(L, top_end); toast_box.size = Vector2(vs.x - L - R - 56, 10)
+	compass.position = Vector2(vs.x - R - 46, Tm + 56 + 10)
 	_fit_sheet()
 
 
@@ -241,10 +263,9 @@ func _fit_sheet() -> void:
 	var want := minf(sheet_box.get_combined_minimum_size().y + 26, _sheet_max)
 	sheet_scroll.custom_minimum_size.y = want - 2
 	sheet.size.y = want
-	var vs := get_viewport_rect().size
-	if _wide: sheet.position.y = top.position.y + 56 + 8
+	if _wide: sheet.position.y = top.position.y + 56 + 10
 	else:
-		var bottom := chips.position.y - 6 if chips.visible else tools_bar.position.y
+		var bottom := chips.position.y - 8 if chips.visible else tools_bar.position.y - 8
 		sheet.position.y = bottom - want + (0 if _sheet_open else 40)
 	map_bottom_inset()
 
@@ -303,7 +324,9 @@ func set_tool(k: String) -> void:
 
 
 func _make_chip(kind: String, k: String) -> void:
-	var b := UI.button(""); b.add_theme_font_size_override("font_size", 13); b.custom_minimum_size = Vector2(0, 44); b.visible = false
+	var b := UI.button(""); b.add_theme_font_size_override("font_size", 13); b.custom_minimum_size = Vector2(0, 42); b.visible = false
+	b.add_theme_stylebox_override("normal", UI.box(Color(0, 0, 0, 0), 14, Color(0, 0, 0, 0), 0, 12)); b.add_theme_stylebox_override("hover", UI.box(UI.PRESS, 14, Color(0, 0, 0, 0), 0, 12))
+	b.add_theme_stylebox_override("pressed", UI.box(UI.PRESS, 14, Color(0, 0, 0, 0), 0, 12))
 	b.pressed.connect(_chip.bind(kind, k)); chip_row.add_child(b); _chip_btns[kind + ":" + k] = b
 
 
@@ -328,12 +351,9 @@ func _fill_chips() -> void:
 		var col: Color = NetLayer.STOP_COL.get(k, UI.INK) if kind == "stop" else Defs.color(k).lightened(0.25)
 		b.text = T.t(("kind_" if kind == "stop" else "mode_") + k)
 		b.icon = Icon.tex(k, 20, UI.AMBER_INK if on else col)
-		if on:
-			b.add_theme_stylebox_override("normal", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10)); b.add_theme_stylebox_override("hover", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10))
-			b.add_theme_color_override("font_color", UI.AMBER_INK); b.add_theme_color_override("font_hover_color", UI.AMBER_INK)
-		else:
-			b.remove_theme_stylebox_override("normal"); b.remove_theme_stylebox_override("hover")
-			b.remove_theme_color_override("font_color"); b.remove_theme_color_override("font_hover_color")
+		var bg := UI.AMBER if on else Color(0, 0, 0, 0)
+		b.add_theme_stylebox_override("normal", UI.box(bg, 14, bg, 0, 12)); b.add_theme_stylebox_override("hover", UI.box(UI.AMBER if on else UI.PRESS, 14, bg, 0, 12))
+		b.add_theme_color_override("font_color", UI.AMBER_INK if on else UI.INK); b.add_theme_color_override("font_hover_color", UI.AMBER_INK if on else UI.INK)
 
 
 # ---------------------------------------------------------------- taps on the map
@@ -600,7 +620,7 @@ func _sheet_list() -> void:
 	_title(T.t("tool_list"), T.t("listSub", {"n": w.routes.size()}))
 	if w.routes.is_empty(): _text(T.t("noLines")); return
 	for r: World.Route in w.routes.values():
-		var row := Button.new(); row.custom_minimum_size.y = 54; row.focus_mode = Control.FOCUS_ALL
+		var row := Button.new(); row.custom_minimum_size.y = 54; row.focus_mode = Control.FOCUS_NONE
 		row.add_theme_stylebox_override("normal", UI.box(UI.PRESS if open_route == r.id else Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0))
 		row.add_theme_stylebox_override("hover", UI.box(UI.PRESS, 8, Color(0, 0, 0, 0), 0))
 		var h := HBoxContainer.new(); h.set_anchors_preset(Control.PRESET_FULL_RECT); h.offset_left = 6; h.offset_right = -6
@@ -932,7 +952,9 @@ func _err(r: Dictionary) -> void:
 
 
 func toast(text: String, bad := false) -> void:
-	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 8, UI.BAD if bad else UI.RULE, 1, 12))
+	var st := UI.box(Color(UI.BOARD, 0.94), 12, UI.RULE, 0, 12); st.border_width_left = 3; st.border_color = UI.BAD if bad else UI.AMBER
+	st.border_color.a = 1.0; st.content_margin_left = 14
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", st)
 	var l := UI.label(text, "", 14); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 200
 	p.add_child(l); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.add_child(p)
 	if toast_box.get_child_count() > 3: toast_box.get_child(0).queue_free()

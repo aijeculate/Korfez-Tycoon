@@ -82,7 +82,6 @@ func open(id: String) -> void:
 		for c in meta["chunks"]: _have[Vector2i(int(c[0]), int(c[1]))] = true
 		var b: Array = meta["game"]; bounds = Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
 	if FileAccess.file_exists(_dir + "/labels.json"): labels = JSON.parse_string(FileAccess.get_file_as_string(_dir + "/labels.json"))
-	_shade(id)
 	if FileAccess.file_exists(_dir + "/ov.bin"):
 		var d := MapChunk.parse(FileAccess.get_file_as_bytes(_dir + "/ov.bin"))
 		if not d.is_empty():
@@ -91,47 +90,6 @@ func open(id: String) -> void:
 			_ov_lines = MeshInstance3D.new(); _ov_lines.mesh = MapChunk.mesh_from(MapChunk.line_arrays(d["lines"]), "line"); _ov_lines.material_override = _line_mat
 			_ov_lines.set_meta("ov", true); add_child(_ov_lines)
 	_dirty = true
-
-
-# ---------------------------------------------------------------- hill shading from the height grid
-var _shade_node: MeshInstance3D
-
-
-func _shade(id: String) -> void:
-	if _shade_node: _shade_node.queue_free(); _shade_node = null
-	var dir := "res://cities/" + id
-	if meta.is_empty() or not Game.settings.get("terrain_shade", true) or not FileAccess.file_exists(dir + "/dem.json"): return
-	var kx: float = meta["kx"]; var ky: float = meta["ky"]   # read here: the thread must not touch the map's fields
-	WorkerThreadPool.add_task(func():
-		var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/dem.json"))
-		var raw := FileAccess.get_file_as_bytes(dir + "/dem.bin")
-		var nx: int = m["nx"]; var ny: int = m["ny"]; var bb: Array = m["bbox"]
-		var cx: float = (bb[2] - bb[0]) * kx / nx; var cy: float = (bb[3] - bb[1]) * ky / ny
-		var img := Image.create(nx, ny, false, Image.FORMAT_RGBA8)
-		var L := Vector3(-0.5, 0.6, 0.62).normalized()   # light from the north-west, as on paper maps
-		var flat := L.y
-		for y in ny:
-			for x in nx:
-				var z := raw.decode_s16((y * nx + x) * 2)
-				if z <= -5: continue
-				var zl := raw.decode_s16((y * nx + maxi(x - 1, 0)) * 2); var zr := raw.decode_s16((y * nx + mini(x + 1, nx - 1)) * 2)
-				var zu := raw.decode_s16((maxi(y - 1, 0) * nx + x) * 2); var zd := raw.decode_s16((mini(y + 1, ny - 1) * nx + x) * 2)
-				var n := Vector3(-(zr - zl) * 2.0 / (2 * cx), 1.0, (zd - zu) * 2.0 / (2 * cy)).normalized()
-				var d := n.dot(L) - flat
-				if d < 0: img.set_pixel(x, y, Color(0, 0, 0, minf(0.5, -d * 1.3)))
-				else: img.set_pixel(x, y, Color(1, 1, 1, minf(0.16, d * 0.6)))
-		_shade_done.call_deferred(id, img, bb))
-
-
-func _shade_done(id: String, img: Image, bb: Array) -> void:
-	if id != city: return
-	var kx: float = meta["kx"]; var ky: float = meta["ky"]; var lon0: float = meta["lon0"]; var lat0: float = meta["lat0"]
-	var x0: float = (bb[0] - lon0) * kx; var x1: float = (bb[2] - lon0) * kx; var y0: float = (bb[1] - lat0) * ky; var y1: float = (bb[3] - lat0) * ky
-	var pm := PlaneMesh.new(); pm.size = Vector2(x1 - x0, y1 - y0)
-	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_texture = ImageTexture.create_from_image(img); mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR; mat.render_priority = -2
-	_shade_node = MeshInstance3D.new(); _shade_node.mesh = pm; _shade_node.material_override = mat
-	_shade_node.position = Vector3((x0 + x1) / 2, 0.48, -(y0 + y1) / 2); add_child(_shade_node)
 
 
 func look_at_point(p: Vector2, s := -1.0) -> void:
@@ -158,11 +116,29 @@ func mpp() -> float:
 	return size / maxf(1, get_viewport().get_visible_rect().size.y)
 
 
+## Keeps the view inside the mapped area in any orientation: a wide (landscape) screen can't zoom out as far as a
+## tall one, because its width is what would run off the map.
 func _clamp() -> void:
-	size = clampf(size, MIN_SIZE, MAX_SIZE)
-	if bounds.size != Vector2.ZERO:
-		var r := bounds.grow(4000)
-		target = target.clamp(r.position, r.end)
+	var area := data_rect()
+	var vs := get_viewport().get_visible_rect().size; var asp := vs.x / maxf(1.0, vs.y)
+	var top := MAX_SIZE
+	if area.size != Vector2.ZERO: top = minf(top, minf(area.size.y, area.size.x / asp))
+	size = clampf(size, MIN_SIZE, maxf(MIN_SIZE, top))
+	if area.size == Vector2.ZERO: return
+	# half the ground the screen covers (taller when tilted), turned with the map
+	var hy := size / 2 / maxf(0.3, sin(deg_to_rad(pitch_deg()))); var hx := size / 2 * asp
+	var c := absf(cos(yaw)); var sn := absf(sin(yaw))
+	var ext := Vector2(c * hx + sn * hy, sn * hx + c * hy)
+	var lo := area.position + ext; var hi := area.end - ext
+	target.x = clampf(target.x, lo.x, hi.x) if lo.x <= hi.x else area.get_center().x
+	target.y = clampf(target.y, lo.y, hi.y) if lo.y <= hi.y else area.get_center().y
+
+
+## The area the map has data for (a little more than the play area); the play area if that isn't known.
+func data_rect() -> Rect2:
+	if meta.has("bounds"):
+		var b: Array = meta["bounds"]; return Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+	return bounds.grow(4000) if bounds.size != Vector2.ZERO else Rect2()
 
 
 func _place_camera() -> void:
@@ -282,9 +258,9 @@ func _pan_screen(d: Vector2) -> void:
 
 func zoom_at(sp: Vector2, f: float) -> void:
 	var before := screen_to_ground(sp)
-	size = clampf(size * f, MIN_SIZE, MAX_SIZE); _place_camera()
+	size = size * f; _clamp(); _place_camera()
 	var after := screen_to_ground(sp)
-	target += before - after; _dirty = true
+	target += before - after; _clamp(); _dirty = true
 
 
 ## Turn the view by `da` radians (positive: the map turns clockwise, as fingers turning clockwise would turn it),

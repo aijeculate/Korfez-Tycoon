@@ -1,7 +1,8 @@
 class_name Vehicles
 extends Node3D
-## Every bus, tram, metro, train, ferry and lorry as a small 3D model in its line's colours, moving along its line.
-## Zoomed out they are drawn bigger than life so you can still see them; up close they are true to size.
+## Every bus, tram, metro, train, ferry and lorry moving along its line. Up close (the tilted, isometric view) each is
+## a small 3D model in its line's colours. Zoomed out the models would be specks or giants, so instead buses, lorries
+## and boats are dots and trams, metros and trains short snakes sliding along the line.
 
 const LIVERY := 1.0
 var map: MapView
@@ -10,6 +11,9 @@ var _mm := {}         # model name -> MultiMeshInstance3D
 var _mat: ShaderMaterial
 var _len := {}        # model name -> length in metres
 var _plane: MultiMeshInstance3D
+const MODEL_SIZE := 3200.0   # view height (m) below which the 3D models show
+var _far: MeshInstance3D
+var _far_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -19,6 +23,9 @@ func _ready() -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _model(k)
 		mmi.multimesh = mm; mmi.material_override = _mat; mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi); _mm[k] = mmi
+	_far_mat = ShaderMaterial.new(); _far_mat.shader = load("res://shaders/ribbon.gdshader")
+	_far_mat.set_shader_parameter("lift", 5.0); _far_mat.set_shader_parameter("depth_bias", 74.0); _far_mat.render_priority = 4
+	_far = MeshInstance3D.new(); _far.material_override = _far_mat; _far.visible = false; add_child(_far)
 
 
 func bind(m: MapView, world: World) -> void:
@@ -95,9 +102,14 @@ func _box(st: SurfaceTool, a: Vector3, b: Vector3, c: Color) -> void:
 func _process(_d: float) -> void:
 	if w == null or map == null: return
 	var mpp := map.mpp()
+	var far := map.size > MODEL_SIZE
+	_far.visible = far
+	for k in _mm: _mm[k].visible = not far or k == "plane"
+	if far: _markers(mpp)
 	var put := {}
 	for k in _mm: put[k] = []
 	for r: World.Route in w.routes.values():
+		if far: break
 		var col := Defs.color(r.mode)
 		for v: World.Vehicle in r.vehicles:
 			if v.parked: continue
@@ -117,6 +129,7 @@ func _process(_d: float) -> void:
 		var basis := Basis(Vector3.UP, -hd + PI / 2).scaled(Vector3(s, s, s))
 		put["plane"].append([Transform3D(basis, Vector3(at[0].x, h, -at[0].y)), Color(0.95, 0.95, 0.95)])
 	for k in put:
+		if far and k != "plane": continue
 		var mm: MultiMesh = _mm[k].multimesh; var list: Array = put[k]
 		Vehicles.fit(mm, list.size())
 		for i in list.size():
@@ -135,11 +148,63 @@ static func fit(mm: MultiMesh, n: int) -> void:
 	for i in range(n, mm.instance_count): mm.set_instance_transform(i, PARKED)
 
 
+## True to size close in; a little larger further out so a bus never shrinks to a speck, but never a giant.
+static func model_scale(mpp: float, len: float) -> float:
+	return clampf(14.0 * mpp / len, 1.0, 4.0)
+
+
+# ---------------------------------------------------------------- zoomed out: dots and snakes
+const SNAKE := {"TRAM": 20.0, "METRO": 32.0, "TRAIN": 34.0}   # snake length, screen pixels
+const DARK := Color(0.055, 0.06, 0.07)
+
+
+func _markers(mpp: float) -> void:
+	_far_mat.set_shader_parameter("mpp", mpp)
+	var vs := PackedVector3Array(); var cs := PackedColorArray(); var cu := PackedFloat32Array(); var ix := PackedInt32Array()
+	for r: World.Route in w.routes.values():
+		var col := Defs.color(r.mode)
+		for v: World.Vehicle in r.vehicles:
+			if v.parked: continue
+			if SNAKE.has(r.mode):
+				var pts := _sub(r, v.pos - v.dir * SNAKE[r.mode] * mpp, v.pos)
+				if pts.size() < 2: continue
+				MapChunk.ribbon(pts, 0.0, DARK, 9.0, 0.0, vs, cs, cu, ix)
+				MapChunk.ribbon(pts, 0.3, col.lightened(0.5), 5.0, 0.0, vs, cs, cu, ix)
+				MapChunk.disc(w.point_at(r, clampf(v.pos, 0, r.len)), 0.6, Color.WHITE, 6.0, vs, cs, cu, ix, 10)
+			else:
+				var boat := r.mode in ["FERRY", "SHIP"]
+				var p := w.point_at(r, clampf(v.pos, 0, r.len))
+				MapChunk.disc(p, 0.0, Color.WHITE, 10.0 if boat else 8.0, vs, cs, cu, ix, 10)
+				MapChunk.disc(p, 0.3, col, 6.5 if boat else 5.0, vs, cs, cu, ix, 10)
+	_far.mesh = MapChunk.mesh_from([vs, cs, cu, ix], "line")
+
+
+## The part of a line between two distances along it; on a ring it carries on round the end.
+func _sub(r: World.Route, a: float, b: float) -> PackedVector2Array:
+	if a > b:
+		var t := a
+		a = b; b = t
+	if r.ring and r.len > 0:
+		if a < 0:
+			var o := _sub(r, a + r.len, r.len); o.append_array(_sub(r, 0.0, b)); return o
+		if b > r.len:
+			var o := _sub(r, a, r.len); o.append_array(_sub(r, 0.0, b - r.len)); return o
+	a = clampf(a, 0, r.len); b = clampf(b, 0, r.len)
+	var out := PackedVector2Array()
+	if b - a < 0.5: return out
+	out.append(w.point_at(r, a))
+	var i := r.cum.bsearch(a, false)
+	while i < r.cum.size() and r.cum[i] < b:
+		out.append(r.coords[i]); i += 1
+	out.append(w.point_at(r, b))
+	return out
+
+
 ## One vehicle (or car) at distance `pos` along the line, facing the way it moves, kept right on roads.
 func _xf(r: World.Route, pos: float, dir: int, mpp: float, len: float, side: float) -> Transform3D:
 	pos = clampf(pos, 0, r.len)
 	var p := w.point_at(r, pos); var d := w.seg_dir(r, pos) * dir
-	var s := maxf(1.0, 22.0 * mpp / len)
+	var s := model_scale(mpp, len)
 	var right := Vector2(d.y, -d.x)
 	p += right * side * minf(s, 3.0)
 	var fwd := Vector3(d.x, 0, -d.y); var rt := Vector3(right.x, 0, -right.y)
@@ -153,7 +218,7 @@ func _one(put: Dictionary, k: String, r: World.Route, v: World.Vehicle, pos: flo
 
 ## A train: locomotive, then passenger coaches, then goods wagons when it has cargo on board.
 func _train(put: Dictionary, r: World.Route, v: World.Vehicle, col: Color, mpp: float) -> void:
-	var s := maxf(1.0, 22.0 * mpp / 19.0)
+	var s := model_scale(mpp, 19.0)
 	var cars := ["loco", "coach", "coach", "coach"]
 	var wag := clampi(ceili(v.cn / 40.0), 0, 4)
 	if wag == 0 and r.m.get("cargo", false): wag = 1

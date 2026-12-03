@@ -310,7 +310,6 @@ func _settings() -> void:
 	_choice("set_orientation", "orientation", [["auto", T.t("or_auto")], ["landscape", T.t("or_landscape")], ["portrait", T.t("or_portrait")]])
 	_choice("set_sound", "sound", onoff)
 	_choice("set_haptics", "haptics", onoff)
-	_choice("set_terrain_shade", "terrain_shade", onoff)
 	_choice("set_quality", "quality", [["high", T.t("q_high")], ["low", T.t("q_low")]])
 	_choice("set_ui_scale", "ui_scale", [[0.9, "90%"], [1.0, "100%"], [1.15, "115%"], [1.3, "130%"]])
 	_choice("set_labels", "labels", onoff)
