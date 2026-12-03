@@ -117,6 +117,8 @@ func _fit_top() -> void:
 	var row0 := top.get_child(0)
 	var fixed: Array = [pause_btn, speed_btn, row0.get_child(4), row0.get_child(5)]
 	var narrow := _top_w < 560
+	var ct: String = "" if narrow else str(Defs.CITIES[w.city]["name"])   # on a phone the city is its icon alone
+	if city_btn.text != ct: city_btn.text = ct
 	var pad := 7.0 if narrow else 10.0
 	for bb: Button in fixed + [city_btn]:
 		var sb := bb.get_theme_stylebox("normal") as StyleBoxFlat
