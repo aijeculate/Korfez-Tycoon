@@ -163,8 +163,8 @@ func _draw() -> void:
 	if w and hud:
 		for ev in w.city_ev:
 			if ev["end"] <= w.t or ev["kind"] == "storm": continue
-			var now: bool = w.t >= ev["start"]
-			if now or hud.tool == "events": _zone(ev["p"], 900.0, UI.AMBER, 0.06 if now else 0.03, now)
+			var live: bool = w.t >= ev["start"]
+			if live or hud.tool == "events": _zone(ev["p"], 900.0, UI.AMBER, 0.06 if live else 0.03, live)
 			var sp := map.ground_to_screen(ev["p"])
 			if not Rect2(Vector2.ZERO, vs).grow(30).has_point(sp): continue
 			_badge(sp, 14.0, UI.AMBER, Icon.tex("ev_" + ev["kind"], 18, UI.AMBER_INK))

@@ -767,7 +767,7 @@ func _sheet_stop(s: World.Stop) -> void:
 		var dest_l := _text("")
 		var upd_go := func():
 			var n := {}
-			for g in s.wait: n[g[0]] = n.get(g[0], 0) + 1
+			for pg in s.wait: n[pg[0]] = n.get(pg[0], 0) + 1
 			var top: Array = n.keys(); top.sort_custom(func(a, b): return n[a] > n[b])
 			var parts: Array = []
 			for d in top.slice(0, 4): parts.append("%s %d" % [w.stops[d].name, n[d]])
