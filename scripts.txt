@@ -1,0 +1,56 @@
+== scripts/map/map_overlay.gd
+SCRIPT ERROR: Compile Error: Identifier not found: Game
+          at: GDScript::reload (res://scripts/map/map_overlay.gd:159)
+ERROR: Failed to load script "res://scripts/map/map_overlay.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:3041)
+== scripts/map/map_view.gd
+== scripts/map/net_layer.gd
+== scripts/map/vehicles.gd
+== scripts/map/map_chunk.gd
+== scripts/ui/theme.gd
+== scripts/ui/hud.gd
+SCRIPT ERROR: Compile Error: Identifier not found: Game
+          at: GDScript::reload (res://scripts/ui/hud.gd:106)
+ERROR: Failed to load script "res://scripts/ui/hud.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:3041)
+== scripts/ui/ind_art.gd
+== scripts/ui/menu.gd
+SCRIPT ERROR: Compile Error: Identifier not found: Game
+          at: GDScript::reload (res://scripts/ui/menu.gd:46)
+ERROR: Failed to load script "res://scripts/ui/menu.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:3041)
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)
+== scripts/ui/logo.gd
+== scripts/ui/pad.gd
+SCRIPT ERROR: Compile Error: Identifier not found: Game
+          at: GDScript::reload (res://scripts/ui/pad.gd:136)
+ERROR: Failed to load script "res://scripts/ui/pad.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:3041)
+== scripts/ui/icon.gd
+== scripts/ui/i18n.gd
+SCRIPT ERROR: Compile Error: Identifier not found: Game
+          at: GDScript::reload (res://scripts/ui/i18n.gd:219)
+ERROR: Failed to load script "res://scripts/ui/i18n.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:3041)
+== scripts/ui/sfx.gd
+SCRIPT ERROR: Compile Error: Identifier not found: Game
+          at: GDScript::reload (res://scripts/ui/sfx.gd:35)
+ERROR: Failed to load script "res://scripts/ui/sfx.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:3041)
+== scripts/main.gd
+SCRIPT ERROR: Compile Error: Identifier not found: Game
+          at: GDScript::reload (res://scripts/main.gd:19)
+ERROR: Failed to load script "res://scripts/main.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:3041)
+== scripts/core/heap.gd
+== scripts/core/geo.gd
+== scripts/core/company.gd
+== scripts/core/crash_report.gd
+== scripts/core/defs.gd
+== scripts/core/game.gd
+== scripts/core/world.gd
+== tests/bash.gd
+== tests/run.gd
+== tests/shots.gd

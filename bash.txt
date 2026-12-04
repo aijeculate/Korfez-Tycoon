@@ -1,0 +1,222 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.354 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 22.1.2, 256 bits)
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+
+STEP 1 menu pages before a game
+STEP 2 new game İzmir
+[ui] panel |build|{  }|-1|0|-1
+STEP 3 bus stops by tapping
+[ui] tool stop
+[tap] tool=stop kind=road mode=BUS at -320,793 zoom 7000
+[ui] panel stop|build|{  }|-1|0|-1
+[tap] tool=stop kind=road mode=BUS at -1328,-587 zoom 7000
+[tap] tool=stop kind=road mode=BUS at 1638,977 zoom 7000
+[tap] tool=stop kind=road mode=BUS at 2675,379 zoom 7000
+[tap] tool=stop kind=road mode=BUS at 1658,-3593 zoom 7000
+[tap] tool=stop kind=road mode=BUS at -2320,-4622 zoom 7000
+  bus stops 6
+STEP 4 the same spot again (too close)
+[tap] tool=stop kind=road mode=BUS at -333,817 zoom 7000
+STEP 5 metro station on top of a bus stop (reported crash)
+[tap] tool=stop kind=metro mode=BUS at -333,817 zoom 7000
+[tap] tool=stop kind=metro mode=BUS at -1303,-591 zoom 7000
+STEP 6 railway station on a bus stop
+[tap] tool=stop kind=rail mode=BUS at 1663,986 zoom 7000
+STEP 7 loading bay at an industry, pier on the shore, airport
+[tap] tool=stop kind=truck mode=BUS at 469,3638 zoom 7000
+[tap] tool=stop kind=truck mode=BUS at -4528,22020 zoom 7000
+[tap] tool=stop kind=truck mode=BUS at 1781,22860 zoom 7000
+[tap] tool=stop kind=truck mode=BUS at -15220,9330 zoom 7000
+[tap] tool=stop kind=truck mode=BUS at -10922,13562 zoom 7000
+[tap] tool=stop kind=truck mode=BUS at 16688,-29525 zoom 7000
+[tap] tool=stop kind=pier mode=BUS at -2108,952 zoom 7000
+[tap] tool=stop kind=pier mode=BUS at -1208,1652 zoom 7000
+[tap] tool=stop kind=airport mode=BUS at 606,-13001 zoom 7000
+[ui] tool none
+[ui] panel |build|{ "t": "stop", "id": 16 }|-1|0|-1
+STEP 8 sim runs a little with every kind of stop
+STEP 9 bus line by tapping stops, undo, confirm
+[ui] tool line
+[tap] tool=line kind=airport mode=BUS at -333,817 zoom 7000
+[ui] panel line|build|{  }|-1|1|-1
+[tap] tool=line kind=airport mode=BUS at -1333,-611 zoom 7000
+[ui] panel line|build|{  }|-1|2|-1
+[tap] tool=line kind=airport mode=BUS at 1663,986 zoom 7000
+[ui] panel line|build|{  }|-1|3|-1
+[tap] tool=line kind=airport mode=BUS at 2648,353 zoom 7000
+[ui] panel line|build|{  }|-1|4|-1
+[tap] tool=line kind=airport mode=BUS at 1664,-3588 zoom 7000
+[ui] panel line|build|{  }|-1|5|-1
+[tap] tool=line kind=airport mode=BUS at 174,-594 zoom 7000
+[tap] tool=line kind=airport mode=BUS at 1664,-3588 zoom 7000
+[line] BUS [0, 1, 2, 3, 4]
+[ui] panel list|build|{  }|1|0|-1
+  lines 1
+STEP 10 TOUCH: a long bus line confirmed with the real button (crashed on a phone)
+[ui] tool line
+[tap] tool=line kind=airport mode=BUS at -333,817 zoom 7000
+[ui] panel line|build|{  }|-1|1|-1
+[tap] tool=line kind=airport mode=BUS at -1333,-611 zoom 7000
+[ui] panel line|build|{  }|-1|2|-1
+[tap] tool=line kind=airport mode=BUS at 1663,986 zoom 7000
+[ui] panel line|build|{  }|-1|3|-1
+[tap] tool=line kind=airport mode=BUS at 2648,353 zoom 7000
+[ui] panel line|build|{  }|-1|4|-1
+[tap] tool=line kind=airport mode=BUS at 1664,-3588 zoom 7000
+[ui] panel line|build|{  }|-1|5|-1
+[tap] tool=line kind=airport mode=BUS at -2407,-4553 zoom 7000
+[ui] panel line|build|{  }|-1|6|-1
+[tap] tool=line kind=airport mode=BUS at -333,817 zoom 7000
+[ui] panel line|build|{  }|-1|7|-1
+[line] BUS [0, 1, 2, 3, 4, 5, 0]
+[ui] panel list|build|{  }|2|0|-1
+  lines 1 -> 2
+STEP 11 TOUCH: stop-kind chips, tool buttons, the panel's close button
+[ui] tool stop
+[ui] panel stop|build|{  }|-1|0|-1
+[ui] chip stop metro
+[mem] 125 MB, video 133 MB, 26306 objects, 467 nodes, 7 fps
+[tap] tool=stop kind=metro mode=BUS at 2688,353 zoom 7000
+[ui] chip stop rail
+[tap] tool=stop kind=rail mode=BUS at 2688,353 zoom 7000
+[ui] chip stop road
+[tap] tool=stop kind=road mode=BUS at 2688,353 zoom 7000
+[ui] tool none
+[ui] panel |build|{  }|-1|0|-1
+[ui] tool line
+[ui] panel line|build|{  }|-1|0|-1
+[ui] tool list
+[ui] panel list|build|{  }|-1|0|-1
+  (nothing to touch)
+  (nothing to touch)
+  (nothing to touch)
+  (nothing to touch)
+  (nothing to touch)
+[ui] mode people
+[ui] tool none
+[ui] panel |people|{  }|-1|0|-1
+[ui] mode build
+[ui] tool none
+[ui] panel |build|{  }|-1|0|-1
+[ui] tool list
+[ui] panel list|build|{  }|-1|0|-1
+[ui] tool none
+[ui] panel |build|{  }|-1|0|-1
+  (nothing to touch)
+  (nothing to touch)
+STEP 12 TOUCH: menu rows
+  (nothing to touch)
+  (nothing to touch)
+  (nothing to touch)
+STEP 13 metro line between metro stations, with a bend
+[ui] tool line
+[tap] tool=line kind=road mode=METRO at -333,817 zoom 7000
+[ui] panel line|build|{  }|-1|1|-1
+[tap] tool=line kind=road mode=METRO at -518,113 zoom 7000
+[ui] panel line|build|{  }|-1|2|-1
+[tap] tool=line kind=road mode=METRO at -1303,-591 zoom 7000
+[ui] panel line|build|{  }|-1|3|-1
+[line] METRO [6, (-517.9498, 113.3448), 7]
+[ui] panel list|build|{  }|3|0|-1
+STEP 14 lorry line between loading bays
+[ui] tool line
+[tap] tool=line kind=road mode=TRUCK at -4529,22024 zoom 7000
+[ui] panel line|build|{  }|-1|1|-1
+[tap] tool=line kind=road mode=TRUCK at 1772,22839 zoom 7000
+[ui] panel line|build|{  }|-1|2|-1
+[tap] tool=line kind=road mode=TRUCK at -15221,9337 zoom 7000
+[ui] panel line|build|{  }|-1|3|-1
+[line] TRUCK [9, 10, 11]
+[ui] panel list|build|{  }|4|0|-1
+STEP 15 ship and ferry with the piers
+[ui] tool line
+[tap] tool=line kind=road mode=FERRY at -2108,952 zoom 7000
+[ui] panel line|build|{  }|-1|1|-1
+[tap] tool=line kind=road mode=FERRY at -1485,1767 zoom 7000
+[ui] panel line|build|{  }|-1|2|-1
+[line] FERRY [14, 15]
+[ui] panel list|build|{  }|5|0|-1
+[ui] tool line
+[tap] tool=line kind=road mode=SHIP at -2108,952 zoom 7000
+[ui] panel line|build|{  }|-1|1|-1
+[tap] tool=line kind=road mode=SHIP at -1485,1767 zoom 7000
+[ui] panel line|build|{  }|-1|2|-1
+[line] SHIP [14, 15]
+[ui] panel list|build|{  }|6|0|-1
+  lines 6
+STEP 16 line list: open, vehicles, service, reshape with an inserted stop
+[ui] panel list|build|{  }|1|0|-1
+[tap] tool=line kind=road mode=BUS at -2407,-4553 zoom 7051
+[ui] panel line|build|{  }|-1|6|1
+[line] BUS [0, 1, 2, 3, 4, 5]
+[ui] panel list|build|{  }|1|0|-1
+STEP 17 select a stop, remove an unused one
+[ui] tool none
+[tap] tool= kind=road mode=BUS at -333,817 zoom 7118
+[ui] panel |build|{ "t": "stop", "id": 0 }|-1|0|-1
+STEP 18 run the city at full speed for a while
+[ui] panel |build|{ "t": "stop", "id": 8 }|-1|0|-1
+[mem] 126 MB, video 135 MB, 26440 objects, 541 nodes, 11 fps
+  day 1 money 99710 delivered 6398.0
+STEP 19 people mode: wishes, districts and an advert, industries, subsidies
+[ui] tool wants
+[ui] panel wants|people|{  }|-1|0|-1
+[ui] tool districts
+[ui] panel districts|people|{  }|-1|0|-1
+[ui] tool inds
+[ui] panel inds|people|{  }|-1|0|-1
+[ui] tool subs
+[ui] panel subs|people|{  }|-1|0|-1
+[ui] tool districts
+[tap] tool=districts kind=road mode=BUS at -320,793 zoom 7118
+[ui] panel districts|people|{ "t": "district", "id": 17 }|-1|0|-1
+[ui] tool inds
+[tap] tool=inds kind=road mode=BUS at 389,3638 zoom 7118
+[ui] panel inds|people|{ "t": "ind", "id": 0 }|-1|0|-1
+[ui] tool none
+STEP 20 money panel, borrow and repay
+[ui] tool money
+STEP 21 search
+[ui] tool find
+[ui] panel find|build|{  }|-1|0|-1
+STEP 22 camera: zoom, turn, tilt, north up
+[mem] 127 MB, video 141 MB, 26518 objects, 561 nodes, 7 fps
+STEP 23 controller cursor click lands under the cursor (interface scaled 2x)
+[ui] tool stop
+[ui] panel stop|build|{  }|-1|0|-1
+[tap] tool=stop kind=road mode=BUS at -4652,6387 zoom 2136
+  pad stop lands 43 m from the cursor
+STEP 24 menus in game: pause, every page, settings, back
+WARNING: This control can't grab focus. Use set_focus_mode() and set_focus_behavior_recursive() to allow a control to get focus.
+     at: grab_focus (scene/gui/control.cpp:2328)
+     GDScript backtrace (most recent call first):
+         [0] _show_page_now (res://scripts/ui/menu.gd:166)
+STEP 25 second city: İstanbul, stops and a line there, then back
+[ui] panel stop|build|{  }|-1|0|-1
+[ui] tool stop
+[tap] tool=stop kind=road mode=BUS at 20251,-4516 zoom 7000
+[tap] tool=stop kind=road mode=BUS at -5245,1962 zoom 7000
+[tap] tool=stop kind=road mode=BUS at -14758,4952 zoom 7000
+[tap] tool=stop kind=road mode=BUS at 22752,-5035 zoom 7000
+[ui] tool line
+[tap] tool=line kind=road mode=BUS at 20327,-4526 zoom 7000
+[ui] panel line|build|{  }|-1|1|-1
+[tap] tool=line kind=road mode=BUS at -5217,1990 zoom 7000
+[ui] panel line|build|{  }|-1|2|-1
+[tap] tool=line kind=road mode=BUS at -14749,4953 zoom 7000
+[ui] panel line|build|{  }|-1|3|-1
+[tap] tool=line kind=road mode=BUS at 22741,-5028 zoom 7000
+[ui] panel line|build|{  }|-1|4|-1
+  İstanbul line planning ms 936
+[line] BUS [0, 1, 2, 3]
+[ui] panel list|build|{  }|1|0|-1
+[mem] 306 MB, video 156 MB, 102322 objects, 415 nodes, 11 fps
+[ui] panel list|build|{  }|-1|0|-1
+STEP 26 save, load, back button
+[ui] panel list|build|{  }|-1|0|-1
+[ui] tool none
+[ui] panel |build|{  }|-1|0|-1
+STEP 27 done
+BASH DONE
+double free or corruption (!prev)
+Aborted (core dumped)
