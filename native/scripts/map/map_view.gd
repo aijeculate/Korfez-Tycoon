@@ -15,7 +15,8 @@ const MAX_SIZE := 90000.0
 const TOP_SIZE := 9000.0         # straight down above this
 const ISO_SIZE := 1600.0         # fully tilted below this
 const ISO_PITCH := 38.0
-const MAX_LOADED := 60
+const MAX_LOADED := 120
+const PREFETCH := 1.5            # squares start loading (hidden) from this many times DETAIL_SIZE, so zooming in finds them ready
 const MAX_BLD := 9              # squares with buildings in memory at once (phones run out of graphics memory)
 
 var city := ""
@@ -306,14 +307,17 @@ func _stream() -> void:
 	if meta.is_empty(): return
 	var ch: float = meta["chunk"]
 	var want := {}
-	if size <= DETAIL_SIZE:
-		var r := visible_rect().grow(ch * 0.3)
+	if size <= DETAIL_SIZE * PREFETCH:
+		var r := visible_rect().grow(ch * 0.8)
 		for x in range(floori(r.position.x / ch), floori(r.end.x / ch) + 1):
 			for y in range(floori(r.position.y / ch), floori(r.end.y / ch) + 1):
 				var k := Vector2i(x, y)
 				if _have.has(k): want[k] = true
 	var now := Time.get_ticks_msec()
-	for k in want:
+	# nearest the middle first, so what you're looking at fills in before the edges
+	var order: Array = want.keys(); var mid0 := target
+	order.sort_custom(func(a, b): return _dist(a, mid0, ch) < _dist(b, mid0, ch))
+	for k in order:
 		if not _chunks.has(k):
 			_chunks[k] = {"state": 1, "used": now}
 			_tasks.append(WorkerThreadPool.add_task(_load.bind(k, _dir, city), false, "map square"))
@@ -321,10 +325,10 @@ func _stream() -> void:
 	var show_b := size <= BUILD_SIZE
 	for k in _chunks:
 		var c: Dictionary = _chunks[k]
-		if c.get("node"): c["node"].visible = want.has(k) or size <= DETAIL_SIZE
+		if c.get("node"): c["node"].visible = size <= DETAIL_SIZE
 		if c.get("bld"): c["bld"].visible = show_b and want.has(k)
-	# buildings only for the squares nearest the middle of the view, and only close in
-	if size <= BUILD_SIZE * 1.25:
+	# buildings only for the squares nearest the middle of the view; they start loading a little before they show
+	if size <= BUILD_SIZE * 2.0:
 		var mid := target
 		var near: Array = want.keys(); near.sort_custom(func(a, b): return _dist(a, mid, ch) < _dist(b, mid, ch))
 		for k in near.slice(0, MAX_BLD):
@@ -383,8 +387,17 @@ func _finish_loads() -> void:
 		_tasks = still
 	_mutex.lock(); var empty := _done.is_empty(); _mutex.unlock()   # the list is shared with the loading threads
 	if empty: return
-	_mutex.lock(); var batch := _done.slice(0, 1); _done = _done.slice(1); _mutex.unlock()   # one per frame keeps frames smooth
-	for o in batch:
+	# turn finished loads into meshes for up to 3 ms a frame: quick to fill in, still smooth
+	var t0 := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - t0 < 3000:
+		_mutex.lock(); var o: Dictionary = _done.pop_front() if not _done.is_empty() else {}; _mutex.unlock()
+		if o.is_empty(): break
+		_finish_one(o)
+	if size <= BUILD_SIZE * 2.0: _dirty = true   # ground in: ask for its buildings
+
+
+func _finish_one(o: Dictionary) -> void:
+	for _once in 1:
 		if o["city"] != city or not _chunks.has(o["k"]): continue
 		var c0: Dictionary = _chunks[o["k"]]
 		if o.has("only_bld"):
@@ -399,8 +412,7 @@ func _finish_loads() -> void:
 		if o.has("area"):
 			var a := MeshInstance3D.new(); a.mesh = MapChunk.mesh_from(o["area"], "area"); a.material_override = _ground_mat; node.add_child(a)
 			var l := MeshInstance3D.new(); l.mesh = MapChunk.mesh_from(o["line"], "line"); l.material_override = _line_mat; node.add_child(l)
-		c0["state"] = 2; c0["node"] = node
-	if size <= BUILD_SIZE * 1.25: _dirty = true   # ground in: ask for its buildings
+		c0["state"] = 2; c0["node"] = node; node.visible = size <= DETAIL_SIZE
 
 
 func loading() -> int:

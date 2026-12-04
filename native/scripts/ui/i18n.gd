@@ -2,6 +2,7 @@ class_name T
 ## Words in Turkish first, English second. T.t("key", {"name": ...}) fills {name}.
 
 const TR := {
+	"loadPrep": "Şehir hazırlanıyor: semtler, sanayi, yollar…", "loadMap": "Harita yükleniyor… ({n})",
 	"flights": "Uçuşlar", "planesN": "{n} uçak", "loungeN": "Salonda bekleyen yolcu: {n}.", "noLineAirport": "Havalimanına henüz hat gitmiyor; yolcular buraya senin hatlarınla gelir.",
 	"flMeta": "{km} km  ·  gidiş-dönüş {h} sa  ·  bilet {f}", "buyPlane": "Uçak al  {c}", "sellPlane": "Sat", "planeAway": "Uçak şu an yolda; inince satabilirsin.",
 	"tPlane": "Yeni uçak: {to} seferleri başladı", "flNone": "Bu hatta uçağın yok. Bir uçak al, sefer başlasın.",
@@ -108,6 +109,7 @@ const TR := {
 }
 
 const EN := {
+	"loadPrep": "Preparing the city: districts, industry, roads…", "loadMap": "Loading the map… ({n})",
 	"flights": "Flights", "planesN": "{n} plane(s)", "loungeN": "Travellers waiting in the lounge: {n}.", "noLineAirport": "No line reaches the airport yet; travellers get here on your lines.",
 	"flMeta": "{km} km  ·  {h} h round trip  ·  ticket {f}", "buyPlane": "Buy a plane  {c}", "sellPlane": "Sell", "planeAway": "That plane is in the air; sell it once it lands.",
 	"tPlane": "New plane: flights to {to} have started", "flNone": "No planes on this route. Buy one to start flying.",

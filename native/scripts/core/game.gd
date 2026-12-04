@@ -30,6 +30,7 @@ var _autosave_at := 0.0
 var _saved_key := ""
 var _data_cache := {}
 var busy := false            # a city is being read in the background
+var pending := ""            # ...which one
 var _data_lock := Mutex.new()
 
 
@@ -80,7 +81,7 @@ func _make_world(id: String, co: Company) -> World:
 ## Reads cities on a worker thread (a big city takes a few seconds), then hands them over on the main thread.
 ## saves: id -> saved state to restore while still off the main thread.
 func _build(ids: Array, co: Company, saves: Dictionary, then: Callable) -> void:
-	busy = true; loading.emit(true)
+	busy = true; pending = ids[0] if ids.size() else ""; loading.emit(true)
 	WorkerThreadPool.add_task(func():
 		var made := {}
 		for id in ids:
@@ -123,14 +124,17 @@ func _process(delta: float) -> void:
 	if not started or not running or cities.is_empty(): return
 	play_seconds += delta
 	owed = minf(owed + minf(delta, 0.1) * SPEEDS[speed_idx] * GAME_MIN_PER_SEC, 6)
-	var w := world(); var t0 := Time.get_ticks_usec(); var budget := 7000 if speed_idx < 2 else 10000
+	var w := world(); var t0 := Time.get_ticks_usec(); var budget := 5000 if speed_idx < 2 else 7000   # a busy city runs a touch slower rather than stutter
 	while owed > 0.01 and Time.get_ticks_usec() - t0 < budget:
 		var h := minf(owed, 0.5); w.step(h); owed -= h
-	# the other cities keep time with this one, in bigger steps and only now and then
+	# the other cities keep time with this one: a little every frame within a small time budget, not a big catch-up
+	# every few frames (those were the hitches you could feel at high speed)
+	var t1 := Time.get_ticks_usec()
 	for id in cities:
 		var o: World = cities[id]
 		if o == w: continue
-		if w.t - o.t > 5: o.step(minf(w.t - o.t, 30), true)
+		while w.t - o.t > 0.25 and Time.get_ticks_usec() - t1 < 1500:
+			o.step(minf(w.t - o.t, 2.0), true)
 	_autosave_at += delta
 	if _autosave_at > float(settings["autosave_min"]) * 60:
 		_autosave_at = 0; save_to("auto")

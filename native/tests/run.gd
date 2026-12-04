@@ -15,6 +15,13 @@ func _init() -> void:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
 	Vehicles.fit(mm, 5); Vehicles.fit(mm, 40); Vehicles.fit(mm, 3)
 	ok(mm.instance_count == 64 and mm.visible_instance_count == -1, "markers: buffer grows in steps, every instance drawn (count %d, visible %d)" % [mm.instance_count, mm.visible_instance_count])
+	var mm2 := MultiMesh.new(); mm2.transform_format = MultiMesh.TRANSFORM_3D; mm2.use_custom_data = true
+	var buf := PackedFloat32Array(); buf.resize(16 * 5); buf.fill(1.0)
+	Vehicles.upload(mm2, buf, 16)
+	ok(mm2.instance_count == 32 and mm2.buffer.size() == 32 * 16 and mm2.buffer[16 * 5] == 0.0 and mm2.buffer[16 * 4] == 1.0, "vehicles: one buffer per frame, spares zeroed (count %d)" % mm2.instance_count)
+	var put := {"a": PackedFloat32Array()}
+	Vehicles._push(put["a"], Transform3D.IDENTITY)
+	ok(put["a"].size() == 12, "vehicles: buffers in a dictionary fill in place (%d)" % put["a"].size())
 	for id in ["izmir", "istanbul"]:
 		if FileAccess.file_exists("res://cities/%s/world.json" % id): city(id)
 		else: print("SKIP %s: no data" % id)

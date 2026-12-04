@@ -72,8 +72,55 @@ func _ready() -> void:
 		_needle.draw_colored_polygon(PackedVector2Array([Vector2(23, 8), Vector2(29, 23), Vector2(17, 23)]), UI.BAD)
 		_needle.draw_colored_polygon(PackedVector2Array([Vector2(23, 38), Vector2(29, 23), Vector2(17, 23)]), UI.INK2))
 	compass.add_child(_needle)
+	_build_loader()
 	get_viewport().size_changed.connect(layout)
 	layout()
+
+
+# ---------------------------------------------------------------- loading a city
+## While a city is being prepared, and then while the map around you streams in, the screen dims and a card in the
+## middle says so with a turning ring, instead of the game seeming to sit there doing nothing.
+var _loader: Control
+var _load_lb: Label
+var _load_sub: Label
+var _ring: Control
+var _load_on := false
+var _map_wait_until := 0
+
+
+func _build_loader() -> void:
+	_loader = ColorRect.new(); (_loader as ColorRect).color = Color(0, 0, 0, 0.55); _loader.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loader.mouse_filter = Control.MOUSE_FILTER_STOP; _loader.visible = false; _loader.modulate.a = 0.0; add_child(_loader)
+	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE; _loader.add_child(cc)
+	var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", UI.box(UI.BOARD, 18, UI.RULE, 1, 22)); cc.add_child(card)
+	var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 10); card.add_child(v)
+	_ring = Control.new(); _ring.custom_minimum_size = Vector2(UI.s(54), UI.s(54)); _ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ring.draw.connect(func():
+		var c := _ring.size / 2; var r := minf(c.x, c.y) - 4; var a := Time.get_ticks_msec() / 1000.0 * TAU * 0.8
+		_ring.draw_arc(c, r, 0, TAU, 48, Color(UI.AMBER, 0.18), 4.0, true)
+		_ring.draw_arc(c, r, a, a + TAU * 0.3, 24, UI.AMBER, 4.0, true))
+	v.add_child(_ring)
+	_load_lb = UI.label("", "Title"); _load_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(_load_lb)
+	_load_sub = UI.label("", "Quiet", 13); _load_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(_load_sub)
+	_load_sub.custom_minimum_size.x = UI.s(240)
+	Game.loading.connect(func(on: bool):
+		if on: _load_on = true; move_child(_loader, get_child_count() - 1)
+		else: _map_wait_until = Time.get_ticks_msec() + 8000)   # then wait for the map around you, at most 8 s
+
+
+func _tick_loader(delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	var map_busy := not Game.busy and now < _map_wait_until and map.loading() > 0
+	if _load_on and not Game.busy and not map_busy: _load_on = false; _map_wait_until = 0
+	var want := 1.0 if _load_on else 0.0
+	_loader.modulate.a = move_toward(_loader.modulate.a, want, delta * 4.0)
+	_loader.visible = _loader.modulate.a > 0.01
+	if not _loader.visible: return
+	var id: String = Game.pending if Game.pending != "" else Game.current
+	var nm: String = Defs.CITIES[id]["name"] if Defs.CITIES.has(id) else ""
+	_load_lb.text = nm
+	_load_sub.text = T.t("loadPrep") if Game.busy else T.t("loadMap", {"n": map.loading()})
+	_ring.queue_redraw()
 
 
 func bind(world: World) -> void:
@@ -388,6 +435,7 @@ func _flights(ap: World.Stop) -> void:
 
 # ---------------------------------------------------------------- every frame
 func _process(delta: float) -> void:
+	_tick_loader(delta)
 	if w == null: return
 	var m := Game.company.money
 	_cash_shown = lerpf(_cash_shown, m, 1 - pow(0.001, delta)) if absf(m - _cash_shown) > 2000 else m

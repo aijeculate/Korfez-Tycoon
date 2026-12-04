@@ -1171,7 +1171,7 @@ func _home(r: Route, v: Vehicle, dt: float) -> void:
 func step(dt: float, coarse := false) -> void:
 	var h_max := 2.0 if coarse else 0.5
 	while dt > 0:
-		var h := minf(dt, h_max); _tick(h); dt -= h
+		var h := minf(dt, h_max); _tick(h, coarse); dt -= h
 
 
 func storm() -> bool:
@@ -1180,12 +1180,15 @@ func storm() -> bool:
 	return false
 
 
-func _tick(dt: float) -> void:
+## `coarse`: a city you're not looking at. Its travellers are drawn in groups four times the size, a quarter as often:
+## the same numbers on average for a fraction of the work.
+func _tick(dt: float, coarse := false) -> void:
 	if dirty: _reroute()
 	t += dt
 	var hr := int(fmod(t, 1440) / 60)
-	spawn_acc += Defs.CFG["trips"] * Defs.HOUR[hr] * dt
-	while spawn_acc >= 1: spawn_acc -= 1; _trip(hr)
+	var grp := 4 if coarse else 1
+	spawn_acc += Defs.CFG["trips"] * Defs.HOUR[hr] * dt / grp
+	while spawn_acc >= 1: spawn_acc -= 1; _trip(hr, grp)
 	if city_ev.size(): _event_tick(dt)
 	var stormy := city_ev.size() > 0 and storm()
 	for r: Route in routes.values():
@@ -1251,7 +1254,7 @@ func _minute() -> void:
 		need_k = 1
 
 
-func _trip(hr: int) -> void:
+func _trip(hr: int, grp := 1) -> void:
 	var to_work := rng.randf() < (0.82 if hr >= 5 and hr < 11 else (0.18 if hr >= 15 and hr < 21 else 0.5))
 	var cum := cum_pop if to_work else cum_jobs
 	var o: Block = blocks[pick_cum(cum, rng.randf() * cum[cum.size() - 1])]; var od: District = districts[o.d]
@@ -1264,7 +1267,7 @@ func _trip(hr: int) -> void:
 		var rc := reach_jobs if to_work else reach_pop
 		if rc[rc.size() - 1] > 0: d = reach[pick_cum(rc, rng.randf() * rc[rc.size() - 1])]
 	if d == o or (o.stop >= 0 and o.stop == d.stop): return
-	var G: int = Defs.CFG["group"]
+	var G: int = Defs.CFG["group"] * grp
 	if o.stop < 0 or d.stop < 0: _want(o.z, d.z, G); return
 	var T := dist_to(d.stop)[o.stop]
 	if T == INF: _want(o.z, d.z, G); return
@@ -1424,7 +1427,7 @@ func ev_stop(ev: Dictionary) -> int:
 
 
 func _event_tick(dt: float) -> void:
-	var G: int = Defs.CFG["group"]
+	var G: int = Defs.CFG["group"] * grp
 	for ev in city_ev:
 		if ev["kind"] == "storm":
 			if not ev["on"] and t >= ev["start"]: ev["on"] = true; events.append({"type": "evStart", "ev": ev})

@@ -100,6 +100,21 @@ var _key := ""
 var _at := 0
 
 
+## The working industries, further north first so nearer ones stand in front; sorted again only when one opens or closes.
+var _inds: Array = []
+var _inds_key := ""
+func _inds_sorted() -> Array:
+	var n := 0
+	for i: World.Industry in w.industries:
+		if i.active: n += 1
+	var k := "%d|%d" % [w.industries.size(), n]
+	if k != _inds_key:
+		_inds_key = k
+		_inds = w.industries.filter(func(o): return o.active)
+		_inds.sort_custom(func(a, b): return a.pos.y > b.pos.y)
+	return _inds
+
+
 ## Redraw when the view moves, when something is animating, and four times a second for the waiting counts.
 func _process(_d: float) -> void:
 	if map == null: return
@@ -111,11 +126,35 @@ func _process(_d: float) -> void:
 		_key = k; _at = now; queue_redraw()
 
 
+## Labels already placed this frame, bucketed by 96 px cells, so checking a new one looks only at its neighbours
+## instead of every label on screen (that grew with the square of the stops in view).
+var _cells := {}
+
+
+func _free_at(r: Rect2) -> bool:
+	var x0 := floori(r.position.x / 96.0); var x1 := floori(r.end.x / 96.0)
+	var y0 := floori(r.position.y / 96.0); var y1 := floori(r.end.y / 96.0)
+	for x in range(x0, x1 + 1):
+		for y in range(y0, y1 + 1):
+			for o: Rect2 in _cells.get(Vector2i(x, y), []):
+				if o.intersects(r): return false
+	return true
+
+
+func _take(r: Rect2) -> void:
+	for x in range(floori(r.position.x / 96.0), floori(r.end.x / 96.0) + 1):
+		for y in range(floori(r.position.y / 96.0), floori(r.end.y / 96.0) + 1):
+			var k := Vector2i(x, y)
+			if _cells.has(k): _cells[k].append(r)
+			else: _cells[k] = [r]
+
+
 func _draw() -> void:
 	if map == null: return
 	var now := Time.get_ticks_msec()
-	var taken: Array = []
+	_cells = {}
 	var vs := get_viewport_rect().size
+	var ground := map.visible_rect().grow(map.mpp() * 80)   # what is on screen, in metres: anything outside is skipped early
 	# place names: bigger places first, then smaller ones where there is room
 	if Game.settings.get("labels", true):
 		var lim := 0
@@ -134,8 +173,8 @@ func _draw() -> void:
 			var text: String = l[0].to_upper() if rank <= 2 else l[0]
 			var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 			var r := Rect2(sp - Vector2(tw.x / 2, fs * 0.8), Vector2(tw.x, fs * 1.1)).grow(6)
-			if taken.any(func(o): return o.intersects(r)): continue
-			taken.append(r)
+			if not _free_at(r): continue
+			_take(r)
 			var col := Color(0.92, 0.94, 0.96, 0.92 if rank <= 1 else 0.72)
 			draw_string_outline(f, r.position + Vector2(6, fs * 0.95 + 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.04, 0.05, 0.06, 0.85))
 			draw_string(f, r.position + Vector2(6, fs * 0.95 + 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
@@ -143,14 +182,16 @@ func _draw() -> void:
 			if n > 60: break
 	# stop names up close
 	if w and map.size < 4500:
+		var shown := 0
 		for s: World.Stop in w.stops:
-			if s.dead: continue
+			if s.dead or not ground.has_point(s.pos): continue
 			var sp := map.ground_to_screen(s.pos, 6)
 			if sp.x < 0 or sp.y < 0 or sp.x > vs.x or sp.y > vs.y: continue
 			var tw := _font.get_string_size(s.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 			var r := Rect2(sp + Vector2(10, -16), tw + Vector2(10, 6))
-			if taken.any(func(o): return o.intersects(r)): continue
-			taken.append(r)
+			if not _free_at(r): continue
+			_take(r); shown += 1
+			if shown > 70: break
 			draw_rect(r, Color(UI.BOARD, 0.85)); draw_rect(r, UI.RULE, false, 1)
 			draw_string(_font, r.position + Vector2(5, 14), s.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UI.INK)
 			if s.wait_n > 0:
@@ -162,15 +203,14 @@ func _draw() -> void:
 		var ends := {}
 		for st: World.Stop in w.stops:
 			if st.dead: continue
+			if st.walk.is_empty() or not ground.has_point(st.pos): continue
 			for wk in st.walk:
 				var o: World.Stop = w.stops[wk[0]]
 				if o.dead or o.kind == st.kind or o.id < st.id: continue
 				var a := map.ground_to_screen(st.pos); var b := map.ground_to_screen(o.pos)
-				if not Rect2(Vector2.ZERO, vs).grow(60).intersects(Rect2(a, Vector2.ZERO).expand(b)): continue
-				var n := maxi(1, int(a.distance_to(b) / 7.0))
-				for q in range(1, n):
-					var c := a.lerp(b, float(q) / n)
-					draw_circle(c, 2.4, Color(0, 0, 0, 0.55)); draw_circle(c, 1.6, Color(1, 1, 1, 0.9))
+				# a dotted line in two calls, not two circles per dot
+				draw_dashed_line(a, b, Color(0, 0, 0, 0.55), 4.6, 3.0, true, false)
+				draw_dashed_line(a, b, Color(1, 1, 1, 0.9), 3.0, 3.0, true, false)
 				ends[st.id] = a; ends[o.id] = b
 				if map.size < 7000 and a.distance_to(b) > 30:
 					var m := (a + b) / 2
@@ -184,7 +224,7 @@ func _draw() -> void:
 		elif hud.tool == "line": kind = Defs.MODES[hud.line_mode]["stop"]
 		var selid: int = hud.sel.get("id", -1) if hud.sel.get("t") == "stop" else -1
 		for s: World.Stop in w.stops:
-			if s.dead or not (s.kind == kind or s.id == selid): continue
+			if s.dead or not (s.kind == kind or s.id == selid) or not ground.grow(2500).has_point(s.pos): continue
 			_zone(s.pos, Defs.STOPS[s.kind]["radius"], NetLayer.STOP_COL.get(s.kind, UI.INK), 0.16 if s.id == selid else 0.07, s.id == selid)
 		if hud.tool == "stop" and hover != Vector2.INF:
 			var r: float = Defs.STOPS[kind]["radius"]
@@ -212,9 +252,8 @@ func _draw() -> void:
 				var col := UI.AMBER if p[2] == "in" else Color("#7fd49b")
 				draw_dashed_line(b if p[2] == "in" else a, a if p[2] == "in" else b, Color(0, 0, 0, 0.55), 4.5, 9.0, true)
 				draw_dashed_line(b if p[2] == "in" else a, a if p[2] == "in" else b, col, 2.2, 9.0, true)
-		var list: Array = w.industries.filter(func(o): return o.active)
-		list.sort_custom(func(a, b): return a.pos.y > b.pos.y)   # further north drawn first: nearer ones stand in front
-		for i: World.Industry in list:
+		for i: World.Industry in _inds_sorted():
+			if not ground.has_point(i.pos): continue
 			var sp := map.ground_to_screen(i.pos)
 			if sp.x < -40 or sp.y < -10 or sp.x > vs.x + 40 or sp.y > vs.y + 50: continue
 			var dim: bool = (selI != null and not wanted.has(i.id)) or (not fam.is_empty() and not fam.has(i.type))
@@ -227,8 +266,8 @@ func _draw() -> void:
 				var cat: Color = IndArt.CAT_COL[Defs.INDUSTRY[i.type]["cat"]]
 				var tw := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 				var r := Rect2(sp + Vector2(-tw / 2 - 7, 3), Vector2(tw + 14, 18))
-				if taken.any(func(o): return o.intersects(r)) and not wanted.has(i.id): continue
-				taken.append(r)
+				if not _free_at(r) and not wanted.has(i.id): continue
+				_take(r)
 				draw_style_box(_plate, r)
 				draw_rect(Rect2(r.position + Vector2(0, 3), Vector2(3, 12)), cat)
 				draw_string(_font, r.position + Vector2(8, 13.5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UI.INK)
