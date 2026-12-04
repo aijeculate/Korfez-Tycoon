@@ -23,7 +23,7 @@ var owed := 0.0
 var slot := ""              # the manual slot this game was last saved to or loaded from
 var play_seconds := 0.0
 var settings := {
-	"lang": "tr", "sound": true, "haptics": true, "quality": "high", "pad_speed": 1.0, "ui_scale": 1.0,
+	"lang": "tr", "sound": true, "haptics": true, "quality": "high", "fps": 0, "pad_speed": 1.0, "ui_scale": 1.0,
 	"autosave_min": 2, "labels": true, "edge_pan": true, "orientation": "auto",
 }
 var _autosave_at := 0.0

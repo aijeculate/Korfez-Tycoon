@@ -77,9 +77,8 @@ func _apply_settings() -> void:
 	_apply_scale()
 	var low: bool = Game.settings.get("quality", "high") == "low"
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
-	# phones with 90 or 120 Hz screens would otherwise draw every frame twice as often as a game like this needs, for
-	# nothing but battery and heat: 60 is smooth, the battery saver setting 30
-	Engine.max_fps = 30 if low else (60 if OS.has_feature("mobile") else 0)
+	# frame rate: by default as fast as the screen refreshes (120 on a 120 Hz phone); 60 or 30 to save battery
+	Engine.max_fps = int(Game.settings.get("fps", 0))
 	if OS.has_feature("mobile"):
 		var o: String = Game.settings.get("orientation", "auto")
 		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE if o == "landscape" else

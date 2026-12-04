@@ -304,7 +304,9 @@ func _choice(label_key: String, key: String, options: Array) -> void:
 	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 6); h.add_theme_constant_override("v_separation", 6); v.add_child(h)
 	for o in options:
 		var b := UI.button(o[1], "Plain"); b.add_theme_font_size_override("font_size", UI.fs(13)); b.custom_minimum_size = Vector2(0, 40)
-		if str(Game.settings.get(key)) == str(o[0]):
+		var cur = Game.settings.get(key)
+		var same: bool = (float(cur) == float(o[0])) if (cur is float or cur is int) and (o[0] is float or o[0] is int) else str(cur) == str(o[0])
+		if same:
 			b.add_theme_stylebox_override("normal", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10)); b.add_theme_color_override("font_color", UI.AMBER_INK)
 			b.add_theme_stylebox_override("hover", UI.box(UI.AMBER, 8, UI.AMBER, 0, 10)); b.add_theme_color_override("font_hover_color", UI.AMBER_INK)
 		b.pressed.connect(func():
@@ -324,6 +326,8 @@ func _settings() -> void:
 	_choice("set_sound", "sound", onoff)
 	_choice("set_haptics", "haptics", onoff)
 	_choice("set_quality", "quality", [["high", T.t("q_high")], ["low", T.t("q_low")]])
+	var hz := roundi(DisplayServer.screen_get_refresh_rate())
+	_choice("set_fps", "fps", [[0, T.t("fps_max", {"n": hz}) if hz > 0 else T.t("fps_max0")], [60, "60"], [30, "30"]])
 	_choice("set_ui_scale", "ui_scale", [[0.85, "85%"], [1.0, "100%"], [1.15, "115%"], [1.3, "130%"], [1.5, "150%"]])
 	_choice("set_labels", "labels", onoff)
 	_choice("set_pad_speed", "pad_speed", [[0.6, "−"], [1.0, "="], [1.5, "+"]])

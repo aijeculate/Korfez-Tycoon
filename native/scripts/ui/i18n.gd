@@ -2,6 +2,7 @@ class_name T
 ## Words in Turkish first, English second. T.t("key", {"name": ...}) fills {name}.
 
 const TR := {
+	"set_fps": "Kare hızı", "fps_max": "Ekran kadar ({n})", "fps_max0": "Ekran kadar",
 	"loadPrep": "Şehir hazırlanıyor: semtler, sanayi, yollar…", "loadMap": "Harita yükleniyor… ({n})",
 	"flights": "Uçuşlar", "planesN": "{n} uçak", "loungeN": "Salonda bekleyen yolcu: {n}.", "noLineAirport": "Havalimanına henüz hat gitmiyor; yolcular buraya senin hatlarınla gelir.",
 	"flMeta": "{km} km  ·  gidiş-dönüş {h} sa  ·  bilet {f}", "buyPlane": "Uçak al  {c}", "sellPlane": "Sat", "planeAway": "Uçak şu an yolda; inince satabilirsin.",
@@ -102,13 +103,14 @@ const TR := {
 	"set_lang": "Dil", "set_sound": "Ses efektleri", "set_haptics": "Titreşim", "set_quality": "Görüntü", "set_ui_scale": "Arayüz boyutu",
 	"set_pad_speed": "Kumanda imleç hızı", "set_autosave_min": "Otomatik kayıt (dakika)", "set_labels": "Yer adları", "set_edge_pan": "Kenara gelince kaydır", "set_orientation": "Ekran yönü", "or_auto": "Otomatik", "or_landscape": "Yatay", "or_portrait": "Dikey", "exportLog": "Çökme kaydını dışa aktar", "exportLogSub": "Oyun kendi kendine kapandıysa sebebi bu dosyada yazar.",
 	"crashed": "Oyun geçen sefer beklenmedik şekilde kapandı. Çökme kaydını dışa aktarıp paylaşırsan sorun bulunup düzeltilebilir.",
-	"q_low": "Pil dostu", "q_high": "Yüksek", "on": "Açık", "off": "Kapalı",
+	"q_low": "Düşük", "q_high": "Yüksek", "on": "Açık", "off": "Kapalı",
 	"game_rules": "Oyun kuralları", "opt_economy": "Ekonomi", "eco_easy": "Kolay", "eco_normal": "Normal", "eco_hard": "Zor",
 	"opt_events": "Etkinlikler", "opt_hours": "Çalışma saatleri", "opt_timetable": "Tarife", "opt_growth": "Şehir büyümesi", "opt_reputation": "İtibar", "opt_subsidies": "Teşvikler",
 	"aboutText": "Körfez Tycoon. Harita ve şehir verisi © OpenStreetMap katkıcıları (ODbL). Yükseklik: Copernicus GLO-30. Yazı tipleri: Doto ve Overpass (SIL OFL).",
 }
 
 const EN := {
+	"set_fps": "Frame rate", "fps_max": "Match screen ({n})", "fps_max0": "Match screen",
 	"loadPrep": "Preparing the city: districts, industry, roads…", "loadMap": "Loading the map… ({n})",
 	"flights": "Flights", "planesN": "{n} plane(s)", "loungeN": "Travellers waiting in the lounge: {n}.", "noLineAirport": "No line reaches the airport yet; travellers get here on your lines.",
 	"flMeta": "{km} km  ·  {h} h round trip  ·  ticket {f}", "buyPlane": "Buy a plane  {c}", "sellPlane": "Sell", "planeAway": "That plane is in the air; sell it once it lands.",
@@ -208,7 +210,7 @@ const EN := {
 	"set_lang": "Language", "set_sound": "Sound effects", "set_haptics": "Vibration", "set_quality": "Graphics", "set_ui_scale": "Interface size",
 	"set_pad_speed": "Controller cursor speed", "set_autosave_min": "Autosave (minutes)", "set_labels": "Place names", "set_edge_pan": "Scroll at the screen edge", "set_orientation": "Screen", "or_auto": "Automatic", "or_landscape": "Landscape", "or_portrait": "Portrait", "exportLog": "Export crash log", "exportLogSub": "If the game closed by itself, the reason is in this file.",
 	"crashed": "The game closed unexpectedly last time. Export the crash log and share it so the problem can be found and fixed.",
-	"q_low": "Battery saver", "q_high": "High", "on": "On", "off": "Off",
+	"q_low": "Low", "q_high": "High", "on": "On", "off": "Off",
 	"game_rules": "Game rules", "opt_economy": "Economy", "eco_easy": "Easy", "eco_normal": "Normal", "eco_hard": "Hard",
 	"opt_events": "Events", "opt_hours": "Service hours", "opt_timetable": "Timetables", "opt_growth": "City growth", "opt_reputation": "Reputation", "opt_subsidies": "Subsidies",
 	"aboutText": "Körfez Tycoon. Map and city data © OpenStreetMap contributors (ODbL). Elevation: Copernicus GLO-30. Fonts: Doto and Overpass (SIL OFL).",
