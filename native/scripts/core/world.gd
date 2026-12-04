@@ -1427,7 +1427,7 @@ func ev_stop(ev: Dictionary) -> int:
 
 
 func _event_tick(dt: float) -> void:
-	var G: int = Defs.CFG["group"] * grp
+	var G: int = Defs.CFG["group"]
 	for ev in city_ev:
 		if ev["kind"] == "storm":
 			if not ev["on"] and t >= ev["start"]: ev["on"] = true; events.append({"type": "evStart", "ev": ev})
