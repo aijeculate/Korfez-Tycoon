@@ -1,0 +1,66 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+Build fingerprint: 'samsung/x'
+pid: 800, tid: 900  >>> com.korfez <<<
+signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x10
+
+crashing thread "VkThread"
+backtrace:
+      #00 pc 00000000001a2b3c  /data/app/x/lib/arm64/libgodot_android.so (BuildId: abc123)
+      #01 pc 0000000000000044  /apex/libc.so (abort+12)
+
+PASS crash record: signal
+PASS crash record: game frame
+PASS crash record: named frame
+PASS crash record: thread
+PASS markers: buffer grows in steps, every instance drawn (count 64, visible -1)
+PASS vehicles: one buffer per frame, spares zeroed (count 32)
+PASS vehicles: buffers in a dictionary fill in place (12)
+== izmir
+load ms 1334 nodes 15410 edges 20307 blocks 2217 districts 165 dem true
+PASS izmir world loaded
+PASS bus stops placed: 6
+PASS bus line 
+  line km 23.9 stops 6
+  6 h took ms 560 (1.56 ms per game minute)
+  boardings 2570 fill 0.59 waiting 110 net 24h 30992 money 1456542
+PASS people ride the bus
+  round trip min 145 headway 36
+  spread 1.02
+PASS vehicles keep their spacing
+PASS rail stations 
+PASS train line 
+  train farm -> factory km 14.6 cargo moved 437 income 24350
+PASS the train carries cargo
+  industries 173
+PASS new piers on the shore: 2
+PASS cargo ship line 
+  ship km 3.4
+PASS save and load keep the network
+PASS vehicles are where they were after loading
+PASS money unchanged by loading
+== istanbul
+load ms 3633 nodes 47822 edges 68955 blocks 5236 districts 644 dem true
+PASS istanbul world loaded
+PASS bus stops placed: 6
+PASS bus line 
+  line km 15.8 stops 6
+  6 h took ms 782 (2.17 ms per game minute)
+  boardings 1248 fill 0.21 waiting 32 net 24h 9424 money 1434974
+PASS people ride the bus
+  round trip min 96 headway 24
+  spread 1.02
+PASS vehicles keep their spacing
+PASS rail stations 
+PASS train line 
+  train scrapyard -> steel km 11.9 cargo moved 691 income 18810
+PASS the train carries cargo
+  industries 194
+PASS new piers on the shore: 2
+PASS cargo ship line 
+  ship km 3.8
+PASS save and load keep the network
+PASS vehicles are where they were after loading
+PASS money unchanged by loading
+RESULT: PASS
