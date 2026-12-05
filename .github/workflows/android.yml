@@ -5,7 +5,7 @@ name: Build the Android app
 on:
   push:
     branches: [main]
-    paths: ["index.html", "js/**", "data/**", "icons/**", "app/**", ".github/workflows/android.yml"]
+    paths: ["play/index.html", "js/**", "data/**", "icons/**", "app/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: write

@@ -1,18 +1,28 @@
 # Körfez Tycoon
 
-İzmir'in ulaşımı artık senin elinde. Gerçek sokak ağı üzerinde duraklar kur, otobüs ve tramvay hatları çiz, körfezin altından metro tüneli kaz, iskeleler arasında vapur işlet. Mahallelerde yaşayan ve iş yerlerine gitmek isteyen insanları taşı; çiftlikten fabrikaya, fabrikadan limana yük götür. Dağlar ve deniz maliyeti değiştirir, iyi bir aktarma ağı şehri büyütür.
+İzmir ve İstanbul'un ulaşımı senin elinde. Gerçek sokak ağı üzerinde duraklar kur; otobüs, tramvay, metro, tren ve vapur hatları çiz, havalimanından uçak kaldır. Mahallelerde yaşayan ve işe gitmek isteyen insanları taşı; çiftlikten fabrikaya, fabrikadan limana yük götür. Semtler seni sever ya da sevmez, fuarlar ve maçlar kalabalık getirir. Ücretsiz; Android, Windows ve Linux. Türkçe ve İngilizce.
 
-Telefonda ve bilgisayarda tarayıcıdan oynanır, ücretsizdir. Türkçe ve İngilizce.
+Run the transport of İzmir and İstanbul. Build stops on the real street network, draw bus, tram, metro, train and ferry lines, and fly planes from the airport. Carry people from their neighbourhoods to work and cargo from farms to factories to the port. Districts come to like you or not, and fairs and matches bring crowds. Free for Android, Windows and Linux, in Turkish and English.
 
-İzmir's transport is in your hands. Build stops on the real street network, draw bus and tram lines, dig metro tunnels under the bay and run ferries between the piers. Carry people from their neighbourhoods to their jobs, and haul cargo from farms to factories to the port. Hills and sea change what things cost, and good transfers make the network work.
+**Website and downloads:** https://aijeculate.github.io/Korfez-Tycoon/
 
-Plays free in the browser on phone and PC. Turkish and English.
+| | |
+|---|---|
+| Android | [korfez-tycoon.apk](../../releases/download/native/korfez-tycoon.apk) |
+| Windows | [KorfezTycoon-windows.zip](../../releases/download/native/KorfezTycoon-windows.zip) |
+| Linux | [KorfezTycoon-linux.zip](../../releases/download/native/KorfezTycoon-linux.zip) |
 
-**Play:** https://aijeculate.github.io/Korfez-Tycoon/
+The game is made with Godot 4 and lives in `native/`. `.github/workflows/native-build.yml` builds all three on every change to it and puts them on the [native release](../../releases/tag/native); `native/NOTES.md` has the details.
+
+The website is `index.html` at the top of the repository, with its pictures in `site/`.
+
+# The simple web version
+
+The original browser game is still here, at https://aijeculate.github.io/Korfez-Tycoon/play/. It has fewer features and only İzmir. Its page is `play/index.html`; its files (`js/`, `data/`, `icons/`, `sw.js`, `manifest.webmanifest`) stay at the top of the repository.
 
 ## Install it as an app
 
-Open the game on GitHub Pages and tap **Uygulama olarak indir** (Download as an app) on the title screen or in the menu. On iPhone and iPad, use Safari's Share button, then Add to Home Screen. The installed game starts offline, and map areas you've already looked at stay available.
+Open the web version and tap **Uygulama olarak indir** (Download as an app) on the title screen or in the menu. On iPhone and iPad, use Safari's Share button, then Add to Home Screen. The installed game starts offline, and map areas you've already looked at stay available.
 
 ## Android app
 
@@ -35,13 +45,13 @@ Moving the mouse or touching the screen hides the cursor again. The code is in `
 
 ## Run it
 
-    python3 -m http.server      # in this folder, then open http://localhost:8000
+    python3 -m http.server      # in this folder, then open http://localhost:8000/play/
 
-Opening `index.html` straight from disk does not work, because browsers block module and data loading on `file://` pages.
+Opening `play/index.html` straight from disk does not work, because browsers block module and data loading on `file://` pages.
 
 ## Put it on GitHub Pages
 
-Push this folder to a repository, then Settings → Pages → Deploy from branch → `main` / root. No build step.
+Settings → Pages → Deploy from branch → `main` / root. No build step: the website is served at the top, the web version at `play/`.
 
 ## What you can do
 
@@ -69,7 +79,7 @@ Push this folder to a repository, then Settings → Pages → Deploy from branch
 
 ## Files
 
-- `index.html`: layout and styles. `manifest.webmanifest`, `sw.js` and `icons/` make it installable and playable offline.
+- `play/index.html`: layout and styles. `manifest.webmanifest`, `sw.js` and `icons/` make it installable and playable offline.
 - `js/sim.js`: the rules (no DOM; also runs in Node). Prices, speeds and capacities are in `MODES`, `STOPS` and `CFG` at the top.
 - `js/main.js`: MapLibre map, build tools, interface, game loop, autosave.
 - `js/i18n.js`: Turkish and English texts.

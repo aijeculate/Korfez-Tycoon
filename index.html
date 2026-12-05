@@ -1,458 +1,370 @@
 <!DOCTYPE html>
-<html lang="tr" data-theme="light">
+<html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0b0c">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Körfez">
-<title>Körfez Tycoon</title>
-<meta name="description" content="Körfez Tycoon: İzmir'in gerçek sokaklarında otobüs, metro ve vapur hatları kurduğun ücretsiz bir ulaşım strateji oyunu. A free transport strategy game on the real streets of İzmir.">
+<title>Körfez Tycoon: İzmir ve İstanbul'da ulaşım oyunu</title>
+<meta name="description" content="Körfez Tycoon: İzmir ve İstanbul'un gerçek sokaklarında otobüs, metro, tren ve vapur hatları kurduğun ücretsiz bir ulaşım strateji oyunu. Android, Windows ve Linux.">
+<meta property="og:title" content="Körfez Tycoon">
+<meta property="og:description" content="İzmir ve İstanbul'un gerçek sokaklarında ulaşım ağı kur. Ücretsiz; Android, Windows, Linux.">
+<meta property="og:image" content="site/shots/network.jpg">
+<link rel="icon" href="site/favicon.png">
+<link rel="apple-touch-icon" href="site/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Overpass:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Overpass:wght@400;600;800;900&display=swap">
 <style>
-  /* the few MapLibre rules the game needs (its own stylesheet is not loaded) */
-  .maplibregl-map { position: relative; overflow: hidden; -webkit-tap-highlight-color: transparent; }
-  .maplibregl-canvas { position: absolute; left: 0; top: 0; outline: none; }
-  .maplibregl-canvas-container.maplibregl-touch-drag-pan, .maplibregl-canvas-container.maplibregl-touch-zoom-rotate,
-  .maplibregl-canvas-container.maplibregl-touch-drag-pan .maplibregl-canvas { touch-action: none; }
-  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { position: absolute; bottom: 0; pointer-events: none; z-index: 2; }
-  .maplibregl-ctrl-bottom-left { left: 0; } .maplibregl-ctrl-bottom-right { right: 0; }
-  .maplibregl-ctrl { pointer-events: auto; }
-  .maplibregl-marker { position: absolute; top: 0; left: 0; will-change: transform; }
-
-  /* Tabela: the game's panels are dark boards like the destination signs on İzmir buses, whatever the map theme;
-     money, time and key numbers are amber dot-matrix digits */
+  /* Tabela, as in the game: dark boards like the destination signs on İzmir's buses, amber dot-matrix figures,
+     line badges in each mode's colour */
   :root {
-    --board: #0b0b0c; --paper: #141518; --ink: #e9edf1; --ink-2: #a7adb5; --rule: #2b2b2e; --press: #1f2125;
-    --amber: #ffb020; --amber-ink: #0b0b0c; --warn: #f08a4b; --bad: #ff8a80; --good: #7fd49b;
-    --ground: #eef0f1; --map-ink: #1d2733; --map-ink-2: #55616e;
+    --board: #0b0b0c; --paper: #141518; --raise: #1a1c20; --ink: #e9edf1; --ink-2: #a7adb5; --ink-3: #6f7680;
+    --rule: #2b2b2e; --press: #1f2125; --amber: #ffb020; --amber-ink: #0b0b0c; --good: #7fd49b;
+    --bus: #D71920; --tram: #3DA548; --metro: #2A52A3; --train: #7A3E9D; --ferry: #1D3C8F; --ship: #2F7F86; --truck: #8A5A1F; --air: #C9A6EA;
     --font: "Overpass", "Segoe UI", system-ui, sans-serif; --dots: "Doto", "Overpass", monospace;
     --ease: cubic-bezier(.2, .8, .2, 1);
+    --r: 14px;
   }
-  [data-theme="dark"] { --ground: #151b22; --map-ink: #e9edf1; --map-ink-2: #9ba6b2; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  #topbar, #tools, #sheet, #finder, .screen, #toast, #delta { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  input { -webkit-user-select: text; user-select: text; }
-  html:not(.fonts-ok) #cash, html:not(.fonts-ok) #b-speed { opacity: 0; }
-  #cash, #b-speed { transition: opacity .2s; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink);
-    font: 400 15px/1.4 var(--font); font-variant-numeric: tabular-nums; overscroll-behavior: none; -webkit-font-smoothing: antialiased; }
-  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; transition: transform .08s, background-color .15s, color .15s, box-shadow .15s; }
-  button:active:not(:disabled) { transform: scale(.97); }
-  button:disabled { opacity: .4; cursor: default; }
-  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-  svg { display: block; }
-  .dots { font-family: var(--dots); font-weight: 900; letter-spacing: .01em; }
-  #map { position: absolute; inset: 0; }
-  #map .maplibregl-ctrl-attrib { font: 10px/1.5 var(--font); color: var(--map-ink-2); background: color-mix(in srgb, var(--ground) 80%, transparent); padding: 0 6px; }
-  #map .maplibregl-ctrl-attrib a { color: inherit; }
-  #map .maplibregl-ctrl-bottom-left { bottom: var(--map-bottom, 0px); }
-  /* map and data credits: a small "i" that stays put; tap it to read them */
-  #credits { position: absolute; z-index: 4; right: 8px; top: calc(70px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
-  #b-credits { pointer-events: auto; position: relative; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
-    background: color-mix(in srgb, var(--board) 85%, transparent); border: 1px solid var(--rule); color: var(--ink-2); font: 800 13px/1 Georgia, serif; font-style: italic; }
-  #b-credits::before { content: ""; position: absolute; inset: -9px; }
-  #b-credits[aria-expanded="true"] { color: var(--amber); }
-  #credits-text { pointer-events: auto; max-width: min(320px, 82vw); background: var(--board); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px 6px;
-    font-size: 11.5px; line-height: 1.45; color: var(--ink-2); box-shadow: 0 4px 14px rgba(0,0,0,.3); animation: finderIn .16s var(--ease); }
-  #credits-text a { color: var(--ink); }
+  * { box-sizing: border-box; }
+  html { background: #0e1013; color-scheme: dark; scroll-behavior: smooth; }
+  body { margin: 0; font-family: var(--font); color: var(--ink); background: #0e1013; line-height: 1.5; font-size: 17px;
+    -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  img { display: block; max-width: 100%; height: auto; }
+  :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
+  .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
 
-  /* ---- top: one board across the screen, money on the left, time controls on the right */
-  #topbar { position: absolute; z-index: 5; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; right: 8px; height: 56px; display: flex; align-items: stretch;
-    background: var(--board); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
-  #readout { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1px; padding: 0 14px; text-align: left; border-radius: 7px 0 0 7px; }
-  #cash { font-family: var(--dots); font-weight: 900; font-size: 25px; line-height: 1; color: var(--amber); white-space: nowrap; }
-  #cash.neg { color: var(--bad); }
-  #when { font-size: 12.5px; line-height: 1.2; color: var(--ink-2); white-space: nowrap; }
-  #clock { display: flex; }
-  #clock button { width: 48px; display: grid; place-items: center; color: var(--amber); border-left: 1px solid var(--rule); }
-  #b-speed { font-family: var(--dots); font-weight: 900; font-size: 19px; }
+  /* the top bar, the same board as the game's */
+  .top { position: sticky; top: 12px; z-index: 10; margin-top: 12px; }
+  .bar { display: flex; align-items: stretch; background: var(--board); border: 1px solid var(--rule); border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35); overflow: hidden; }
+  .brand { display: flex; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; margin-right: auto; white-space: nowrap; min-width: 0; }
+  .brand svg { width: 38px; height: 38px; flex: none; }
+  .brand b { font-weight: 900; font-size: 19px; letter-spacing: -.01em; }
+  .brand i { font-style: normal; font-weight: 400; color: var(--amber); font-size: 19px; }
+  .bar .cell { display: flex; align-items: center; padding: 0 18px; border-left: 1px solid var(--rule); text-decoration: none;
+    font-weight: 700; font-size: 15px; color: var(--ink); background: none; border-top: 0; border-bottom: 0; border-right: 0;
+    font-family: inherit; cursor: pointer; }
+  .bar .cell:hover { background: var(--press); }
+  .bar .cell.go { color: var(--amber); }
+  .lang span { color: var(--ink-3); }
+  .lang span.on { color: var(--amber); }
+  @media (max-width: 560px) { .bar .cell.gh { display: none; } .bar .cell { padding: 0 12px; } .brand b, .brand i { font-size: 16px; } .brand { overflow: hidden; } }
+  @media (max-width: 370px) { .brand i { display: none; } }
 
-  /* ---- toolbar */
-  #tools { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; display: flex; background: var(--board);
-    border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  /* hero */
+  .hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 56px; align-items: center; padding: 64px 0 40px; }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 36px; } }
 
-  /* ---- sheet: only there when it has something to say */
-  #sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: calc(61px + env(safe-area-inset-bottom, 0px)); max-height: 46dvh; overflow-y: auto;
-    background: var(--paper); border-top: 1px solid var(--rule); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 16px rgba(0,0,0,.22);
-    padding: 12px 14px 14px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; transition: max-height .24s var(--ease), transform .34s cubic-bezier(.25, 1.25, .4, 1); }
-  #sheet.dragging { transition: max-height .24s var(--ease); }
-  #sheet.leaving { animation: sheetOut .18s cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
-  @keyframes sheetOut { to { transform: translateY(28px); opacity: 0; } }
-  #sheet.swap > :not(.grab) { animation: swapIn .2s var(--ease) both; }
-  #sheet.swap > :nth-child(3) { animation-delay: .02s; } #sheet.swap > :nth-child(n+4) { animation-delay: .04s; }
-  @keyframes swapIn { from { opacity: 0; transform: translateY(6px); } }
-  .tick { animation: tick .5s var(--ease); }
-  @keyframes tick { 0% { text-shadow: 0 0 12px rgba(255,176,32,.9); } 100% { text-shadow: none; } }
-  /* departure boards: lines and the next arrivals at a stop */
-  .board { background: var(--board); border: 1px solid var(--rule); border-radius: 8px; padding: 0 12px; margin: 8px 0 6px; }
-  .brow { display: grid; grid-template-columns: 42px minmax(0, 1fr) 40px 96px; gap: 8px; align-items: center; width: 100%; min-height: 54px; text-align: left; border-top: 1px solid #232326; }
-  .brow:first-child { border-top: 0; }
-  .brow.bhead { min-height: 30px; font-size: 11px; color: var(--ink-2); }
-  .brow .r { text-align: right; }
-  .brow .num { min-width: 0; width: 100%; padding: 4px 2px 2px; }
-  .brow .what { min-width: 0; }
-  .brow .what b { display: block; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .brow .what small { display: block; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .brow .n { text-align: right; font: 900 17px var(--dots); color: var(--amber); transition: color .3s; } .brow .n.hot { color: var(--bad); }
-  .brow .p { text-align: right; font: 900 14.5px var(--dots); white-space: nowrap; }
-  .brow.open { background: var(--press); margin: 0 -12px; padding: 0 12px; width: calc(100% + 24px); }
-  .brow:active { transform: none; background: var(--press); }
-  .brow { transition: background-color .2s var(--ease); }
-  #sheet.enter .board .brow:not(.bhead), #sheet.swap .board .brow:not(.bhead) { animation: rowIn .32s var(--ease) both; }
-  #sheet .board .brow:nth-child(3) { animation-delay: .03s; } #sheet .board .brow:nth-child(4) { animation-delay: .06s; } #sheet .board .brow:nth-child(5) { animation-delay: .09s; }
-  #sheet .board .brow:nth-child(6) { animation-delay: .12s; } #sheet .board .brow:nth-child(n+7) { animation-delay: .15s; }
-  @keyframes rowIn { from { opacity: 0; transform: translateX(-10px); } }
-  .path .fresh { animation: freshIn 1.4s var(--ease); border-radius: 4px; }
-  @keyframes freshIn { 0% { background: rgba(255,176,32,.55); } 100% { background: transparent; } }
-  @media (prefers-reduced-motion: reduce) { .board .brow, .path .fresh { animation: none !important; } }
-  .bmore { padding: 2px 0 12px; font-size: 13px; color: var(--ink-2); background: var(--press); margin: 0 -12px; padding: 4px 12px 12px; }
-  .bmore p { margin: 0 0 4px; }
-  .lstats { margin: 8px 0 10px; }
-  .lnums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .lnums span { display: block; font-size: 11.5px; color: var(--ink-2); }
-  .lnums b { display: block; font: 900 15px var(--dots); white-space: nowrap; }
-  .lnums small { display: block; font-size: 11px; color: var(--ink-2); }
-  .lnums .pos, .lbars .pos { color: var(--good); } .lnums .neg, .lbars .neg { color: var(--bad); }
-  .lbars { position: relative; display: flex; gap: 2px; height: 44px; margin-top: 10px; }
-  .lbars::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid #2c2d31; }
-  .lbars.mix::after { bottom: 50%; } .lbars.down::after { bottom: auto; top: 0; }
-  .lbars i { flex: 1; max-width: 14px; position: relative; }
-  .lbars i::before { content: ""; position: absolute; left: 0; right: 0; height: var(--h); background: currentColor; border-radius: 1px; }
-  .lbars i.pos::before { bottom: 0; } .lbars i.neg::before { top: 0; }
-  .lbars.mix i.pos::before { bottom: 50%; } .lbars.mix i.neg::before { top: 50%; }
-  .lcap { font-size: 11px; color: var(--ink-2); margin: 4px 0 0 !important; }
-  .plain.night { display: inline-flex; align-items: center; gap: 6px; }
-  .plain.night.on { color: var(--amber); border-color: var(--amber); }
-  .chip-c { display: inline-block; padding: 2px 7px 1px; margin: 1px 0; border-radius: 4px; font-size: 12.5px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--cc) 22%, transparent); border-left: 3px solid var(--cc); }
-  .cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-  .chain { display: block; width: 100%; text-align: left; padding: 10px 8px; margin: 0 -8px; border-top: 1px solid #232326; line-height: 1.9; border-radius: 6px; }
-  .chain.on { background: var(--press); box-shadow: inset 0 0 0 1.5px var(--amber); }
-  .chain small { color: var(--ink-2); font-size: 12px; }
-  .chain .arrow { color: var(--ink-2); margin: 0 5px; }
-  .chain .cargo { font: 900 14px var(--dots); color: var(--amber); }
-  .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 8px; }
-  .brow.dep { grid-template-columns: 42px minmax(0, 1fr) auto; min-height: 46px; }
-  .brow.dep .to { font: 900 17px var(--dots); color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .brow.dep .eta { font: 900 17px var(--dots); color: var(--amber); text-align: right; }
-  #sheet[hidden] { display: none; }
-  #sheet .grab { display: block; width: calc(100% + 28px); height: 24px; margin: -12px -14px 2px; padding: 0; border: 0; background: none; position: relative; cursor: grab; }
-  #sheet .grab::after { content: ""; position: absolute; left: 50%; top: 9px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: #3a3d42; }
-  #sheet .grab:active { transform: none; }
-  #sheet.peek { max-height: 84px; overflow: hidden; }
-  #sheet.peek::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 22px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; }
+  /* the destination sign: the one moving thing on the page */
+  .sign { display: flex; align-items: center; gap: 14px; background: #050506; border: 1px solid var(--rule); border-radius: var(--r);
+    padding: 14px 16px; box-shadow: inset 0 0 0 4px #0e0f11, 0 18px 40px rgba(0,0,0,.4); }
+  .badge { flex: none; display: inline-grid; place-items: center; min-width: 52px; height: 38px; padding: 0 10px; border-radius: 7px;
+    font-weight: 900; font-size: 19px; color: #fff; background: var(--bus); transition: background .4s var(--ease); }
+  .led { position: relative; flex: 1; height: 44px; overflow: hidden; border-radius: 6px;
+    background: radial-gradient(circle, #1a1407 1.1px, transparent 1.5px) 0 0 / 5px 5px; }
+  .led span { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 6px; white-space: nowrap;
+    font-family: var(--dots); font-weight: 900; font-size: clamp(19px, 2.5vw, 28px); letter-spacing: .06em; text-transform: uppercase;
+    color: var(--amber); text-shadow: 0 0 8px rgba(255,176,32,.55); }
+  .led span.out { animation: roll-out .5s steps(6) forwards; }
+  .led span.in { animation: roll-in .5s steps(6) forwards; }
+  @media (max-width: 560px) { .sign { gap: 10px; padding: 10px 12px; } .badge { min-width: 44px; height: 34px; font-size: 17px; }
+    .led span { font-size: 15px; letter-spacing: .02em; } .brand { padding: 10px 12px; gap: 10px; } .brand svg { width: 32px; height: 32px; } }
+  @keyframes roll-out { to { transform: translateY(-100%); } }
+  @keyframes roll-in { from { transform: translateY(100%); } to { transform: none; } }
 
-  /* ---- finder: search and map filters */
-  #b-find { position: relative; }
-  #b-find.dot::after { content: ""; position: absolute; top: 12px; right: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
-  #finder { position: absolute; z-index: 8; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; right: 8px; background: var(--board); border: 1px solid var(--rule); border-radius: 8px;
-    box-shadow: 0 6px 24px rgba(0,0,0,.35); padding: 0 0 12px; max-height: 72dvh; overflow-y: auto; animation: finderIn .16s var(--ease); }
-  #finder[hidden] { display: none; }
-  @keyframes finderIn { from { opacity: 0; transform: translateY(-6px); } }
-  .f-bar { display: flex; align-items: center; gap: 10px; height: 56px; padding-left: 14px; border-bottom: 1px solid var(--rule); color: var(--amber); }
-  .f-bar input { flex: 1; min-width: 0; height: 54px; border: 0; background: none; font: 900 21px var(--dots); color: var(--amber); outline: none; }
-  .f-bar input::placeholder { font: 400 15px var(--font); color: #6f747b; }
-  .f-bar input::-webkit-search-cancel-button { display: none; }
-  #f-x { width: 54px; height: 54px; display: grid; place-items: center; border-left: 1px solid var(--rule); color: var(--amber); }
-  .f-hit { display: block; width: 100%; text-align: left; padding: 9px 14px; min-height: 52px; border-bottom: 1px solid #232326; }
-  .f-hit:hover, .f-hit:focus-visible { background: var(--press); }
-  .f-hit b { display: block; font-weight: 700; } .f-hit span { font-size: 12.5px; color: var(--ink-2); }
-  #f-res > .quiet { padding: 12px 14px 0; }
-  .f-lbl { margin: 12px 14px 8px; font-size: 12.5px; color: var(--ink-2); }
-  #f-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px; }
-  .chip { height: 40px; padding: 0 12px; border-radius: 4px; border: 1.5px dashed #555a61; font-size: 13.5px; font-weight: 700; color: var(--ink-2); text-decoration: line-through; }
-  .chip.on { background: var(--cc, var(--ink)); color: var(--cc-ink, var(--board)); border: 1.5px solid transparent; text-decoration: none; }
+  h1 { font-weight: 900; font-size: clamp(38px, 5.6vw, 66px); line-height: 1.02; letter-spacing: -.025em; margin: 30px 0 18px; text-wrap: balance; }
+  .lede { color: var(--ink-2); font-size: clamp(17px, 1.6vw, 19px); max-width: 34em; margin: 0 0 30px; }
 
-  .head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
-  .head h2 { flex: 1; margin: 2px 0 0; font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -.01em; }
-  .head h2 small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); letter-spacing: 0; }
-  .shut { width: 44px; height: 44px; margin: -8px -10px 0 0; display: grid; place-items: center; color: var(--ink-2); flex: 0 0 auto; }
-  p { margin: 0 0 6px; }
-  .quiet { color: var(--ink-2); font-size: 14px; }
-  .big { font-size: 15.5px; }
-  h3 { font-size: 14px; font-weight: 800; margin: 16px 0 4px; }
+  .get { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; border-radius: 12px; text-decoration: none;
+    font-weight: 800; font-size: 16px; background: var(--raise); border: 1px solid var(--rule); color: var(--ink);
+    transition: background .15s, transform .15s var(--ease); }
+  .btn:hover { background: var(--press); }
+  .btn:active { transform: scale(.98); }
+  .btn svg { width: 20px; height: 20px; flex: none; }
+  .btn.main { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+  .btn.main:hover { background: #ffbf45; }
+  .btn small { font-family: var(--dots); font-weight: 900; font-size: 14px; opacity: .75; }
+  .web { display: inline-block; margin-top: 18px; color: var(--ink-2); font-size: 15px; text-underline-offset: 4px; }
+  .web:hover { color: var(--ink); }
 
-  .seg { display: flex; gap: 6px; margin: 2px 0 10px; }
-  .seg button { flex: 1; min-width: 0; min-height: 46px; padding: 4px 2px; font-size: 13px; font-weight: 700; line-height: 1.15; color: var(--ink-2);
-    background: var(--board); border: 1px solid var(--rule); border-radius: 6px; }
-  .seg button small { display: block; font-weight: 400; font-size: 11.5px; color: var(--ink-2); }
-  .seg button.on { color: var(--amber); box-shadow: inset 0 0 0 2px var(--amber); border-color: transparent; }
-  .seg button.on small { color: inherit; opacity: .8; }
-  .seg.modes button { position: relative; }
-  .seg.modes button::before { content: ""; position: absolute; left: 50%; top: 7px; width: 18px; height: 4px; margin-left: -9px; border-radius: 2px; background: var(--mc); }
-  .seg.modes button { padding-top: 14px; }
+  .phone { justify-self: center; width: min(340px, 78vw); border-radius: 30px; overflow: hidden; border: 1px solid var(--rule);
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 8px #050506, 0 0 0 9px var(--rule); background: var(--board); }
 
-  .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-  .primary { background: var(--amber); color: var(--amber-ink); font-weight: 800; border-radius: 6px; min-height: 46px; padding: 0 18px; }
-  .plain { min-height: 44px; padding: 0 12px; font-weight: 700; color: var(--ink); border: 1px solid #3a3d42; border-radius: 6px; }
-  .danger { color: var(--bad); }
-  .path { font: 900 17px/1.4 var(--dots); color: var(--amber); margin-bottom: 4px; }
+  /* section headings sit on the board like a panel title in the game */
+  section { padding: 56px 0; }
+  h2 { font-weight: 900; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -.015em; margin: 0 0 6px; }
+  .sub { color: var(--ink-2); margin: 0 0 28px; max-width: 40em; }
 
-  .num { display: inline-block; min-width: 38px; padding: 4px 6px 2px; border-radius: 4px; color: #fff; font-weight: 800; font-size: 14px; text-align: center; line-height: 1.25; }
-  .lines { display: flex; gap: 6px; flex-wrap: wrap; }
-  .lines button { padding: 0; min-height: 44px; min-width: 44px; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #232326; cursor: pointer; }
-  .row:first-of-type { border-top: 0; }
-  .row .what { flex: 1; min-width: 0; }
-  .row .what b { display: block; font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row .what span { display: block; font-size: 13px; color: var(--ink-2); }
-  .row.open .what b, .row.wrap .what b { white-space: normal; }
-  .count { display: flex; align-items: center; flex: 0 0 auto; border: 1px solid #3a3d42; border-radius: 22px; }
-  .count button { width: 42px; height: 42px; font-size: 20px; font-weight: 700; color: var(--amber); }
-  .count b { min-width: 26px; text-align: center; font: 900 18px var(--dots); color: var(--amber); }
-  .neg { color: var(--bad); } .pos { color: var(--good); }
-  .amt { flex: 0 0 auto; font-weight: 700; font-size: 13.5px; text-align: right; }
-  .money { display: flex; gap: 10px; margin-top: 2px; }
-  .money div { flex: 1; background: var(--board); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 12px 6px; }
-  .money span { display: block; font-size: 12px; color: var(--ink-2); }
-  .money b { font: 900 21px/1.2 var(--dots); color: var(--amber); }
-  table.book { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-  table.book th, table.book td { padding: 6px 0 5px; border-top: 1px solid #232326; }
-  table.book thead th { border-top: 0; color: var(--ink-2); font-weight: 600; text-align: right; font-size: 11.5px; }
-  table.book tbody th { text-align: left; font-weight: 600; }
-  table.book td { text-align: right; padding-left: 6px; white-space: nowrap; font: 900 14.5px var(--dots); }
-  table.book tr.net th, table.book tr.net td { font-weight: 900; border-top: 2px solid #3a3d42; }
-  table.book tr.net td { color: var(--amber); }
-  table.book tr.net td.neg { color: var(--bad); }
-  table.book.why td { font: 700 13px var(--font); }
-  .more { padding: 2px 0 8px 48px; font-size: 13px; color: var(--ink-2); animation: moreIn .2s var(--ease); }
-  @keyframes moreIn { from { opacity: 0; transform: translateY(-4px); } }
-  .more .acts { margin-top: 6px; }
+  /* screenshots: a strip you slide through, captions under each like a stop's label */
+  .strip { display: grid; grid-auto-flow: column; grid-auto-columns: min(250px, 66vw); gap: 18px; overflow-x: auto;
+    scroll-snap-type: x mandatory; scroll-padding-inline: 20px; padding: 4px 20px 18px; margin-inline: -20px; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+  .strip figure { margin: 0; scroll-snap-align: start; }
+  .strip img { width: 100%; aspect-ratio: 1080 / 2340; object-fit: cover; border-radius: 20px; border: 1px solid var(--rule); background: var(--board); }
+  .strip figcaption { margin-top: 12px; font-size: 14.5px; color: var(--ink-2); line-height: 1.45; }
+  .strip figcaption b { display: block; color: var(--ink); font-weight: 800; font-size: 15.5px; margin-bottom: 2px; }
 
-  #toast { position: absolute; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(72px + env(safe-area-inset-bottom, 0px)); width: min(92vw, 420px);
-    display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; transition: bottom .24s var(--ease); }
-  #toast[hidden] { display: none; }
-  #toast .t { max-width: 100%; background: var(--board); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 9px 14px 7px; font-size: 14px; font-weight: 600;
-    box-shadow: 0 4px 14px rgba(0,0,0,.3); animation: toastIn .22s var(--ease); transition: opacity .2s, transform .2s var(--ease); }
-  #sheet .need { color: var(--warn); display: block; }
-  .brow .what small.need { white-space: normal; }
-  #toast .t.warn { background: #3a1d12; border-color: var(--warn); color: #ffd2bd; }
-  #toast .t.out { opacity: 0; transform: translateY(8px) scale(.98); }
-  #sheet:not([hidden]) ~ #toast { bottom: calc(var(--sheet-h, 0px) + 72px + env(safe-area-inset-bottom, 0px)); }
+  /* what's in it, set out like the game's Lines panel: badge, name, detail, amber figure */
+  .panel { background: var(--board); border: 1px solid var(--rule); border-radius: 22px; padding: 8px 8px; }
+  .row { display: grid; grid-template-columns: 64px 1fr auto; gap: 18px; align-items: center; padding: 16px 18px; border-radius: 14px; }
+  .row + .row { border-top: 1px solid var(--rule); border-radius: 0; }
+  .row .badge { min-width: 56px; justify-self: start; }
+  .row h3 { margin: 0; font-size: 18px; font-weight: 800; }
+  .row p { margin: 2px 0 0; color: var(--ink-2); font-size: 15px; }
+  .fig { text-align: right; font-family: var(--dots); font-weight: 900; color: var(--amber); font-size: 26px; line-height: 1; }
+  .fig small { display: block; font-family: var(--font); font-weight: 600; font-size: 12px; color: var(--ink-3); margin-top: 6px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 52px 1fr; gap: 14px; padding: 14px; } .row .badge { min-width: 48px; font-size: 17px; }
+    .fig { grid-column: 2; text-align: left; font-size: 22px; } .fig small { display: inline; margin-left: 8px; } }
 
+  /* downloads */
+  .dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .dl { grid-template-columns: 1fr; } }
+  .card { display: flex; flex-direction: column; background: var(--board); border: 1px solid var(--rule); border-radius: 20px; padding: 22px; }
+  .card.android { border-color: rgba(255,176,32,.55); }
+  .card header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .card h3 { margin: 0; font-size: 22px; font-weight: 900; }
+  .size { font-family: var(--dots); font-weight: 900; color: var(--amber); font-size: 20px; white-space: nowrap; }
+  .card .kind { color: var(--ink-3); font-size: 14px; font-weight: 600; margin: 2px 0 14px; }
+  .card ol { margin: 0 0 20px; padding-left: 20px; color: var(--ink-2); font-size: 15px; }
+  .card ol li + li { margin-top: 6px; }
+  .card .btn { margin-top: auto; justify-content: center; }
+  .build { margin-top: 18px; color: var(--ink-3); font-size: 14px; }
+  .build span { font-family: var(--dots); font-weight: 900; color: var(--ink-2); font-size: 15px; }
+  .webcard { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+    background: var(--paper); border: 1px dashed var(--rule); border-radius: 20px; padding: 20px 22px; }
+  .webcard p { margin: 0; color: var(--ink-2); max-width: 40em; font-size: 15px; }
+  .webcard p b { color: var(--ink); }
 
-  /* ---- menu: one column on phones, a centred two-column window on wider screens */
-  .menu h3 { margin: 18px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
-  .menu .setting { padding: 0 2px; }
-  .menu .setting span { background: rgba(255,176,32,.12); padding: 4px 10px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
-  .menu .setting.danger { color: #ff7a6b; margin-top: 10px; border-bottom: 1px solid var(--rule); }
-  .menu .b-install { justify-content: flex-start; }
-  .mhelp { margin-top: 18px; border-top: 1px solid var(--rule); }
-  .mhelp summary { min-height: 50px; display: flex; align-items: center; font-weight: 600; cursor: pointer; list-style: none; }
-  .mhelp summary::after { content: "+"; margin-left: auto; color: var(--amber); font-weight: 700; font-size: 18px; }
-  .mhelp[open] summary::after { content: "−"; }
-  .mhelp summary::-webkit-details-marker { display: none; }
-  .mhelp p { margin: 0 0 10px; color: var(--ink-2); line-height: 1.5; max-width: 70ch; }
-  #opts > p.quiet { margin-top: 8px; }
+  footer { border-top: 1px solid var(--rule); margin-top: 40px; padding: 28px 0 48px; color: var(--ink-3); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; }
+  footer .wrap > :first-child { margin-right: auto; }
+  footer a { color: var(--ink-2); text-underline-offset: 3px; }
 
-  /* ---- the picked target (subsidy or request), shown under the top bar */
-  #goalchip { position: absolute; z-index: 5; top: calc(72px + env(safe-area-inset-top, 0px)); left: 8px; max-width: calc(100% - 64px); display: flex; align-items: stretch;
-    background: var(--board); border: 1px solid #c2410c; border-radius: 999px; box-shadow: 0 2px 10px rgba(0,0,0,.25); overflow: hidden; }
-  #goalchip[hidden] { display: none; }
-  #goal-t { padding: 7px 4px 6px 14px; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  #goal-t::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; border: 2px solid #c2410c; vertical-align: -1px; }
-  #goal-x { width: 38px; display: grid; place-items: center; color: var(--ink-2); flex: 0 0 auto; }
-
-  #vehcv { position: absolute; left: 0; top: 0; pointer-events: none; }
-
-  /* ---- controller cursor */
-  #pcur { position: fixed; left: 0; top: 0; width: 40px; height: 40px; z-index: 50; pointer-events: none; opacity: 0; transition: opacity .15s; will-change: transform; }
-  #pcur.on { opacity: 1; }
-  #pcur svg { display: block; transition: transform .14s var(--ease); }
-  #pcur .ring { fill: rgba(255,176,32,.14); stroke: var(--amber); stroke-width: 2.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
-  #pcur .dot { fill: var(--amber); }
-  #pcur.over svg { transform: scale(.72); }
-  #pcur.fine svg { transform: scale(.55); } #pcur.fine .ring { fill: none; stroke-width: 3; }
-  #pcur.down svg { animation: padPress .18s var(--ease); }
-  @keyframes padPress { 50% { transform: scale(.6); } }
-  body.padmode .pad-hover { outline: 2px solid var(--amber); outline-offset: -2px; border-radius: 6px; }
-  body.padmode .pad-press { background: var(--press); }
-
-  /* ---- title and menu screens */
-  .screen { position: absolute; inset: 0; z-index: 10; display: none; background: rgba(8,9,10,.55); overflow-y: auto; }
-  .screen.show { display: block; animation: fadeIn .2s var(--ease); }
-  @keyframes fadeIn { from { opacity: 0; } }
-  .screen .inner { background: var(--paper); max-width: 440px; min-height: 100%; padding: calc(28px + env(safe-area-inset-top, 0px)) 24px 24px; box-shadow: 1px 0 0 var(--rule); }
-  .title { font: 900 50px/.95 var(--dots); color: var(--amber); margin: 0 0 14px; }
-  .title span { display: block; }
-  .stripe { display: flex; height: 6px; width: 132px; margin-bottom: 22px; border-radius: 2px; overflow: hidden; }
-  .stripe i { flex: 1; }
-  .kicker { font-size: 15px; font-weight: 600; color: var(--ink-2); margin: -4px 0 14px; max-width: 32ch; }
-  .lede { font-size: 17px; line-height: 1.45; margin: 0 0 22px; max-width: 34ch; }
-  .stack { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-  .stack .primary { min-width: 200px; }
-  .stack .plain { border: 0; padding: 0 2px; color: var(--ink-2); }
-  .setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 50px; border-top: 1px solid var(--rule); text-align: left; font-weight: 600; }
-  .setting span { color: var(--amber); font-weight: 700; }
-  .setting:active { transform: none; background: var(--press); }
-  .b-install svg { width: 18px; height: 18px; display: inline-block; vertical-align: -3px; margin-right: 6px; }
-  .credit { font-size: 12px; color: var(--ink-2); margin-top: 26px; line-height: 1.5; }
-  .credit a { color: inherit; }
-  .lbl { font: 600 11px/1.1 var(--font); color: var(--map-ink); text-shadow: 0 0 3px var(--ground), 0 0 3px var(--ground); white-space: nowrap; transform: translateY(14px); pointer-events: none; }
-
-  /* ---- toolbar: mode switch + tools for that mode */
-  #b-mode { flex: 0 0 76px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--amber-ink); background: var(--amber); font-size: 12px; font-weight: 800; }
-  #b-mode svg { width: 24px; height: 24px; }
-  #toolset { flex: 1; display: flex; min-width: 0; }
-  /* the bar never slides: nothing in it can stick out past the screen, and a sideways swipe on it does nothing */
-  #tools { overflow: clip; touch-action: none; overscroll-behavior: none; }
-  #toolset button { min-width: 0; } #toolset button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
-  html, body { overflow: clip; overscroll-behavior: none; } body { position: fixed; inset: 0; }
-  #toolset button { flex: 1; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; font-weight: 700; color: var(--ink-2); position: relative; }
-  #toolset button svg { width: 24px; height: 24px; }
-  #toolset button.on { color: var(--amber); }
-  #toolset button::after { content: ""; position: absolute; left: 22%; right: 22%; top: 0; height: 3px; background: var(--amber); border-radius: 0 0 2px 2px; transform: scaleX(0); transition: transform .2s var(--ease); }
-  #toolset button.on::after { transform: none; }
-  #toolset.swap { animation: toolsIn .24s var(--ease); }
-  #toolset.swap-back { animation: toolsBack .24s var(--ease); }
-  @keyframes toolsIn { from { transform: translateX(18px); opacity: 0; } }
-  @keyframes toolsBack { from { transform: translateX(-18px); opacity: 0; } }
-  #readout { border: 0; cursor: pointer; font: inherit; }
-  #readout:active { transform: none; background: var(--press); }
-  #delta { position: absolute; z-index: 5; left: 16px; top: calc(70px + env(safe-area-inset-top, 0px)); font: 900 15px var(--dots); padding: 4px 8px 3px; border-radius: 4px; opacity: 0; pointer-events: none; background: var(--board); border: 1px solid var(--rule); }
-  #delta.up { color: var(--good); } #delta.down { color: var(--bad); }
-  #delta.show { animation: chip 1.6s ease-out forwards; }
-  @keyframes chip { 0% { opacity: 0; transform: translateY(-6px); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(4px); } }
-  #sheet.enter { animation: sheetIn .26s var(--ease); }
-  @keyframes sheetIn { from { transform: translateY(26px); opacity: 0; } }
-  @keyframes toastIn { from { transform: translateY(10px); opacity: 0; } }
-  .meter { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; font-size: 13.5px; }
-  .meter span { flex: 0 0 auto; color: var(--ink-2); }
-  .meter .track { flex: 1; height: 7px; border-radius: 4px; background: #26282c; overflow: hidden; }
-  .meter .track i { display: block; height: 100%; width: 0; background: var(--good); border-radius: 4px; transition: width .5s var(--ease), background-color .3s; }
-  .meter .track i.mid { background: var(--amber); } .meter .track i.low { background: var(--bad); }
-  .meter .track.rep i { background: linear-gradient(90deg, #ff8a80, #f08a4b 40%, #ffb020 60%, #7fd49b); background-size: 100vw 100%; }
-  .meter b { flex: 0 0 auto; font: 900 17px var(--dots); color: var(--amber); min-width: 46px; text-align: right; }
-  .dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; margin-left: 2px; }
-  .row.sel { background: var(--press); border-radius: 6px; padding-left: 6px; padding-right: 6px; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; transition: none !important; }
-    #delta.show { opacity: 1; } button:active:not(:disabled) { transform: none; }
-  }
-  @media (min-width: 860px) and (min-height: 520px), (orientation: landscape) and (max-height: 519px) and (min-width: 560px) {
-    #sheet .grab { display: none; }
-    #credits { top: auto; bottom: 14px; flex-direction: column-reverse; }
-    #topbar { left: 8px; right: auto; width: 520px; }
-    #goalchip { top: 18px; left: 540px; max-width: calc(100% - 620px); }
-    #finder { left: 8px; right: auto; width: 520px; }
-    #sheet.enter { animation-name: sheetInSide; }
-    @keyframes sheetInSide { from { transform: translateX(-16px); opacity: 0; } }
-    #sheet.leaving { animation-name: sheetOutSide; } @keyframes sheetOutSide { to { transform: translateX(-12px); opacity: 0; } }
-    #tools { left: 50%; right: auto; transform: translateX(-50%); bottom: 14px; width: 520px; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.3); padding: 0; }
-    #sheet { left: 8px; right: auto; top: 76px; bottom: 14px; width: 340px; max-height: none; border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
-    #toast, #sheet:not([hidden]) ~ #toast { bottom: 90px; }
-    #map .maplibregl-ctrl-bottom-left { bottom: 0; }
-    .screen .inner { min-height: 0; margin: 40px 0 40px 40px; border-radius: 8px; box-shadow: 0 4px 24px rgba(0,0,0,.4); padding-top: 32px; }
-    #s-menu.show { display: grid; place-items: center; padding: 32px; }
-    #s-menu { z-index: 40; }
-    #s-menu .inner.menu { margin: 0; max-width: none; width: min(920px, 100%); max-height: calc(100vh - 64px); overflow-y: auto; padding: 30px 36px 26px; border-radius: 12px; }
-    .menu .head h2 { font-size: 24px; }
-    .mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 44px; align-items: start; }
-    .menu .setting { min-height: 54px; font-size: 15.5px; }
-  }
-  /* ---- phones held sideways: the side layout, made to fit 360-430 px of height. Tools become a rail on the right */
-  @media (orientation: landscape) and (max-height: 519px) and (min-width: 560px) {
-    #topbar { top: 8px; left: calc(8px + env(safe-area-inset-left, 0px)); width: 360px; height: 46px; }
-    #cash { font-size: 21px; }
-    #goalchip { top: 14px; left: calc(380px + env(safe-area-inset-left, 0px)); max-width: calc(100% - 480px); }
-    #finder { top: 8px; left: calc(8px + env(safe-area-inset-left, 0px)); width: 360px; max-height: calc(100dvh - 16px); }
-    #sheet { top: 62px; bottom: 8px; left: calc(8px + env(safe-area-inset-left, 0px)); width: min(340px, 44vw); }
-    #tools { left: auto; right: calc(8px + env(safe-area-inset-right, 0px)); top: 8px; bottom: 8px; transform: none; width: 66px; flex-direction: column; padding: 0;
-      border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.3); overflow: hidden; }
-    #b-mode { flex: 0 0 64px; width: 100%; height: 64px; font-size: 11px; }
-    #toolset { flex-direction: column; }
-    #toolset button { height: auto; min-height: 0; font-size: 10.5px; gap: 2px; padding: 0 2px; }
-    #toolset button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #toolset button::after { left: 0; right: auto; top: 22%; bottom: 22%; width: 3px; height: auto; border-radius: 0 2px 2px 0; transform: scaleY(0); }
-    #credits { top: 8px; bottom: auto; right: calc(84px + env(safe-area-inset-right, 0px)); flex-direction: column; }
-    #toast, #sheet:not([hidden]) ~ #toast { left: auto; right: calc(84px + env(safe-area-inset-right, 0px)); bottom: 10px; transform: none; width: min(340px, 40vw); align-items: flex-end; }
-    #toast .t { font-size: 13px; padding: 7px 12px 5px; }
-    #toast .t:not(:nth-last-child(-n+2)) { display: none; }   /* two at a time is plenty on a short screen */
-    .screen .inner { margin: 8px 0 8px calc(8px + env(safe-area-inset-left, 0px)); padding: 20px 24px 18px; max-width: 480px; }
-    .title { font-size: 36px; margin-bottom: 8px; } .kicker { margin-bottom: 8px; } .stripe { margin-bottom: 12px; } .lede { font-size: 15px; margin-bottom: 14px; }
-    #s-menu.show { padding: 8px; }
-    #s-menu .inner.menu { max-height: calc(100dvh - 16px); padding: 16px 24px 14px; margin: 0; max-width: none; }
-    .menu .setting { min-height: 46px; font-size: 14.5px; } .menu h3 { margin-top: 10px; }
+    html { scroll-behavior: auto; }
+    .led span.out, .led span.in { animation: none; }
+    .btn, .badge { transition: none; }
   }
 </style>
 </head>
 <body>
-<div id="map"></div>
 
-<div id="topbar">
-  <button id="readout" aria-label="Şirket"><div id="cash">–</div><div id="when">–</div></button>
-  <div id="clock">
-    <button id="b-find" aria-label="Ara"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
-    <button id="b-play" aria-label="Duraklat"></button>
-    <button id="b-speed" aria-label="Hız">1×</button>
-    <button id="b-menu" aria-label="Menü"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
-  </div>
+<div class="wrap top">
+  <nav class="bar" aria-label="Site">
+    <a class="brand" href="#">
+      <svg viewBox="0 0 240 240" aria-hidden="true"><clipPath id="t"><rect x="1" y="1" width="238" height="238" rx="54"/></clipPath><g clip-path="url(#t)"><rect width="240" height="240" fill="#0b0b0c"/><circle cx="166" cy="72" r="34" fill="#ffb020"/><circle cx="166" cy="72" r="27" fill="none" stroke="#a8711a" stroke-width="3"/><path d="M160 54V88C172 88 180 82 182 72M152 66 172 58M152 76 172 68" fill="none" stroke="#7a4f10" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect y="150" width="240" height="90" fill="#0c1c28"/><g transform="translate(0 14)"><path d="M48 132H192L178 150H62Z" fill="#f1f1ee"/><rect x="48" y="128" width="144" height="7" fill="#1D3C8F"/><path d="M70 128V108H170V128Z" fill="#f1f1ee"/><rect x="78" y="114" width="84" height="8" rx="2" fill="#0b0b0c" fill-opacity="0.75"/><rect x="112" y="88" width="14" height="20" fill="#1D3C8F"/><rect x="112" y="88" width="14" height="5" fill="#0b0b0c"/></g><rect x="142" y="176" width="48" height="5" rx="2.5" fill="#ffb020" fill-opacity="0.5"/><rect x="152" y="188" width="30" height="5" rx="2.5" fill="#ffb020" fill-opacity="0.3"/></g><rect x="1" y="1" width="238" height="238" rx="54" fill="none" stroke="#2b2b2e" stroke-width="2"/></svg>
+      <span><b>Körfez</b> <i>Tycoon</i></span>
+    </a>
+    <button class="cell lang" type="button" id="lang" aria-label="Dil / Language"><span data-l="tr">TR</span>&nbsp;/&nbsp;<span data-l="en">EN</span></button>
+    <a class="cell gh" href="https://github.com/aijeculate/Korfez-Tycoon">GitHub</a>
+    <a class="cell go" href="#indir" data-t="navGet">İndir</a>
+  </nav>
 </div>
-<div id="delta"></div>
-<div id="credits"><button id="b-credits" aria-expanded="false" aria-controls="credits-text" aria-label="Harita ve veri kaynakları"><span aria-hidden="true">i</span></button><div id="credits-text" hidden data-html="credits"></div></div>
 
-<div id="finder" hidden>
-  <div class="f-bar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
-    <input id="f-q" type="search" autocomplete="off" enterkeyhint="search" data-ph="fPlaceholder"><button id="f-x" aria-label="Kapat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div id="f-res"></div>
-  <p class="f-lbl" data-t="fShow"></p><div id="f-chips"></div>
-</div>
-<section id="sheet" hidden></section>
-<div id="toast" hidden></div>
-
-<div id="goalchip" hidden><button id="goal-t"></button><button id="goal-x" aria-label="×"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-<nav id="tools"><button id="b-mode" class="mode"></button><div id="toolset"></div></nav>
-
-<div id="s-title" class="screen show"><div class="inner">
-  <h1 class="title"><span>Körfez</span><span>Tycoon</span></h1>
-  <p class="kicker" data-t="kicker"></p>
-  <div class="stripe"><i style="background:#D71920"></i><i style="background:#3DA548"></i><i style="background:#2A52A3"></i><i style="background:#1D3C8F"></i><i style="background:#8A5A1F"></i></div>
-  <p class="lede" data-t="lede"></p>
-  <div class="stack">
-    <button class="primary" id="b-cont" data-t="cont" hidden></button>
-    <button class="primary" id="b-new" data-t="newGame" disabled></button>
-    <button class="plain b-install" hidden></button>
-    <button class="plain b-lang"></button>
+<main>
+  <div class="wrap hero">
+    <div>
+      <div class="sign" aria-hidden="true">
+        <span class="badge" id="badge">1</span>
+        <div class="led" id="led"><span>Çağdaş - Alsancak Gar</span></div>
+      </div>
+      <h1 data-t="h1">İzmir ve İstanbul'un ulaşımı senin elinde.</h1>
+      <p class="lede" data-t="lede">Gerçek sokaklarda durak kur, otobüs, tramvay, metro, tren ve vapur hatları çiz, uçak al. İnsanları mahallelerinden işlerine, yükü çiftlikten fabrikaya, fabrikadan limana taşı. Ücretsiz.</p>
+      <div class="get">
+        <a class="btn main" href="https://github.com/aijeculate/Korfez-Tycoon/releases/download/native/korfez-tycoon.apk">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.5 9.3 19.3 6a.4.4 0 0 0-.7-.4l-1.8 3.2a11 11 0 0 0-9.6 0L5.4 5.6a.4.4 0 1 0-.7.4l1.8 3.3A9.7 9.7 0 0 0 1.5 17h21a9.7 9.7 0 0 0-5-7.7ZM7.3 14.2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm9.4 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>
+          <span data-t="getAndroid">Android için indir</span> <small data-size="apk">67 MB</small>
+        </a>
+        <a class="btn" href="https://github.com/aijeculate/Korfez-Tycoon/releases/download/native/KorfezTycoon-windows.zip">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 4.3 10 3.2v7.7H2Zm9-1.3L22 1.5v9.4H11ZM2 12h8v7.8L2 18.7Zm9 0h11v9.5L11 20Z"/></svg>
+          Windows
+        </a>
+        <a class="btn" href="https://github.com/aijeculate/Korfez-Tycoon/releases/download/native/KorfezTycoon-linux.zip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 2.5L7 14M12 14h5"/></svg>
+          Linux
+        </a>
+      </div>
+      <a class="web" href="play/" data-t="tryWeb">Kurmadan tarayıcıda dene: basit web sürümü</a>
+    </div>
+    <img class="phone" src="site/shots/network.jpg" width="720" height="1560" alt="" data-alt="altHero">
   </div>
-  <p class="quiet ios-tip" hidden></p>
-  <p class="credit" data-html="credits"></p>
-</div></div>
 
-<div id="s-menu" class="screen"><div class="inner menu">
-  <div class="head"><h2 data-t="menu"></h2><button class="shut" id="b-menu-x" aria-label="Kapat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <div class="mgrid">
-    <section>
-      <h3 data-t="prefsH"></h3>
-      <button class="setting b-install" hidden></button>
-      <p class="quiet ios-tip" hidden style="margin:2px 0 10px"></p>
-      <button class="setting b-lang"></button>
-      <button class="setting" id="b-theme"></button>
-      <button class="setting" id="b-look"></button>
-      <button class="setting" id="b-sound"></button>
-      <button class="setting" id="b-vol"></button>
-      <button class="setting" id="b-haptic" hidden></button>
-      <button class="setting" id="b-free"></button>
-      <button class="setting danger" id="b-restart" data-t="newGame"></button>
-      <button class="setting" id="b-exit" data-t="exitApp" hidden></button>
-    </section>
-    <section id="opts"></section>
+  <section>
+    <div class="wrap">
+      <h2 data-t="shotsH">Oyundan</h2>
+      <p class="sub" data-t="shotsSub">Telefonda çekilmiş görüntüler, 26. günden bir şirket.</p>
+      <div class="strip" tabindex="0" aria-label="Ekran görüntüleri">
+        <figure><img loading="lazy" src="site/shots/lines.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c1h">Hatlar</b><span data-t="c1">Her hattın araçları, sıklığı, doluluğu ve son 24 saatteki kârı.</span></figcaption></figure>
+        <figure><img loading="lazy" src="site/shots/alsancak3d.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c2h">Yakından 3D</b><span data-t="c2">Yaklaşınca binalar yükselir, otobüsler gerçek sokaklarda döner.</span></figcaption></figure>
+        <figure><img loading="lazy" src="site/shots/transfers.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c3h">Aktarmalar</b><span data-t="c3">Yürüme mesafesindeki duraklar birbirine bağlanır; sayılar bekleyen yolcular.</span></figcaption></figure>
+        <figure><img loading="lazy" src="site/shots/event.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c4h">Etkinlikler</b><span data-t="c4">Fuar 35.000 kişi bekliyor. Yakına durak kur, kalabalığı sen taşı.</span></figcaption></figure>
+        <figure><img loading="lazy" src="site/shots/chains.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c5h">Sanayi zincirleri</b><span data-t="c5">Madenden çelikhaneye, ormandan limana: hangi sanayi hangisini besler.</span></figcaption></figure>
+        <figure><img loading="lazy" src="site/shots/istanbul.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c6h">Semtlerin gözünde sen</b><span data-t="c6">İstanbul'da daha yenisin: kırmızı semtler seni sevmiyor, gri olanlar kararsız.</span></figcaption></figure>
+        <figure><img loading="lazy" src="site/shots/money.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c7h">Tek kasa</b><span data-t="c7">Biletler, yük ve uçuşlar; işletme ve bakım. Bütün şehirler aynı hesapta.</span></figcaption></figure>
+        <figure><img loading="lazy" src="site/shots/bayrakli.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c8h">Körfezde vapur</b><span data-t="c8">Bayraklı İskelesi'nden kalkan vapur, kıyıdaki otobüs hattına aktarma.</span></figcaption></figure>
+        <figure><img loading="lazy" src="site/shots/cities.jpg" width="720" height="1560" alt=""><figcaption><b data-t="c9h">İki şehir</b><span data-t="c9">İzmir'den İstanbul'a geç; saat ve takvim ortak.</span></figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2 data-t="featH">Neler var</h2>
+      <p class="sub" data-t="featSub">Sayılar İzmir'den.</p>
+      <div class="panel">
+        <div class="row"><span class="badge" style="background:var(--bus)">1</span><div><h3 data-t="f1h">Gerçek sokak ağı</h3><p data-t="f1">İzmir ve İstanbul, OpenStreetMap haritasından. Hatlar gerçek caddelerden geçer; tepeler ve deniz maliyeti değiştirir.</p></div><div class="fig">20.307<small data-t="f1u">yol parçası</small></div></div>
+        <div class="row"><span class="badge" style="background:var(--metro)">M1</span><div><h3 data-t="f2h">Yedi hat türü</h3><p data-t="f2">Otobüs, tramvay, metro, banliyö treni, vapur, yük gemisi ve kamyon. Körfezin altından metro tüneli kaz.</p></div><div class="fig">7<small data-t="f2u">hat türü</small></div></div>
+        <div class="row"><span class="badge" style="background:var(--truck)">K1</span><div><h3 data-t="f3h">Yük zincirleri</h3><p data-t="f3">Çiftlik, maden, fabrika, liman. Her biri bir sonrakini besler; yükü taşıdıkça sanayi büyür.</p></div><div class="fig">173<small data-t="f3u">sanayi</small></div></div>
+        <div class="row"><span class="badge" style="background:var(--tram)">T1</span><div><h3 data-t="f4h">Semtler ve etkinlikler</h3><p data-t="f4">Her semtin sana bir bakışı var. Fuarlar, konserler ve maçlar kalabalık getirir; zamanında hat kur.</p></div><div class="fig">165<small data-t="f4u">semt</small></div></div>
+        <div class="row"><span class="badge" style="background:var(--air);color:#24113a">✈</span><div><h3 data-t="f5h">Uçuşlar</h3><p data-t="f5">Havalimanı kur, uçak al: Ankara, Antalya, Trabzon, Berlin, Londra, Dubai. Yolcular havalimanına senin hatlarınla gelir.</p></div><div class="fig">9<small data-t="f5u">varış noktası</small></div></div>
+        <div class="row"><span class="badge" style="background:var(--ship)">P</span><div><h3 data-t="f6h">Telefon, bilgisayar, kol</h3><p data-t="f6">Dokunmatik ekranda, fareyle ya da Xbox ve PlayStation kollarıyla oyna. Türkçe ve İngilizce.</p></div><div class="fig">3<small data-t="f6u">platform</small></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="indir">
+    <div class="wrap">
+      <h2 data-t="dlH">İndir</h2>
+      <p class="sub" data-t="dlSub">Ücretsiz, reklamsız, hesap gerekmez. Her güncelleme aynı bağlantılardan iner.</p>
+      <div class="dl">
+        <article class="card android">
+          <header><h3>Android</h3><span class="size" data-size="apk">67 MB</span></header>
+          <div class="kind">korfez-tycoon.apk</div>
+          <ol>
+            <li data-t="a1">Dosyayı telefonda indir ve aç.</li>
+            <li data-t="a2">İlk seferde Android, tarayıcına ya da dosya uygulamana yükleme izni ister; izin ver.</li>
+            <li data-t="a3">Yeni sürümler eskisinin üstüne kurulur, oyunun kaybolmaz.</li>
+          </ol>
+          <a class="btn main" href="https://github.com/aijeculate/Korfez-Tycoon/releases/download/native/korfez-tycoon.apk" data-t="getApk">APK'yı indir</a>
+        </article>
+        <article class="card">
+          <header><h3>Windows</h3><span class="size" data-size="win">74 MB</span></header>
+          <div class="kind">KorfezTycoon-windows.zip</div>
+          <ol>
+            <li data-t="w1">Zip dosyasını bir klasöre çıkar.</li>
+            <li data-t="w2">KorfezTycoon.exe'yi çalıştır.</li>
+            <li data-t="w3">Windows uyarı gösterirse "Ek bilgi", sonra "Yine de çalıştır".</li>
+          </ol>
+          <a class="btn" href="https://github.com/aijeculate/Korfez-Tycoon/releases/download/native/KorfezTycoon-windows.zip" data-t="getWin">Windows için indir</a>
+        </article>
+        <article class="card">
+          <header><h3>Linux</h3><span class="size" data-size="linux">67 MB</span></header>
+          <div class="kind">KorfezTycoon-linux.zip</div>
+          <ol>
+            <li data-t="l1">Zip dosyasını bir klasöre çıkar.</li>
+            <li data-t="l2">KorfezTycoon.x86_64 dosyasını çalıştırılabilir yap: chmod +x</li>
+            <li data-t="l3">Çift tıkla ya da terminalden çalıştır.</li>
+          </ol>
+          <a class="btn" href="https://github.com/aijeculate/Korfez-Tycoon/releases/download/native/KorfezTycoon-linux.zip" data-t="getLinux">Linux için indir</a>
+        </article>
+      </div>
+      <p class="build"><span data-t="built">Son sürüm:</span> <a id="built" href="https://github.com/aijeculate/Korfez-Tycoon/releases/tag/native">GitHub</a></p>
+      <div class="webcard">
+        <p data-t="webP"><b>Basit web sürümü</b> hâlâ burada: kurmadan tarayıcıda, telefonda ya da bilgisayarda oyna. Daha az özelliği var, yalnızca İzmir.</p>
+        <a class="btn" href="play/" data-t="webBtn">Tarayıcıda oyna</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span data-t="foot1">Körfez Tycoon açık kaynaklı bir oyundur (MIT).</span>
+    <a href="https://github.com/aijeculate/Korfez-Tycoon">GitHub</a>
+    <span data-t="foot2">Harita verisi © OpenStreetMap katkıcıları</span>
   </div>
-  <details class="mhelp"><summary data-t="howTo"></summary>
-    <p data-t="help"></p>
-    <p id="keys" data-t="keys"></p>
-    <p data-t="padHelp"></p>
-  </details>
-  <p class="quiet" id="last-err" hidden style="margin-top:12px; font-size:12px; -webkit-user-select:text; user-select:text"></p>
-  <p class="credit" data-html="credits"></p>
-</div></div>
+</footer>
 
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="js/main.js"></script>
+<script>
+  // the destination sign: rolls through a few of the lines from the screenshots, like a bus sign changing over
+  const SIGNS = [
+    ["1", "var(--bus)", "#fff", "Çağdaş - Alsancak Gar"],
+    ["M1", "var(--metro)", "#fff", "Sarmaşık - Alsancak Gar"],
+    ["V", "var(--ferry)", "#fff", "Bayraklı - Karşıyaka"],
+    ["2", "var(--bus)", "#fff", "Sarnıç - Alsancak Gar"],
+    ["✈", "var(--air)", "#24113a", "İzmir - Berlin"],
+    ["K1", "var(--truck)", "#fff", "Üçkuyular - Alsancak Gar"],
+  ];
+  const led = document.getElementById("led"), badge = document.getElementById("badge");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let si = 0;
+  function nextSign() {
+    si = (si + 1) % SIGNS.length; const [b, bg, fg, text] = SIGNS[si];
+    const old = led.querySelector("span:not(.out)"), now = document.createElement("span");
+    now.textContent = text;
+    if (still) { led.replaceChildren(now); }
+    else { old.classList.remove("in"); old.classList.add("out"); now.classList.add("in"); led.append(now); setTimeout(() => old.remove(), 600); }
+    badge.textContent = b; badge.style.background = bg; badge.style.color = fg;
+  }
+  setInterval(nextSign, still ? 6000 : 3200);
+
+  // Turkish first; English for visitors whose browser asks for it, or a tap on TR / EN
+  const EN = {
+    navGet: "Download",
+    h1: "Run the transport of İzmir and İstanbul.",
+    lede: "Build stops on the real streets, draw bus, tram, metro, train and ferry lines, buy planes. Carry people from their neighbourhoods to work and cargo from farm to factory to port. Free.",
+    getAndroid: "Download for Android", tryWeb: "Try it in the browser first: the simple web version",
+    shotsH: "From the game", shotsSub: "Taken on a phone, from a company on day 26.",
+    c1h: "Lines", c1: "Every line's vehicles, frequency, load and profit over the last 24 hours.",
+    c2h: "Up close in 3D", c2: "Zoom in and the buildings rise; buses turn along the real streets.",
+    c3h: "Transfers", c3: "Stops within walking distance are linked; the numbers are people waiting.",
+    c4h: "Events", c4: "The fair expects 35,000 people. Put a stop nearby and carry the crowd.",
+    c5h: "Industry chains", c5: "Mine to steelworks, forest to port: which industry feeds which.",
+    c6h: "What districts think of you", c6: "You're new in İstanbul: red districts dislike you, grey ones haven't made up their minds.",
+    c7h: "One bank account", c7: "Tickets, cargo and flights; running costs and upkeep. Every city on one account.",
+    c8h: "Ferries on the gulf", c8: "A ferry from Bayraklı pier, with a transfer to the bus line along the shore.",
+    c9h: "Two cities", c9: "Switch from İzmir to İstanbul; the clock and calendar carry on.",
+    featH: "What's in it", featSub: "Figures are for İzmir.",
+    f1h: "The real street network", f1: "İzmir and İstanbul from OpenStreetMap. Lines run along real roads; hills and sea change what things cost.", f1u: "road segments",
+    f2h: "Seven kinds of line", f2: "Bus, tram, metro, suburban train, ferry, cargo ship and lorry. Dig a metro tunnel under the gulf.", f2u: "kinds of line",
+    f3h: "Cargo chains", f3: "Farms, mines, factories, ports. Each feeds the next; the more you carry, the more industry grows.", f3u: "industries",
+    f4h: "Districts and events", f4: "Every district has an opinion of you. Fairs, concerts and matches bring crowds; have a line ready.", f4u: "districts",
+    f5h: "Flights", f5: "Build an airport, buy planes: Ankara, Antalya, Trabzon, Berlin, London, Dubai. Travellers reach the airport on your lines.", f5u: "destinations",
+    f6h: "Phone, PC, controller", f6: "Play by touch, with a mouse, or with an Xbox or PlayStation controller. Turkish and English.", f6u: "platforms",
+    dlH: "Download", dlSub: "Free, no ads, no account. Every update comes from the same links.",
+    a1: "Download the file on your phone and open it.", a2: "The first time, Android asks you to allow installs from your browser or files app; allow it.", a3: "New versions install over the old one and keep your game.", getApk: "Download the APK",
+    w1: "Extract the zip into a folder.", w2: "Run KorfezTycoon.exe.", w3: "If Windows shows a warning, choose \"More info\", then \"Run anyway\".", getWin: "Download for Windows",
+    l1: "Extract the zip into a folder.", l2: "Make KorfezTycoon.x86_64 executable: chmod +x", l3: "Double-click it or run it from a terminal.", getLinux: "Download for Linux",
+    built: "Latest build:",
+    webP: "<b>The simple web version</b> is still here: play in the browser on a phone or PC, nothing to install. It has fewer features and only İzmir.", webBtn: "Play in the browser",
+    foot1: "Körfez Tycoon is open source (MIT).", foot2: "Map data © OpenStreetMap contributors",
+    altHero: "The game on a phone: bus, metro and ferry lines across İzmir",
+  };
+  const TR = {};
+  document.querySelectorAll("[data-t]").forEach((e) => TR[e.dataset.t] = e.innerHTML);
+  TR.altHero = "Oyun telefonda: İzmir'in her yanında otobüs, metro ve vapur hatları";
+  let lang = "tr";
+  let saved = null; try { saved = localStorage.getItem("lang"); } catch (e) {}
+  lang = saved || ((navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en");
+  function setLang(l) {
+    lang = l; const D = l === "en" ? EN : TR;
+    document.documentElement.lang = l;
+    document.querySelectorAll("[data-t]").forEach((e) => { if (D[e.dataset.t] != null) e.innerHTML = D[e.dataset.t]; });
+    document.querySelectorAll("[data-alt]").forEach((e) => e.alt = D[e.dataset.alt] || "");
+    document.querySelectorAll("#lang span").forEach((s) => s.classList.toggle("on", s.dataset.l === l));
+    try { localStorage.setItem("lang", l); } catch (e) {}
+    showBuilt();
+  }
+  document.getElementById("lang").addEventListener("click", () => setLang(lang === "tr" ? "en" : "tr"));
+
+  // sizes and the date of the newest build, straight from the release
+  let built = null;
+  function showBuilt() {
+    if (!built) return;
+    document.getElementById("built").textContent = built.toLocaleDateString(lang === "en" ? "en-GB" : "tr-TR", { day: "numeric", month: "long", year: "numeric" });
+  }
+  fetch("https://api.github.com/repos/aijeculate/Korfez-Tycoon/releases/tags/native").then((r) => r.ok ? r.json() : null).then((rel) => {
+    if (!rel) return;
+    const mb = (n) => Math.round(n / 1e6) + " MB", by = {};
+    for (const a of rel.assets || []) {
+      if (a.name.endsWith(".apk")) by.apk = a; else if (a.name.includes("windows")) by.win = a; else if (a.name.includes("linux")) by.linux = a;
+    }
+    document.querySelectorAll("[data-size]").forEach((e) => { const a = by[e.dataset.size]; if (a) e.textContent = mb(a.size); });
+    const t = Math.max(...Object.values(by).map((a) => Date.parse(a.updated_at)));
+    if (isFinite(t)) { built = new Date(t); showBuilt(); }
+  }).catch(() => {});
+  setLang(lang);
+</script>
 </body>
 </html>

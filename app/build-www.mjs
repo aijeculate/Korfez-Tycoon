@@ -6,7 +6,8 @@ import { join } from "node:path";
 
 const ROOT = "..", WWW = "www", PACK = process.argv[2] || "../build/mappack";
 rmSync(WWW, { recursive: true, force: true }); mkdirSync(join(WWW, "vendor"), { recursive: true });
-for (const f of ["index.html", "manifest.webmanifest"]) cpSync(join(ROOT, f), join(WWW, f));
+cpSync(join(ROOT, "play/index.html"), join(WWW, "index.html"));   // the web version's page; its <base> is dropped below
+cpSync(join(ROOT, "manifest.webmanifest"), join(WWW, "manifest.webmanifest"));
 for (const d of ["js", "data", "icons"]) cpSync(join(ROOT, d), join(WWW, d), { recursive: true });
 
 // libraries from npm instead of a CDN, so nothing needs the internet
@@ -21,6 +22,7 @@ if (offline) cpSync(PACK, join(WWW, "map"), { recursive: true });
 else console.warn("No map pack at " + PACK + ": the app will use the online map.");
 
 let html = readFileSync(join(WWW, "index.html"), "utf8");
+html = html.replace(/<!--[^>]*play\/[^>]*-->\s*<base href="\.\.\/">\s*/, "");   // in the app the page sits next to its files
 
 // the game's fonts (Doto, Overpass) from Google Fonts, saved into the app
 const fontLink = /<link[^>]*href="(https:\/\/fonts\.googleapis\.com\/css2[^"]+)"[^>]*>/;

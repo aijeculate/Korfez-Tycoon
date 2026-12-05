@@ -3,7 +3,7 @@
   "short_name": "Körfez",
   "description": "İzmir'in gerçek sokaklarında otobüs, metro ve vapur hatları kurduğun bir strateji oyunu.",
   "lang": "tr",
-  "start_url": "./",
+  "start_url": "play/",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

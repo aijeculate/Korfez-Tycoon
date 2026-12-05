@@ -1,6 +1,6 @@
 // Körfez Tycoon service worker: lets the installed app start offline and keeps the map you've already seen.
-const APP = "korfez-app-v24", MAP = "korfez-map-v1", MAP_LIMIT = 1500;
-const SHELL = ["./", "index.html", "manifest.webmanifest", "js/main.js", "js/sim.js", "js/i18n.js", "js/terrain.js", "js/sound.js", "js/pad.js", "js/native.js", "data/dem.bin", "data/dem.json", "data/world.json",
+const APP = "korfez-app-v25", MAP = "korfez-map-v1", MAP_LIMIT = 1500;
+const SHELL = ["play/", "play/index.html", "manifest.webmanifest", "js/main.js", "js/sim.js", "js/i18n.js", "js/terrain.js", "js/sound.js", "js/pad.js", "js/native.js", "data/dem.bin", "data/dem.json", "data/world.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(APP).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -18,7 +18,7 @@ self.addEventListener("fetch", (e) => {
     // the game itself: newest version when online, the saved copy when offline
     // ask the server every time, so an update shows up on the next reload instead of after the browser's 10-minute cache
     e.respondWith(fetch(req.url, { cache: "no-cache", credentials: "same-origin" }).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(APP).then((c) => c.put(req, copy)); } return res; })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match("index.html"))));
+      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match("play/index.html"))));
     return;
   }
   // map tiles, fonts, the map library, elevation: answer from the cache at once, refresh it in the background
